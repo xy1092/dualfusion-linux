@@ -1,0 +1,13 @@
+[package]
+name = "dualfusion-overlay"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+dualfusion-ipc = { path = "../dualfusion-ipc" }
+tiny-skia = "0.12"
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+x11rb = { version = "0.13", features = ["shape"] }
+rustix = { version = "1", features = ["event", "fs"] }
