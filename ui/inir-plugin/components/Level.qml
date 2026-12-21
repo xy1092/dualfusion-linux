@@ -11,13 +11,16 @@ RowLayout {
     property real maximum: 100
     property real step: 1
     property string unit: "%"
+    property string autoText: "跟随"
+    property color accent: "#DDB898"
     signal commit(real amount)
+    spacing: 10
 
     Text {
         text: root.label
-        Layout.preferredWidth: 86
+        Layout.preferredWidth: 62
         font.pixelSize: 13
-        color: "#CBD5E1"
+        color: "#D4D7DF"
     }
     Slider {
         id: slider
@@ -26,29 +29,37 @@ RowLayout {
         to: root.maximum
         stepSize: root.step
         snapMode: Slider.SnapAlways
-        implicitHeight: 32
+        implicitHeight: 28
         background: Rectangle {
             x: slider.leftPadding
             y: (slider.height - height) / 2
             width: slider.availableWidth
-            height: 6
-            radius: 3
-            color: "#43526A"
+            height: 4
+            radius: 2
+            color: "#525662"
             Rectangle {
                 width: parent.width * slider.visualPosition
                 height: parent.height
-                radius: 3
-                color: "#7DD3FC"
+                radius: 2
+                color: root.accent
             }
         }
         handle: Rectangle {
             x: slider.leftPadding + slider.visualPosition * (slider.availableWidth - width)
             y: (slider.height - height) / 2
-            implicitWidth: 18
-            implicitHeight: 18
-            radius: 9
-            color: slider.pressed ? "#7DD3FC" : "#E0F2FE"
-            border.color: slider.visualFocus ? "#38BDF8" : "#64748B"
+            implicitWidth: 20
+            implicitHeight: 20
+            radius: 10
+            color: slider.pressed ? "#434752" : "#343740"
+            border.width: 1
+            border.color: slider.visualFocus ? root.accent : "#38FFFFFF"
+            Rectangle {
+                anchors.centerIn: parent
+                width: 9
+                height: 9
+                radius: 4.5
+                color: root.accent
+            }
         }
         property real draft: -1
         Binding on value {
@@ -70,11 +81,12 @@ RowLayout {
         }
     }
     Text {
-        text: !slider.pressed && root.current < 0 ? "—"
+        text: !slider.pressed && root.current < 0 ? root.autoText
               : slider.value.toFixed(root.step < 1 ? 2 : 0) + root.unit
-        Layout.preferredWidth: 60
+        Layout.preferredWidth: 48
         horizontalAlignment: Text.AlignRight
-        color: "#BAE6FD"
+        color: "#F1F5F9"
         font.pixelSize: 13
+        font.weight: Font.Medium
     }
 }

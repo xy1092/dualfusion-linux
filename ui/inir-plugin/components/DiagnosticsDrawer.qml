@@ -31,8 +31,8 @@ ColumnLayout {
         width: 92
         height: 92
         radius: 46
-        color: "#0E192A"
-        border.color: "#51617C"
+        color: "#25272F"
+        border.color: "#3F4350"
         Rectangle {
             anchors.centerIn: parent
             width: 84 * root.deadzone / 100
@@ -63,9 +63,9 @@ ColumnLayout {
             Layout.alignment: Qt.AlignHCenter
             width: 166
             height: 94
-            color: "#0E192A"
+            color: "#25272F"
             radius: 10
-            border.color: "#51617C"
+            border.color: "#3F4350"
             Readout {
                 anchors.centerIn: parent
                 text: root.sample ? "触控板" : "等待遥测…"
@@ -114,12 +114,12 @@ ColumnLayout {
                     Layout.fillWidth: true
                     height: 6
                     radius: 3
-                    color: "#304059"
+                    color: "#393D47"
                     Rectangle {
                         width: parent.width * trigger.level / 255
                         height: 6
                         radius: 3
-                        color: "#7DD3FC"
+                        color: "#DDB898"
                     }
                 }
                 Readout { Layout.preferredWidth: 28; text: root.sample ? trigger.level : "—" }
@@ -145,7 +145,7 @@ ColumnLayout {
                 return
             const max = bins.reduce((a, b) => Math.max(a, b), 1)
             const step = width / bins.length
-            ctx.fillStyle = "#7DD3FC"
+            ctx.fillStyle = "#DDB898"
             for (let i = 0; i < bins.length; ++i) {
                 const h = height * bins[i] / max
                 ctx.fillRect(i * step, height - h, Math.max(1, step - 2), h)

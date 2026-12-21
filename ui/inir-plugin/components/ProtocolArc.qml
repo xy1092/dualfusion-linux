@@ -3,6 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "Modes.js" as Modes
 
+// Vertical slightly-curved 5-mode selector list gliding out to the right of the dual orb,
+// matching DualFusion's signature hover protocol rail.
 Item {
     id: root
     required property string selected
@@ -11,35 +13,67 @@ Item {
 
     opacity: expanded ? 1 : 0
     enabled: expanded
-    scale: expanded ? 1 : 0.72
-    transformOrigin: Item.Left
-    Behavior on opacity { NumberAnimation { duration: 110 } }
-    Behavior on scale { NumberAnimation { duration: 165; easing.type: Easing.OutCubic } }
+    x: expanded ? 0 : -8
+    Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutQuad } }
+    Behavior on x { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
 
     Repeater {
         model: Modes.all
-        delegate: Pill {
-            id: option
+        delegate: Rectangle {
+            id: row
             required property var modelData
             required property int index
-            readonly property real angle: (index - 2) * 0.69
-            width: 34
-            height: 34
-            x: Math.cos(angle) * 84 - width / 2
-            y: root.height / 2 + Math.sin(angle) * 77 - height / 2
-            horizontalPadding: 0
-            text: modelData.glyph
-            accent: modelData.color
-            active: root.selected === modelData.key
-            hint: modelData.name
-            Accessible.name: hint
-            background: Rectangle {
-                radius: width / 2
-                color: option.hovered ? Qt.lighter("#233249", 1.4) : "#18263A"
-                border.color: option.accent
-                border.width: option.active ? 3 : 1
+            readonly property bool active: root.selected === modelData.key
+            readonly property real curveX: Math.sin((index / 4) * Math.PI) * 10
+            x: 12 - curveX
+            y: index * 30
+            width: 84
+            height: 26
+            radius: 13
+            color: active ? Qt.alpha(modelData.color, 0.20)
+                 : area.containsMouse ? "#2F323B" : "transparent"
+            border.width: active ? 1 : 0
+            border.color: Qt.alpha(modelData.color, 0.45)
+
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.leftMargin: 8
+                spacing: 7
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 12
+                    height: 12
+                    radius: 6
+                    color: row.modelData.key === "direct" ? "transparent" : row.modelData.color
+                    border.width: row.modelData.key === "direct" ? 2.2 : 0
+                    border.color: row.modelData.color
+                    Rectangle {
+                        anchors.centerIn: parent
+                        visible: row.modelData.key === "direct"
+                        width: 4
+                        height: 4
+                        radius: 2
+                        color: row.modelData.color
+                    }
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: row.modelData.shortName
+                    color: row.active ? row.modelData.color : "#C9CDD7"
+                    font.pixelSize: 12.5
+                    font.weight: row.active ? Font.DemiBold : Font.Normal
+                }
             }
-            onClicked: root.chosen(modelData.key)
+
+            MouseArea {
+                id: area
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.chosen(row.modelData.key)
+            }
         }
     }
 }

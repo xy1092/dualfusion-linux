@@ -19,8 +19,8 @@ ColumnLayout {
 
     component Caption: Text {
         Layout.fillWidth: true
-        color: "#CBD5E1"
-        font.pixelSize: 13
+        color: "#9CA3AF"
+        font.pixelSize: 12
         textFormat: Text.PlainText
         elide: Text.ElideRight
     }

@@ -1,22 +1,39 @@
 .pragma library
 
-const slate = "#64748B"
-const all = [
-    { key: "xbox360", name: "Xbox", glyph: "A", color: "#10B981" },
-    { key: "direct", name: "Direct", glyph: "◎", color: "#38BDF8" },
-    { key: "virtual_ds5", name: "DS5", glyph: "△", color: "#6366F1" },
-    { key: "keyboard", name: "Keyboard", glyph: "K", color: "#F59E0B" },
-    { key: "ds4", name: "DS4", glyph: "○", color: "#F43F5E" }
+var slate = "#64748B"
+var champagne = "#DDB898"
+
+var all = [
+    { key: "xbox360", name: "Xbox 360", shortName: "Xbox", glyph: "A", color: "#28C76F" },
+    { key: "direct", name: "原生直连", shortName: "直连", glyph: "◎", color: "#2DD4BF" },
+    { key: "virtual_ds5", name: "虚拟 DS5", shortName: "DS5", glyph: "△", color: "#5B6EF5" },
+    { key: "keyboard", name: "键盘鼠标", shortName: "键盘", glyph: "K", color: "#D9822B" },
+    { key: "ds4", name: "DualShock 4", shortName: "DS4", glyph: "○", color: "#E04F7B" }
 ]
 
 function find(key) {
-    return all.find(mode => mode.key === key) || all[1]
+    for (var i = 0; i < all.length; ++i) {
+        if (all[i].key === key)
+            return all[i]
+    }
+    return all[1]
 }
 
 function next(key, step) {
-    return all[(all.indexOf(find(key)) + step + all.length) % all.length]
+    var index = 1
+    for (var i = 0; i < all.length; ++i) {
+        if (all[i].key === key) {
+            index = i
+            break
+        }
+    }
+    return all[(index + step + all.length) % all.length]
 }
 
-function transport(key) {
-    return key === "usb" ? "USB" : key === "bluetooth" ? "BT" : "—"
+function transport(value) {
+    if (value === "usb")
+        return "USB"
+    if (value === "bluetooth")
+        return "BT"
+    return "—"
 }
