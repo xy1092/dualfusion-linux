@@ -1,0 +1,18 @@
+{
+  "id": "dualfusion",
+  "kind": "component",
+  "name": "DualFusion 手柄融合",
+  "summary": "DualSense / Edge 多协议融合、烤漆双圆主控、蓝牙 4ch 高清触觉与游戏内无焦点轮盘",
+  "icon": "sports_esports",
+  "version": "0.1.0",
+  "author": "xy",
+  "license": "MIT",
+  "provides": "modules/dualfusion",
+  "parts": {
+    "panel": "Panel.qml"
+  },
+  "families": [],
+  "permissions": [
+    "process"
+  ]
+}
