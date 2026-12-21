@@ -47,7 +47,7 @@ Item {
                     height: 12
                     radius: 6
                     color: row.modelData.key === "direct" ? "transparent" : row.modelData.color
-                    border.width: row.modelData.key === "direct" ? 2.2 : 0
+                    border.width: row.modelData.key === "direct" ? 2 : 0
                     border.color: row.modelData.color
                     Rectangle {
                         anchors.centerIn: parent
@@ -62,7 +62,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     text: row.modelData.shortName
                     color: row.active ? row.modelData.color : "#C9CDD7"
-                    font.pixelSize: 12.5
+                    font.pixelSize: 12
                     font.weight: row.active ? Font.DemiBold : Font.Normal
                 }
             }

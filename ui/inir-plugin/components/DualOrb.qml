@@ -295,7 +295,7 @@ Item {
         Text {
             text: !root.present ? "等待连接" : root.edge ? "DualSense Edge" : "DualSense"
             color: root.present ? "#F3F4F6" : "#9CA3AF"
-            font.pixelSize: 14.5
+            font.pixelSize: 15
             font.bold: true
         }
         Text {
@@ -306,7 +306,7 @@ Item {
         Text {
             text: root.protocol.name
             color: root.outputColor
-            font.pixelSize: 14.5
+            font.pixelSize: 15
             font.bold: true
         }
     }

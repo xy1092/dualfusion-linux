@@ -118,7 +118,7 @@ Scope {
                 Layout.fillWidth: true
                 text: nav.label
                 color: "#E5E7EB"
-                font.pixelSize: 12.5
+                font.pixelSize: 13
                 font.weight: Font.Medium
                 elide: Text.ElideRight
             }
@@ -203,7 +203,7 @@ Scope {
                         text: root.drawer === "diagnostics" ? "· 硬件诊断"
                             : root.drawer === "settings" ? "· 高级设置" : "自动"
                         color: "#8B92A4"
-                        font.pixelSize: 12.5
+                        font.pixelSize: 13
                         Layout.fillWidth: true
                     }
                     IconBtn {
@@ -254,7 +254,7 @@ Scope {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: flyout.pollLabel
                                 color: "#D1D5DB"
-                                font.pixelSize: 12.5
+                                font.pixelSize: 13
                             }
                         }
                         MouseArea {
@@ -333,7 +333,7 @@ Scope {
                             visible: flyout.audio?.enabled ?? false
                             text: (flyout.audio?.gain ?? 1.0).toFixed(2) + "×"
                             color: "#DDB898"
-                            font.pixelSize: 12.5
+                            font.pixelSize: 13
                         }
                         ToggleSwitch {
                             checked: flyout.audio?.enabled ?? false
@@ -410,7 +410,7 @@ Scope {
                         Layout.fillWidth: true
                         text: flyout.app ? "· " + (flyout.app.title || flyout.app.app_id) : ""
                         color: "#7C8394"
-                        font.pixelSize: 11.5
+                        font.pixelSize: 12
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                     }

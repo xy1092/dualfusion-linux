@@ -336,7 +336,7 @@ PanelWindow {
                 height: 54
                 radius: 27
                 color: badge.active ? "#355391" : "#2C2E35"
-                border.width: 1.2
+                border.width: 1
                 border.color: badge.active ? "#60A5FA" : "#444854"
 
                 Column {
@@ -404,7 +404,7 @@ PanelWindow {
                     height: 14
                     radius: 4
                     color: "transparent"
-                    border.width: 1.5
+                    border.width: 2
                     border.color: !root.battery ? "#64748B" : root.battery.percent <= 20 ? "#FB7185" : "#34D399"
                     Rectangle {
                         x: 2; y: 2

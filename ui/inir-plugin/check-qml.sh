@@ -13,7 +13,16 @@ overlay = Path("components/RadialOverlay.qml").read_text()
 for rule in ("WlrLayershell.layer: WlrLayer.Overlay", "WlrLayershell.keyboardFocus: WlrKeyboardFocus.None",
              "exclusionMode: ExclusionMode.Ignore", "mask: Region {}"):
     assert rule in overlay, rule
-print("PASS manifest + passive overlay contract")
+# Qt6 QML rejects float literals on integer properties (e.g. font.pixelSize, border.width) at load time.
+import re
+for qml in sorted(Path(".").rglob("*.qml")):
+    if ".check-" in str(qml):
+        continue
+    text = qml.read_text()
+    for m in re.finditer(r"\b(font\.pixelSize|border\.width)\s*:\s*([^\n;}]+)", text):
+        rhs = m.group(2)
+        assert not re.search(r"\b\d+\.\d+\b", rhs), f"{qml}: float literal on int property {m.group(1)}: {rhs.strip()}"
+print("PASS manifest + passive overlay contract + int property guard")
 PY
 
 # On Nix the Qt tools and their import directories may not be on PATH.

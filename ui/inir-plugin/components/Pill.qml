@@ -40,7 +40,7 @@ Button {
         text: root.text
         textFormat: Text.PlainText
         color: (root.solid && root.active) ? "#1C1814" : root.active ? root.accent : "#E5E7EB"
-        font.pixelSize: 12.5
+        font.pixelSize: 13
         font.weight: (root.solid && root.active) ? Font.Bold : Font.Medium
         elide: Text.ElideRight
         horizontalAlignment: Text.AlignHCenter
