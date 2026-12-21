@@ -7,9 +7,12 @@ fn main() {
         .cargo_metadata(false)
         .probe("libpipewire-0.3")
         .expect("PipeWire development files");
-    cc::Build::new()
-        .opt_level(2)
-        .includes(pw.include_paths)
+    let mut build = cc::Build::new();
+    build.opt_level(2);
+    for inc in &pw.include_paths {
+        build.flag("-isystem").flag(inc.to_string_lossy().as_ref());
+    }
+    build
         .file("src/pipewire.c")
         .flag("-std=gnu11")
         .flag("-fno-strict-aliasing")

@@ -11,8 +11,8 @@ concurrency:
 
 jobs:
   rust-and-steamos:
-    name: Rust, Decky & SteamOS Bundle (glibc 2.35)
-    runs-on: ubuntu-22.04
+    name: Rust, Decky & SteamOS Bundle (PipeWire 1.x / glibc 2.39)
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4

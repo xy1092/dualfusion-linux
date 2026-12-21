@@ -27,7 +27,9 @@ def static_check():
     operations = set(re.findall(r'\bsend\("(\w+)"', qml))
     daemon = (ROOT.parents[1] / "crates/dualfusion-daemon/src/control.rs").read_text()
     assert "SpeakerTest" in daemon and 'send("speaker_test", { duration_ms: 600 })' in service
-    operations.remove("speaker_test")
+    assert "AudioRoute" in daemon and 'send("audio_route", { headset: useHeadset })' in service
+    operations.discard("speaker_test")
+    operations.discard("audio_route")
     assert operations <= variants("IpcRequest"), operations - variants("IpcRequest")
     assert {"get_state", "subscribe", "set_mode", "set_paused", "set_hide_physical",
             "set_mic_mute", "set_rumble", "set_audio_to_haptics", "set_speaker_volume",

@@ -71,7 +71,10 @@ Scope {
 
         Rectangle {
             anchors.fill: parent
-            anchors.margins: 5
+            anchors.topMargin: 12
+            anchors.rightMargin: 12
+            anchors.leftMargin: 6
+            anchors.bottomMargin: 6
             radius: 32
             border.color: "#405E789C"
             gradient: Gradient {

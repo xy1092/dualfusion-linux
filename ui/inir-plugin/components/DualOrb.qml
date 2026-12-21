@@ -16,7 +16,7 @@ Item {
     readonly property color inputColor: paused || !present ? Modes.slate : edge ? "#9333EA" : "#2563EB"
     readonly property string mode: stateData?.effective_mode ?? "direct"
     readonly property var protocol: Modes.find(mode)
-    readonly property color outputColor: paused || !present ? Modes.slate : protocol.color
+    readonly property color outputColor: paused ? Modes.slate : protocol.color
     property real split: paused ? 6 : 0
     Behavior on split { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
 
@@ -145,8 +145,8 @@ Item {
         y: root.split
         width: 168
         height: 194
-        property var shown: Modes.find("direct")
-        property var previous: Modes.find("direct")
+        property var shown: Modes.find(root.mode)
+        property var previous: Modes.find(root.mode)
         property int direction: 1
         property real phase: 1
         HoverHandler { id: hover }
@@ -185,7 +185,7 @@ Item {
             }
             Canvas {
                 anchors.fill: parent
-                visible: root.present
+                opacity: root.present ? 1.0 : 0.42
                 // Clip once per enamel. The scene graph scales the texture on each
                 // frame; switch it at the narrowest point of the aperture.
                 readonly property var protocol: output.phase < 0.5 ? output.previous : output.shown
@@ -215,7 +215,7 @@ Item {
                 }
             }
             Item {
-                visible: root.present
+                opacity: root.present ? 1.0 : 0.78
                 anchors.centerIn: parent
                 width: 76
                 height: 76

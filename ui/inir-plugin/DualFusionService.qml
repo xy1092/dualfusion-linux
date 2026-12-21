@@ -20,6 +20,7 @@ Scope {
     // Only get_state carries T03's optional levels; streamed v1 snapshots omit them.
     property int rumble: -1
     property int speaker: -1
+    property bool headset: false
     signal pulse()
 
     function notify(message: string): void {
@@ -45,6 +46,14 @@ Scope {
 
     function mode(value: string): void {
         send("set_mode", { mode: value, transport: "auto" })
+    }
+
+    function modeFor(value: string, transport: string): void {
+        send("set_mode", { mode: value, transport: transport })
+    }
+
+    function setAudioRoute(useHeadset: bool): void {
+        send("audio_route", { headset: useHeadset })
     }
 
     function audio(changes: var): void {
@@ -91,6 +100,10 @@ Scope {
                 case "profile_save_for_foreground": notify("已保存 · " + request.name); break
                 case "trigger_test": pulse(); break
                 case "speaker_test": notify("扬声器测试已发送"); break
+                case "audio_route":
+                    headset = !!request.headset
+                    notify(headset ? "蓝牙音频已切至 3.5mm 耳机" : "蓝牙音频已切至手柄扬声器")
+                    break
                 case "set_mode":
                 case "set_paused":
                 case "set_hide_physical":

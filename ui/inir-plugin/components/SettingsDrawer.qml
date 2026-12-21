@@ -107,6 +107,7 @@ ColumnLayout {
         }
         ColumnLayout {
             enabled: root.service.online
+            spacing: 8
             Level {
                 Layout.fillWidth: true
                 label: "扬声器"
@@ -122,7 +123,35 @@ ColumnLayout {
                 current: root.audio?.threshold ?? 0
                 onCommit: amount => root.service.audio({ threshold: amount })
             }
-            Caption { text: "蓝牙模式   " + Modes.find(root.dataState?.bt_mode).name }
+            Caption { text: "蓝牙音频输出路由（0x36 Opus 扬声器 / 耳机）" }
+            RowLayout {
+                Repeater {
+                    model: [["手柄扬声器", false], ["3.5mm 耳机", true]]
+                    delegate: Pill {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        active: root.service.headset === modelData[1]
+                        text: modelData[0]
+                        onClicked: root.service.setAudioRoute(modelData[1])
+                    }
+                }
+            }
+            Caption { text: "蓝牙独立默认模式（建议虚拟 DS5 享 4ch 满血触觉）" }
+            RowLayout {
+                spacing: 4
+                Repeater {
+                    model: Modes.all
+                    delegate: Pill {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        horizontalPadding: 4
+                        accent: modelData.color
+                        active: root.dataState?.bt_mode === modelData.key
+                        text: modelData.glyph + " " + modelData.name
+                        onClicked: root.service.modeFor(modelData.key, "bluetooth")
+                    }
+                }
+            }
         }
         ColumnLayout {
             Caption { text: "当前配置   " + (root.dataState?.active_profile_id ?? "—") }
