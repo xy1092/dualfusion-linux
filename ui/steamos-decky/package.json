@@ -1,0 +1,25 @@
+{
+  "name": "dualfusion",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "rollup -c --failAfterWarnings",
+    "test": "node tests/check-bundle.mjs"
+  },
+  "dependencies": {
+    "@decky/api": "1.2.0",
+    "@decky/ui": "5.0.4"
+  },
+  "devDependencies": {
+    "@rollup/plugin-node-resolve": "16.0.1",
+    "@rollup/plugin-typescript": "12.1.4",
+    "@types/react": "19.1.1",
+    "rollup": "4.59.0",
+    "rollup-plugin-external-globals": "0.13.0",
+    "tslib": "2.8.1",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "DualFusion",
+  "author": "xy",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": ["controller", "dualsense", "haptics"],
+    "description": "Switch DualSense output modes, tune adaptive triggers and audio haptics, and inspect live DualFusion diagnostics.",
+    "image": "https://opengraph.githubassets.com/1/xy1092/dualfusion-linux"
+  }
+}
