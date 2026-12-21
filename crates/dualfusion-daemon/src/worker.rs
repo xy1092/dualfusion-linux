@@ -104,7 +104,32 @@ impl Input {
             reset_motors: false,
         }
     }
-    fn command(&mut self, change: Update, now: u64) {
+    fn wheel(&self) -> Wheel {
+        let r = self.engine.radial_snapshot();
+        Wheel {
+            open: r.open,
+            sector: r.highlighted_sector,
+            angle: r.right_stick_angle_deg,
+            magnitude: r.right_stick_magnitude,
+            target: r.slider_target,
+            value: r.slider_value,
+        }
+    }
+
+    fn publish_wheel(&self, bus: &Bus, now: u64) {
+        bus.frames.force_push(Sample {
+            id: self.device.as_ref().map(|d| d.physical.id),
+            time: now,
+            raw: self.last,
+            wheel: Some(self.wheel()),
+            actions: RadialChanges::default(),
+            tap: false,
+            log: None,
+            diag: self.diag,
+        });
+    }
+
+    fn command(&mut self, bus: &Bus, change: Update, now: u64) {
         match change {
             Update::Mode(t, mode) => {
                 self.engine.set_mode(t, mode);
@@ -127,6 +152,7 @@ impl Input {
                 } else {
                     self.engine.close_radial();
                 }
+                self.publish_wheel(bus, now);
             }
             Update::Inject(Injection::Packet(i)) => self.diag.packets[usize::from(i)] += 1,
             Update::Inject(event) => {
@@ -220,11 +246,12 @@ impl Input {
         });
     }
     fn disconnected(&self, bus: &Bus) {
+        let wheel = self.wheel();
         bus.frames.force_push(Sample {
             id: None,
             time: 0,
             raw: RawFrame::default(),
-            wheel: None,
+            wheel: wheel.open.then_some(wheel),
             actions: RadialChanges::default(),
             tap: false,
             log: None,
@@ -265,7 +292,7 @@ pub fn run(bus: Arc<Bus>, profile: Profile, mock: bool, no_acl: bool) {
     while !bus.stop.load(Ordering::Acquire) {
         let now = start.elapsed().as_micros() as u64;
         if let Some(change) = bus.commands.pop() {
-            input.command(change, input.mock.as_ref().map_or(now, |m| m.clock));
+            input.command(&bus, change, input.mock.as_ref().map_or(now, |m| m.clock));
         }
         if let Some(m) = input.mock.as_mut() {
             let raw = m.tick();
@@ -349,5 +376,24 @@ mod tests {
         assert_eq!(info.count_total, 0);
         assert_eq!(bus.frames.len(), bus.frames.capacity());
         assert!(bus.frames.pop().unwrap().log.is_some());
+    }
+
+    #[test]
+    fn radial_open_and_close_publish_even_when_disconnected() {
+        let bus = Bus::default();
+        let mut input = Input::new(Profile::default(), false);
+        input.command(&bus, Update::Inject(Injection::Radial(true)), 1000);
+        let opened = bus.frames.pop().expect("radial open sample");
+        assert!(opened.id.is_none());
+        assert!(opened.wheel.is_some_and(|w| w.open));
+
+        // Periodic disconnected heartbeat must not clobber an open radial preview.
+        input.disconnected(&bus);
+        let heartbeat = bus.frames.pop().expect("disconnected heartbeat");
+        assert!(heartbeat.wheel.is_some_and(|w| w.open));
+
+        input.command(&bus, Update::Inject(Injection::Radial(false)), 2000);
+        let closed = bus.frames.pop().expect("radial close sample");
+        assert!(closed.wheel.is_some_and(|w| !w.open));
     }
 }

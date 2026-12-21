@@ -279,6 +279,10 @@ impl FusionEngine {
         self.radial.close();
     }
 
+    pub fn radial_snapshot(&self) -> &RadialStateSnapshot {
+        self.radial.snapshot()
+    }
+
     fn capture(&mut self, raw: &RawFrame) {
         self.guard.suppress_until_release(raw.buttons);
         self.captured_triggers = [raw.l2 > 0, raw.r2 > 0];
