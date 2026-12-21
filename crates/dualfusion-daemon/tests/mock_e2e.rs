@@ -179,6 +179,20 @@ fn real_cli_and_mock_stream_mode_switch_and_mute_hold() {
     let mut server = Server::start("cli");
     let initial = server.until(|s| s["model"] == "dualsense" && s["polling"]["hz"] == 1000);
     assert_eq!(initial["transport"], "usb");
+    assert_eq!(server.ctl(&["poll-info"])["data"]["measured"]["hz"], 1000);
+    assert_eq!(server.ctl(&["bt-debug"])["data"]["opus_version"], "mock");
+    server.ctl(&["audio-route", "headset"]);
+    server.ctl(&["mute-target", "default"]);
+    assert_eq!(
+        server.ctl(&["status"])["data"]["mute_target"],
+        "default_system_mic"
+    );
+    server.ctl(&["mute-target", "test-source"]);
+    assert_eq!(
+        server.ctl(&["status"])["data"]["mute_target"]["named_target"],
+        "test-source"
+    );
+    server.ctl(&["mute-target", "controller"]);
     assert_eq!(initial["effective_mode"], "direct");
     let mut watch = server.connect();
     send(
@@ -201,7 +215,20 @@ fn real_cli_and_mock_stream_mode_switch_and_mute_hold() {
         &["rumble", "67"],
         &["mute", "on"],
         &["speaker", "50"],
-        &["a2h", "on", "--gain", "1.5"],
+        &[
+            "a2h",
+            "on",
+            "--gain",
+            "1.5",
+            "--highpass-hz",
+            "30",
+            "--lowpass-hz",
+            "160",
+            "--stereo-separation",
+            "0.75",
+            "--threshold",
+            "0.1",
+        ],
     ] {
         server.ctl(cmd);
     }
@@ -217,6 +244,9 @@ fn real_cli_and_mock_stream_mode_switch_and_mute_hold() {
     assert_eq!(s["speaker_volume"], 50);
     assert_eq!(s["audio_to_haptics"]["enabled"], true);
     assert_eq!(s["audio_to_haptics"]["gain"], 1.5);
+    assert_eq!(s["audio_to_haptics"]["highpass_hz"], 30);
+    assert_eq!(s["audio_to_haptics"]["lowpass_hz"], 160);
+    assert_eq!(s["audio_to_haptics"]["stereo_separation"], 0.75);
     server.ctl(&["resume"]);
     server.ctl(&["hide", "off"]);
     server.ctl(&["mock", "button", "mute", "down"]);

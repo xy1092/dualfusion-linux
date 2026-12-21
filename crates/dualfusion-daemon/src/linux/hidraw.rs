@@ -1,5 +1,7 @@
 use super::{checked, open, report};
+use crate::{audio::Audio, bt_pacer::BtThread};
 use dualfusion_proto::{self as proto, ControllerModel, OutputState47, RawFrame, Transport};
+use std::sync::Arc;
 use std::{
     fs::{self, File},
     io::{self, Read},
@@ -56,7 +58,7 @@ pub struct Device {
     pub file: File,
     pub parent: PathBuf,
     pub id: Identity,
-    sequence: u8,
+    bt: Option<BtThread>,
     pub calibration: Option<[u8; 41]>,
 }
 
@@ -75,7 +77,7 @@ pub fn candidates() -> io::Result<Vec<PathBuf>> {
 }
 
 impl Device {
-    pub fn connect(sys: &Path) -> io::Result<Self> {
+    pub fn connect(sys: &Path, audio: &Arc<Audio>) -> io::Result<Self> {
         let parent = sys.join("device").canonicalize()?;
         let expected = sysfs_identity(&fs::read_to_string(parent.join("uevent"))?)
             .ok_or(io::ErrorKind::InvalidInput)?;
@@ -97,7 +99,7 @@ impl Device {
             file,
             parent,
             id: expected,
-            sequence: 0,
+            bt: None,
             calibration: None,
         };
         // Reading calibration switches Bluetooth from basic to enhanced reports.
@@ -107,6 +109,9 @@ impl Device {
                 eprintln!("BT feature 05 unavailable, accepting basic reports: {e}")
             }
             Err(_) => {}
+        }
+        if expected.transport == Transport::Bluetooth {
+            dev.bt = Some(BtThread::start(dev.file.try_clone()?, audio.clone())?);
         }
         Ok(dev)
     }
@@ -149,6 +154,11 @@ impl Device {
             }
             Err(e) => return Err(e),
         };
+        if let Some(bt) = &self.bt
+            && bt.mic(&bytes[..n])
+        {
+            return Ok(None);
+        }
         let parse = match self.id.transport {
             Transport::Usb => proto::parse_usb_input,
             Transport::Bluetooth => proto::parse_bt_input,
@@ -163,10 +173,10 @@ impl Device {
                 report(&mut self.file, &data)
             }
             Transport::Bluetooth => {
-                let mut data = [0; 78];
-                proto::write_bt_output_31(self.sequence, body, &mut data);
-                report(&mut self.file, &data)?;
-                self.sequence = self.sequence.wrapping_add(1);
+                self.bt
+                    .as_ref()
+                    .ok_or(io::ErrorKind::NotConnected)?
+                    .state(*body);
                 Ok(())
             }
         }

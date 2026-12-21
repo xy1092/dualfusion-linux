@@ -8,7 +8,7 @@ use crate::{
 };
 use dualfusion_core::{
     Profile, ProfileStore, RawFrame, Transport as Link,
-    profiles::AdaptiveTriggerProfile,
+    profiles::{AdaptiveTriggerProfile, AppIdentity},
     radial::RadialSession,
     telemetry::{LatencyHistogram, OpsFrame},
 };
@@ -23,6 +23,10 @@ use tokio::sync::broadcast;
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Extra {
     ProfileList,
+    GetBtDebug,
+    PollInfo,
+    MuteTarget { target: MuteTarget },
+    AudioRoute { headset: bool },
     SpeakerTest { duration_ms: u32 },
     MockButton { button: String, down: bool },
     MockStick { stick: Stick, x: u8, y: u8 },
@@ -156,10 +160,11 @@ impl Control {
         mock: bool,
         store: ProfileStore,
         directory: Option<PathBuf>,
-        audio: Box<dyn AudioBridge>,
+        mut audio: Box<dyn AudioBridge>,
         foreground: Box<dyn ForegroundMonitor>,
     ) -> Self {
         let profile = store.resolve(None, &[]).cloned().unwrap_or_default();
+        audio.configure(&profile.audio_to_haptics, profile.speaker_volume);
         Self {
             bus,
             logs: broadcast::channel(256).0,
@@ -183,7 +188,49 @@ impl Control {
         }
     }
 
+    fn follow_focus(&mut self, apps: &[ForegroundAppInfo]) -> Result<()> {
+        fn identity(a: &ForegroundAppInfo) -> AppIdentity<'_> {
+            AppIdentity {
+                steam_app_id: (a.source == ForegroundSource::Steam)
+                    .then(|| a.app_id.trim_start_matches("steam:").parse().ok())
+                    .flatten(),
+                niri_app_id: (a.source == ForegroundSource::Niri).then_some(&a.app_id),
+                process_name: (a.source == ForegroundSource::Proc).then_some(&a.app_id),
+            }
+        }
+        let foreground = self.foreground.current();
+        let focus = foreground.as_ref().map(identity);
+        let residents = apps.iter().map(identity).collect::<Vec<_>>();
+        if let Some(p) = self.store.resolve(focus.as_ref(), &residents)
+            && p.id != self.profile.id
+        {
+            let next = p.clone();
+            // Keep runtime changes when switching back without doing file IO.
+            if let Some(last) = self
+                .store
+                .profiles
+                .iter_mut()
+                .find(|p| p.id == self.profile.id)
+            {
+                last.clone_from(&self.profile);
+            }
+            self.apply(next)?;
+        }
+        Ok(())
+    }
     pub fn drain(&mut self) {
+        if let Some(apps) = self.foreground.changes()
+            && let Err(e) = self.follow_focus(&apps)
+        {
+            self.warning = Some(e);
+        }
+        if !self.mock {
+            self.muted = self
+                .bus
+                .audio
+                .muted
+                .load(std::sync::atomic::Ordering::Acquire);
+        }
         while let Some(s) = self.bus.frames.pop() {
             if s.id != self.id {
                 self.polling = LatencyHistogram::default();
@@ -210,7 +257,7 @@ impl Control {
                 self.radial.open = false;
                 self.radial.battery = None;
             }
-            if s.tap {
+            if s.tap && self.mock {
                 self.muted = !self.muted;
                 self.audio.mute(&self.target, self.muted);
             }
@@ -257,6 +304,15 @@ impl Control {
         if let Some(warning) = &self.warning {
             warnings.push(warning.clone());
         }
+        if !self.mock
+            && !self
+                .bus
+                .audio
+                .online
+                .load(std::sync::atomic::Ordering::Acquire)
+        {
+            warnings.push("PipeWire unavailable; HID controls remain active".into());
+        }
         if self.diag.open_failed {
             warnings.push("Cannot open controller: check hidraw access".into());
         }
@@ -265,6 +321,21 @@ impl Control {
         }
         if self.diag.virtual_failed {
             warnings.push("Virtual output unavailable: check uinput/uhid access".into());
+        }
+        let polling = self.polling.snapshot().stats;
+        if !self.mock && self.id.is_some_and(|id| id.transport == Link::Usb) {
+            if polling.hz > 0 && polling.hz < 950 {
+                warnings.push(crate::overclock::guidance(true, &polling).into());
+            }
+            if self.profile.audio_to_haptics.enabled
+                && !self
+                    .bus
+                    .audio
+                    .usb_available
+                    .load(std::sync::atomic::Ordering::Acquire)
+            {
+                warnings.push("No four-channel DualSense USB output. Select the surround-40 profile or set DUALFUSION_USB_SINK to its PipeWire node.name.".into());
+            }
         }
         let p = &self.profile;
         DaemonStateSnapshot {
@@ -285,7 +356,7 @@ impl Control {
             effective_mode: p.mode(self.link()),
             paused: self.paused,
             hide_physical: self.hide,
-            polling: self.polling.snapshot().stats,
+            polling,
             muted: self.muted,
             mute_target: self.target.clone(),
             foreground: self.foreground.current(),
@@ -322,6 +393,11 @@ impl Control {
                 })
             }
             Topic::BtDebug => {
+                if !self.mock {
+                    let mut stats = self.bus.audio.stats.snapshot();
+                    stats.write_errors += self.diag.write_errors;
+                    return Some(IpcEvent::BtDebug(stats));
+                }
                 let [packets_31, packets_32, packets_36, mic_packets] = self.diag.packets;
                 IpcEvent::BtDebug(BtDebugSnapshot {
                     packets_31,
@@ -418,8 +494,43 @@ impl Control {
         self.send(Update::Test(kind, duration))
     }
 
+    fn poll_info(&self) -> Value {
+        crate::overclock::report(
+            self.diag.usb,
+            self.id.is_some_and(|id| id.transport == Link::Usb),
+            self.mock,
+            &self.polling.snapshot().stats,
+        )
+    }
     fn extra(&mut self, id: u64, extra: Extra) -> Result<Value> {
         let inject = match extra {
+            Extra::PollInfo => return Ok(json!({"id":id,"status":"ok","data":self.poll_info()})),
+            Extra::GetBtDebug => {
+                let Some(IpcEvent::BtDebug(data)) = self.event(Topic::BtDebug) else {
+                    unreachable!()
+                };
+                return Ok(json!({"id":id,"status":"ok","data":data}));
+            }
+            Extra::MuteTarget { target } => {
+                if let MuteTarget::NamedTarget(name) = &target
+                    && (name.is_empty()
+                        || name.starts_with('@')
+                        || name.len() >= 512
+                        || name.contains('\0'))
+                {
+                    return Err("invalid PipeWire node name".into());
+                }
+                self.audio.bind(&target);
+                self.target = target;
+                return Ok(json!(IpcResponse::Ok { id }));
+            }
+            Extra::AudioRoute { headset } => {
+                self.bus
+                    .audio
+                    .headset
+                    .store(headset, std::sync::atomic::Ordering::Release);
+                return Ok(json!(IpcResponse::Ok { id }));
+            }
             Extra::ProfileList => {
                 let profiles: Vec<_> = self.store.profiles.iter().map(|p| {
                     let p = if p.id == self.profile.id { &self.profile } else { p };
@@ -458,8 +569,11 @@ impl Control {
         Ok(json!({"id":id,"status":"ok"}))
     }
 
-    pub fn request(&mut self, id: u64, value: Value) -> Result<Value> {
+    pub fn request(&mut self, id: u64, mut value: Value) -> Result<Value> {
         self.drain();
+        if value["op"] == "set_mic_mute" && value.get("target").is_none() {
+            value["target"] = json!(self.target);
+        }
         if let Ok(extra) = Extra::deserialize(&value) {
             return self.extra(id, extra);
         }
@@ -474,6 +588,7 @@ impl Control {
                     data: self.state()
                 });
                 // Optional fields for the CLI, ignored by older v1 readers.
+                result["data"]["poll_info"] = self.poll_info();
                 result["data"]["rumble_percent"] = p.rumble_percent.into();
                 result["data"]["speaker_volume"] = p.speaker_volume.into();
                 return Ok(result);
@@ -513,6 +628,14 @@ impl Control {
                 self.apply(p)?;
             }
             IpcRequest::SetMicMute { muted, target } => {
+                if let MuteTarget::NamedTarget(name) = &target
+                    && (name.is_empty()
+                        || name.starts_with('@')
+                        || name.len() >= 512
+                        || name.contains('\0'))
+                {
+                    return Err("invalid PipeWire node name".into());
+                }
                 self.send(Update::Mute(muted))?;
                 self.muted = muted;
                 self.target = target;
@@ -523,6 +646,10 @@ impl Control {
                     || config.gain < 0.0
                     || !(80..=300).contains(&config.lowpass_hz)
                     || !(0.0..=1.0).contains(&config.threshold)
+                    || config.highpass_hz.is_some_and(|hz| hz >= config.lowpass_hz)
+                    || config
+                        .stereo_separation
+                        .is_some_and(|s| !(0.0..=1.0).contains(&s))
                 {
                     return Err("invalid audio parameters".into());
                 }
@@ -629,6 +756,44 @@ impl Control {
 mod tests {
     use super::*;
     use crate::traits::{NoAudio, NoForeground};
+
+    #[test]
+    fn steam_focus_switches_profile_and_restores_unsaved_global_mode() {
+        struct Focus(Option<ForegroundAppInfo>);
+        impl ForegroundMonitor for Focus {
+            fn current(&self) -> Option<ForegroundAppInfo> {
+                self.0.clone()
+            }
+        }
+        let mut store = ProfileStore::default();
+        store.profiles.push(Profile {
+            id: "game".into(),
+            is_global: false,
+            steam_app_ids: vec![23],
+            foreground_only: true,
+            wired_mode: OutputMode::Xbox360,
+            ..Profile::default()
+        });
+        let mut hub = Control::new(
+            Arc::default(),
+            false,
+            store,
+            None,
+            Box::new(NoAudio),
+            Box::new(Focus(Some(ForegroundAppInfo {
+                source: ForegroundSource::Steam,
+                app_id: "steam:23".into(),
+                title: "Demo".into(),
+                pid: Some(42),
+            }))),
+        );
+        hub.profile.wired_mode = OutputMode::Keyboard;
+        hub.follow_focus(&[]).unwrap();
+        assert_eq!(hub.state().effective_mode, OutputMode::Xbox360);
+        hub.foreground = Box::new(NoForeground);
+        hub.follow_focus(&[]).unwrap();
+        assert_eq!(hub.state().effective_mode, OutputMode::Keyboard);
+    }
 
     #[test]
     fn real_mode_rejects_mock_extensions_before_enqueueing() {

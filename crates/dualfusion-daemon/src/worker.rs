@@ -56,6 +56,7 @@ pub struct Sample {
 }
 
 pub struct Bus {
+    pub audio: Arc<crate::audio::Audio>,
     pub commands: ArrayQueue<Update>,
     pub frames: ArrayQueue<Sample>,
     pub stop: AtomicBool,
@@ -64,6 +65,7 @@ pub struct Bus {
 impl Default for Bus {
     fn default() -> Self {
         Self {
+            audio: Arc::default(),
             commands: ArrayQueue::new(128),
             frames: ArrayQueue::new(2048),
             stop: AtomicBool::new(false),
@@ -141,7 +143,20 @@ impl Input {
     fn frame(&mut self, bus: &Bus, id: Identity, raw: RawFrame, now: u64) {
         self.last = raw;
         self.engine.ops.subscribed = bus.log_clients.load(Ordering::Relaxed) != 0;
+        if self.mock.is_none() {
+            self.engine
+                .set_muted(bus.audio.muted.load(Ordering::Acquire));
+            bus.audio
+                .rumble
+                .store(self.engine.profile().rumble_percent, Ordering::Relaxed);
+        }
         let step = self.engine.process_frame(raw, now, id.transport);
+        if self.mock.is_none() {
+            bus.audio.paused.store(step.paused, Ordering::Release);
+            if step.mute_toggled {
+                bus.audio.set_mute(step.state.0[8] != 0, false);
+            }
+        }
         let r = step.radial;
         let wheel = Wheel {
             open: r.open,
@@ -265,7 +280,7 @@ pub fn run(bus: Arc<Bus>, profile: Profile, mock: bool, no_acl: bool) {
         }
         if input.device.is_none() {
             if Instant::now() >= scan {
-                input.device = Devices::discover(no_acl, &mut input.diag);
+                input.device = Devices::discover(no_acl, &mut input.diag, &bus.audio);
                 if input.device.is_none() {
                     input.disconnected(&bus);
                 }

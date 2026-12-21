@@ -10,10 +10,12 @@ use std::{
 };
 
 const HELP: &str = "dualfusionctl [--socket PATH] COMMAND
-  status | watch [topic,...] | bench
+  status | watch [topic,...] | bench | bt-debug | poll-info
+  mute-target controller|default|NODE_NAME | audio-route speaker|headset
   mode direct|xbox360|ds4|keyboard|virtual-ds5 [usb|bluetooth|auto]
   pause | resume | hide on|off | rumble 0..100 | speaker 0..100 | mute on|off
-  a2h on|off [--gain GAIN]
+  a2h on|off [--gain GAIN] [--lowpass-hz HZ] [--highpass-hz HZ]
+             [--threshold 0..1] [--stereo-separation 0..1]
   test haptics-left|haptics-right|haptics-both|speaker|trigger
   profile list | profile save-fg [NAME]
   mock transport usb|bluetooth | mock button NAME down|up
@@ -33,6 +35,19 @@ fn byte(s: &str) -> Result<u8, &'static str> {
 fn command(args: &[&str]) -> Result<Value, &'static str> {
     let mut v = match args {
         ["status"] => json!({"op":"get_state"}),
+        ["bt-debug"] => json!({"op":"get_bt_debug"}),
+        ["poll-info"] => json!({"op":"poll_info"}),
+        ["audio-route", route @ ("speaker" | "headset")] => {
+            json!({"op":"audio_route","headset":*route=="headset"})
+        }
+        ["mute-target", name] => {
+            let target = match *name {
+                "controller" => json!("controller"),
+                "default" | "default-system-mic" => json!("default_system_mic"),
+                _ => json!({"named_target":name}),
+            };
+            json!({"op":"mute_target","target":target})
+        }
         ["bench"] => json!({"op":"subscribe","topics":["state","telemetry"],"telemetry_hz":10}),
         ["watch"] | ["watch", _] => {
             let topics = args
@@ -67,17 +82,36 @@ fn command(args: &[&str]) -> Result<Value, &'static str> {
             };
             json!({"op":op,"percent":percent})
         }
-        ["mute", t] => json!({"op":"set_mic_mute","target":"controller","muted":toggle(t)?}),
-        ["a2h", t] | ["a2h", t, "--gain", _] => {
-            let gain = args
-                .get(3)
-                .unwrap_or(&"1")
-                .parse::<f32>()
-                .map_err(|_| "invalid gain")?;
-            if !gain.is_finite() || gain < 0.0 {
-                return Err("invalid gain");
+        ["mute", t] => json!({"op":"set_mic_mute","muted":toggle(t)?}),
+        ["a2h", t, options @ ..] => {
+            let mut config = json!({"op":"set_audio_to_haptics","enabled":toggle(t)?,"gain":1.0,"lowpass_hz":180,"threshold":0.02});
+            let (pairs, remainder) = options.as_chunks::<2>();
+            if !remainder.is_empty() {
+                return Err("missing a2h option value");
             }
-            json!({"op":"set_audio_to_haptics","enabled":toggle(t)?,"gain":gain,"lowpass_hz":180,"threshold":0.02})
+            for &[key, value] in pairs {
+                let field = match key {
+                    "--gain" => "gain",
+                    "--threshold" => "threshold",
+                    "--stereo-separation" => "stereo_separation",
+                    "--lowpass-hz" => "lowpass_hz",
+                    "--highpass-hz" => "highpass_hz",
+                    _ => return Err("unknown a2h option"),
+                };
+                config[field] = if field.ends_with("_hz") {
+                    value
+                        .parse::<u16>()
+                        .map_err(|_| "invalid frequency")?
+                        .into()
+                } else {
+                    let v = value.parse::<f32>().map_err(|_| "invalid a2h value")?;
+                    if !v.is_finite() || v < 0.0 || (field != "gain" && v > 1.0) {
+                        return Err("invalid a2h value");
+                    }
+                    v.into()
+                };
+            }
+            config
         }
         ["test", "speaker"] => json!({"op":"speaker_test","duration_ms":600}),
         ["test", kind] => {

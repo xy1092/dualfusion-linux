@@ -4,6 +4,7 @@ use dualfusion_ipc::{AudioToHapticsConfig, ForegroundAppInfo, MuteTarget, TestKi
 pub trait AudioBridge: Send {
     fn configure(&mut self, config: &AudioToHapticsConfig, speaker_volume: i8);
     fn mute(&mut self, target: &MuteTarget, muted: bool);
+    fn bind(&mut self, _target: &MuteTarget) {}
     /// None means the speaker test. Return false to use the motor fallback.
     fn test(&mut self, kind: Option<TestKind>, duration_ms: u32) -> bool;
 }
@@ -18,8 +19,13 @@ impl AudioBridge for NoAudio {
 
 pub trait ForegroundMonitor: Send {
     fn current(&self) -> Option<ForegroundAppInfo>;
+    fn changes(&mut self) -> Option<Vec<ForegroundAppInfo>> {
+        None
+    }
 }
+#[cfg(test)]
 pub struct NoForeground;
+#[cfg(test)]
 impl ForegroundMonitor for NoForeground {
     fn current(&self) -> Option<ForegroundAppInfo> {
         None

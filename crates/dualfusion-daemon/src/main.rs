@@ -1,8 +1,14 @@
+mod audio;
+mod bt_pacer;
 mod control;
 mod devices;
 mod ipc_server;
 mod linux;
 mod mock;
+mod monitors;
+mod opus_codec;
+mod overclock;
+mod pipewire_bridge;
 mod traits;
 mod worker;
 
@@ -17,7 +23,7 @@ use std::{
     thread,
 };
 use tokio::signal::unix::{SignalKind, signal};
-use traits::{ForegroundMonitor, NoAudio, NoForeground};
+use traits::{ForegroundMonitor, NoAudio};
 use worker::Bus;
 
 struct MockForeground;
@@ -96,14 +102,18 @@ async fn run(path: PathBuf, mock: bool, no_acl: bool) -> io::Result<()> {
     let foreground: Box<dyn ForegroundMonitor> = if mock {
         Box::new(MockForeground)
     } else {
-        Box::new(NoForeground)
+        Box::new(monitors::Monitors::start())
     };
     let control = Control::new(
         bus.clone(),
         mock,
         store,
         directory,
-        Box::new(NoAudio),
+        if mock {
+            Box::new(NoAudio)
+        } else {
+            Box::new(pipewire_bridge::NativeBridge::start(bus.audio.clone())?)
+        },
         foreground,
     );
     let input = bus.clone();

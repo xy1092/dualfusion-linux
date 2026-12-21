@@ -1,5 +1,6 @@
 //! Single physical device and its active virtual endpoints. All discovery,
 //! creation, grabs and ACL changes happen at connection/mode boundaries.
+use crate::audio::{Audio, BT, USB};
 use crate::linux::{
     hidhide::{Isolation, NoopAclController, SetfaclController},
     hidraw::{self, Device},
@@ -8,10 +9,12 @@ use crate::linux::{
 };
 use dualfusion_core::{GamepadOutput, MappedOutput, OutputMode, RawFrame, Transport};
 use dualfusion_proto::{self as proto, OutputState47, UsbOverrides};
+use std::sync::{Arc, atomic::Ordering::*};
 use std::{io, os::fd::AsRawFd};
 
 #[derive(Default, Clone, Copy)]
 pub struct Diagnostics {
+    pub usb: crate::overclock::UsbInfo,
     pub packets: [u64; 4],
     pub write_errors: u64,
     pub isolation_degraded: bool,
@@ -23,6 +26,7 @@ pub struct Diagnostics {
 
 pub struct Devices {
     pub physical: Device,
+    audio: Arc<Audio>,
     xbox: Option<Uinput>,
     sony: Option<Uhid>,
     keyboard: Option<Uinput>,
@@ -33,15 +37,24 @@ pub struct Devices {
 }
 
 impl Devices {
-    pub fn discover(no_acl: bool, diag: &mut Diagnostics) -> Option<Self> {
+    pub fn discover(no_acl: bool, diag: &mut Diagnostics, audio: &Arc<Audio>) -> Option<Self> {
         let paths = hidraw::candidates().ok()?;
         diag.open_failed = false;
         for path in paths {
-            match Device::connect(&path) {
+            match Device::connect(&path, audio) {
                 Ok(physical) => {
                     diag.open_failed = false;
+                    if physical.id.transport == Transport::Usb {
+                        diag.usb = crate::overclock::UsbInfo::inspect(&physical.parent);
+                    }
+                    audio.connect(if physical.id.transport == Transport::Usb {
+                        USB
+                    } else {
+                        BT
+                    });
                     return Some(Self {
                         physical,
+                        audio: audio.clone(),
                         xbox: None,
                         sony: None,
                         keyboard: None,
@@ -134,14 +147,15 @@ impl Devices {
     }
 
     pub fn read(&mut self) -> io::Result<Option<RawFrame>> {
-        let mut fd = libc::pollfd {
-            fd: self.physical.file.as_raw_fd(),
-            events: libc::POLLIN,
-            revents: 0,
-        };
-        // SAFETY: a single initialized pollfd, bounded timeout to service control
+        let mut fds =
+            [self.physical.file.as_raw_fd(), self.audio.hid_wake.fd()].map(|fd| libc::pollfd {
+                fd,
+                events: libc::POLLIN,
+                revents: 0,
+            });
+        // SAFETY: two initialized pollfds, bounded timeout to service control
         // changes, UHID feature requests and feedback even without new input.
-        let n = unsafe { libc::poll(&mut fd, 1, 4) };
+        let n = unsafe { libc::poll(fds.as_mut_ptr(), 2, 4) };
         if n < 0 {
             let e = io::Error::last_os_error();
             if e.kind() == io::ErrorKind::Interrupted {
@@ -149,10 +163,24 @@ impl Devices {
             }
             return Err(e);
         }
-        if fd.revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL) != 0 {
+        if fds[0].revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL) != 0 {
             return Err(io::ErrorKind::NotConnected.into());
         }
-        if n == 0 {
+        if fds[1].revents != 0 {
+            self.audio.hid_wake.clear();
+            if self.physical.id.transport == Transport::Usb {
+                let mut state = OutputState47::default();
+                state.mic_led(if self.audio.muted.load(Acquire) {
+                    proto::MicLed::Solid
+                } else {
+                    proto::MicLed::Off
+                });
+                if self.physical.write(&state).is_err() {
+                    self.audio.stats.errors.fetch_add(1, Relaxed);
+                }
+            }
+        }
+        if fds[0].revents & libc::POLLIN == 0 {
             return Ok(None);
         }
         self.physical.read()
@@ -160,8 +188,6 @@ impl Devices {
     fn write(&mut self, state: &OutputState47, diag: &mut Diagnostics) {
         if self.physical.write(state).is_err() {
             diag.write_errors += 1;
-        } else if self.physical.id.transport == Transport::Bluetooth {
-            diag.packets[0] += 1;
         }
     }
     pub fn feedback(&mut self, rumble: u8, paused: bool, now_ms: u64, diag: &mut Diagnostics) {
@@ -189,10 +215,21 @@ impl Devices {
                     proto::prepare_usb_passthrough_body47(&body.0, rumble, UsbOverrides::default())
                 }
                 Transport::Bluetooth => Some(proto::prepare_bt_passthrough_body47(
-                    &body.0, rumble, false, false,
+                    &body.0,
+                    rumble,
+                    self.audio.voice_active.load(Acquire),
+                    self.audio.mic_enabled(),
                 )),
             };
-            if let Some(next) = next {
+            if let Some(mut next) = next {
+                // A game may request its own LED, but the selected microphone
+                // is authoritative for orange LED and DSP mute state.
+                if next.0[1] & 1 != 0 {
+                    next.0[8] = u8::from(self.audio.muted.load(Acquire));
+                }
+                if next.0[1] & 2 != 0 && self.audio.muted.load(Acquire) {
+                    next.0[9] |= 0x10;
+                }
                 self.write(&next, diag);
             }
         }
@@ -225,6 +262,7 @@ impl Devices {
 
 impl Drop for Devices {
     fn drop(&mut self) {
+        self.audio.connect(0);
         self.release_feedback();
     }
 }

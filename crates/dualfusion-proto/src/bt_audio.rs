@@ -108,6 +108,22 @@ pub fn write_bt_report_32(
     finish_output(out);
 }
 
+/// Coalesced haptics + state (DualFusion BuildReport33WithState).
+/// The state TLV is 63 bytes; its reserved tail and packet padding are zero.
+pub fn write_bt_report_33(
+    seq: u8,
+    config: BtAudioConfig,
+    haptics: &[u8; 64],
+    state: &OutputState47,
+    out: &mut [u8; 206],
+) {
+    header(out, 0x33, seq, config);
+    out[11..13].copy_from_slice(&[0x90, 63]);
+    out[13..60].copy_from_slice(&state.0);
+    write_haptics(&mut out[76..], haptics);
+    finish_output(out);
+}
+
 pub fn write_bt_report_36(
     seq: u8,
     config: BtAudioConfig,
