@@ -1,0 +1,199 @@
+//! One-shot commands print the v1 reply. Streams print one JSON event per line.
+use dualfusion_ipc::{MAX_LINE_BYTES, decode_line, encode_line};
+use serde_json::{Value, json};
+use std::{
+    env,
+    io::{self, BufRead, BufReader, Read, Write},
+    os::unix::net::UnixStream,
+    path::PathBuf,
+    time::Duration,
+};
+
+const HELP: &str = "dualfusionctl [--socket PATH] COMMAND
+  status | watch [topic,...] | bench
+  mode direct|xbox360|ds4|keyboard|virtual-ds5 [usb|bluetooth|auto]
+  pause | resume | hide on|off | rumble 0..100 | speaker 0..100 | mute on|off
+  a2h on|off [--gain GAIN]
+  test haptics-left|haptics-right|haptics-both|speaker|trigger
+  profile list | profile save-fg [NAME]
+  mock transport usb|bluetooth | mock button NAME down|up
+  mock stick left|right X Y   (0..255; center 128)
+  mock radial open|close | mock bt 0x31|0x32|0x36|0xd4";
+
+fn toggle(s: &str) -> Result<bool, &'static str> {
+    match s {
+        "on" => Ok(true),
+        "off" => Ok(false),
+        _ => Err("expected on or off"),
+    }
+}
+fn byte(s: &str) -> Result<u8, &'static str> {
+    s.parse().map_err(|_| "expected 0..255")
+}
+fn command(args: &[&str]) -> Result<Value, &'static str> {
+    let mut v = match args {
+        ["status"] => json!({"op":"get_state"}),
+        ["bench"] => json!({"op":"subscribe","topics":["state","telemetry"],"telemetry_hz":10}),
+        ["watch"] | ["watch", _] => {
+            let topics = args
+                .get(1)
+                .copied()
+                .unwrap_or("state,radial,telemetry,bt_debug,ops_log")
+                .split(',')
+                .collect::<Vec<_>>();
+            json!({"op":"subscribe","topics":topics,"telemetry_hz":60})
+        }
+        ["mode", mode] | ["mode", mode, _] => {
+            let mode = mode.replace('-', "_");
+            if !matches!(
+                mode.as_str(),
+                "direct" | "xbox360" | "ds4" | "keyboard" | "virtual_ds5"
+            ) {
+                return Err("invalid mode");
+            }
+            json!({"op":"set_mode","mode":mode,"transport":args.get(2).unwrap_or(&"auto")})
+        }
+        ["pause"] | ["resume"] => json!({"op":"set_paused","paused":args[0]=="pause"}),
+        ["hide", t] => json!({"op":"set_hide_physical","enabled":toggle(t)?}),
+        ["rumble" | "speaker", s] => {
+            let percent = byte(s)?;
+            if percent > 100 {
+                return Err("percent exceeds 100");
+            }
+            let op = if args[0] == "rumble" {
+                "set_rumble"
+            } else {
+                "set_speaker_volume"
+            };
+            json!({"op":op,"percent":percent})
+        }
+        ["mute", t] => json!({"op":"set_mic_mute","target":"controller","muted":toggle(t)?}),
+        ["a2h", t] | ["a2h", t, "--gain", _] => {
+            let gain = args
+                .get(3)
+                .unwrap_or(&"1")
+                .parse::<f32>()
+                .map_err(|_| "invalid gain")?;
+            if !gain.is_finite() || gain < 0.0 {
+                return Err("invalid gain");
+            }
+            json!({"op":"set_audio_to_haptics","enabled":toggle(t)?,"gain":gain,"lowpass_hz":180,"threshold":0.02})
+        }
+        ["test", "speaker"] => json!({"op":"speaker_test","duration_ms":600}),
+        ["test", kind] => {
+            let kind = match *kind {
+                "haptics-left" => "haptics_left",
+                "haptics-right" => "haptics_right",
+                "haptics-both" => "haptics_both",
+                "trigger" => "triggers",
+                _ => return Err("invalid test"),
+            };
+            json!({"op":"trigger_test","kind":kind,"duration_ms":600})
+        }
+        ["profile", "list"] => json!({"op":"profile_list"}),
+        ["profile", "save-fg", name @ ..] => {
+            json!({"op":"profile_save_for_foreground","name":if name.is_empty(){"Foreground".into()}else{name.join(" ")}})
+        }
+        ["mock", "transport", transport] => json!({"op":"mock_transport","transport":transport}),
+        ["mock", "button", button, edge @ ("down" | "up")] => {
+            json!({"op":"mock_button","button":button,"down":*edge=="down"})
+        }
+        ["mock", "stick", stick, x, y] => {
+            json!({"op":"mock_stick","stick":stick,"x":byte(x)?,"y":byte(y)?})
+        }
+        ["mock", "radial", action @ ("open" | "close")] => {
+            json!({"op":"mock_radial","open":*action=="open"})
+        }
+        ["mock", "bt", id] => {
+            let report =
+                u8::from_str_radix(id.trim_start_matches("0x"), 16).map_err(|_| "invalid BT id")?;
+            json!({"op":"mock_bt","report":report})
+        }
+        _ => return Err(HELP),
+    };
+    v["id"] = 1.into();
+    Ok(v)
+}
+
+fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let mut args = env::args().skip(1).collect::<Vec<_>>();
+    if args.is_empty() || args.iter().any(|s| s == "--help" || s == "-h") {
+        println!("{HELP}");
+        return Ok(());
+    }
+    let socket = if let Some(i) = args.iter().position(|s| s == "--socket") {
+        if i + 1 == args.len() {
+            return Err("missing socket path".into());
+        }
+        let p = PathBuf::from(&args[i + 1]);
+        args.drain(i..=i + 1);
+        p
+    } else {
+        PathBuf::from(env::var_os("XDG_RUNTIME_DIR").ok_or("set XDG_RUNTIME_DIR or --socket")?)
+            .join("dualfusion.sock")
+    };
+    let request = command(&args.iter().map(String::as_str).collect::<Vec<_>>())?;
+    let watch = request["op"] == "subscribe";
+    let mut stream = UnixStream::connect(socket)?;
+    stream.set_write_timeout(Some(Duration::from_secs(3)))?;
+    stream.set_read_timeout(Some(Duration::from_secs(3)))?;
+    stream.write_all(&encode_line(&request)?)?;
+    let mut reader = BufReader::new(stream);
+    let mut line = Vec::new();
+    let mut stdout = io::stdout().lock();
+    loop {
+        line.clear();
+        reader
+            .by_ref()
+            .take(MAX_LINE_BYTES as u64)
+            .read_until(b'\n', &mut line)?;
+        if line.last() != Some(&b'\n') {
+            return Err("incomplete or oversized daemon response".into());
+        }
+        let wire: Value = decode_line(&line)?;
+        if wire["status"] == "error" {
+            return Err(wire["message"]
+                .as_str()
+                .unwrap_or("daemon error")
+                .to_owned()
+                .into());
+        }
+        if (!watch || wire.get("topic").is_some())
+            && let Err(e) = stdout.write_all(&line).and_then(|_| stdout.flush())
+        {
+            if e.kind() == io::ErrorKind::BrokenPipe {
+                return Ok(());
+            }
+            return Err(e.into());
+        }
+        if !watch {
+            return Ok(());
+        }
+        reader.get_ref().set_read_timeout(None)?;
+    }
+}
+fn main() -> std::process::ExitCode {
+    match run() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("dualfusionctl: {e}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn wire_names_and_ranges() {
+        assert_eq!(
+            command(&["mode", "virtual-ds5"]).unwrap()["mode"],
+            "virtual_ds5"
+        );
+        assert_eq!(command(&["mock", "bt", "0xd4"]).unwrap()["report"], 212);
+        assert!(command(&["rumble", "101"]).is_err());
+        assert!(command(&["a2h", "on", "--gain", "NaN"]).is_err());
+        assert!(command(&["mock", "stick", "right", "256", "0"]).is_err());
+    }
+}

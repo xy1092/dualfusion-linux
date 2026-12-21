@@ -1,0 +1,22 @@
+[package]
+name = "dualfusion-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "dualfusiond"
+path = "src/main.rs"
+
+[dependencies]
+dualfusion-ipc = { path = "../dualfusion-ipc" }
+serde_json.workspace = true
+dualfusion-core = { path = "../dualfusion-core" }
+dualfusion-proto = { path = "../dualfusion-proto" }
+serde.workspace = true
+libc = "0.2"
+crossbeam-queue = "0.3"
+tokio = { version = "1", features = ["io-util", "net", "rt", "time", "sync", "macros", "signal"] }
+
+[dev-dependencies]
+allocation-counter = "0.8"
