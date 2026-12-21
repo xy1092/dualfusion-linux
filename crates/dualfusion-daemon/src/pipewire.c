@@ -205,8 +205,16 @@ static void sync_target(struct bridge *b) {
                 struct pw_stream *stream = b->streams[i].pw;
                 if (stream && n->id == pw_stream_get_node_id(stream)) local = stream;
             }
-            if (local) pw_stream_set_param(local, SPA_PARAM_Props, props);
-            else pw_node_set_param(n->pw, SPA_PARAM_Props, 0, props);
+            if (local) {
+#if PW_CHECK_VERSION(1, 2, 0)
+                pw_stream_set_param(local, SPA_PARAM_Props, props);
+#else
+                float muted_val = (b->flags & MUTED) ? 1.0f : 0.0f;
+                pw_stream_set_control(local, SPA_PROP_mute, 1, &muted_val, 0);
+#endif
+            } else {
+                pw_node_set_param(n->pw, SPA_PARAM_Props, 0, props);
+            }
             b->flags &= ~SET_MUTE;
         } else if (n->known) {
             df_notify(b->ctx, 2, n->muted);
@@ -226,12 +234,29 @@ static void props_changed(void *data, int seq, uint32_t id, uint32_t index,
 }
 static const struct pw_node_events node_events = {PW_VERSION_NODE_EVENTS, .param = props_changed};
 
+static void find_json_str(const char *value, const char *want, char *out, size_t cap) {
+    struct spa_json it[2];
+    const char *v;
+    char k[64];
+    int len;
+    if (!value || !cap) return;
+    spa_json_init(&it[0], value, strlen(value));
+    if (spa_json_enter_object(&it[0], &it[1]) <= 0) return;
+    while ((len = spa_json_get_string(&it[1], k, sizeof(k))) > 0) {
+        if ((len = spa_json_next(&it[1], &v)) <= 0) break;
+        if (!strcmp(k, want)) {
+            spa_json_parse_stringn(v, len, out, cap);
+            return;
+        }
+    }
+}
+
 static int metadata_changed(void *data, uint32_t subject, const char *key, const char *type, const char *value) {
     struct bridge *b = data;
     (void)type;
     if (subject != PW_ID_CORE || !key || strcmp(key, "default.audio.source")) return 0;
     b->default_mic[0] = 0;
-    if (value) spa_json_str_object_find(value, strlen(value), "name", b->default_mic, sizeof(b->default_mic));
+    find_json_str(value, "name", b->default_mic, sizeof(b->default_mic));
     sync_target(b);
     return 0;
 }
