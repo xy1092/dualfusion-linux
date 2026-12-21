@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import qs
 import "components"
@@ -18,6 +19,7 @@ Scope {
 
     function show(): void { open = true }
     function hide(): void { open = false }
+    function toggle(): void { open = !open }
     function toggleDrawer(name: string): void {
         drawer = drawer === name ? "" : name
     }
@@ -191,5 +193,12 @@ Scope {
                 }
             }
         }
+    }
+
+    IpcHandler {
+        target: "dualfusion"
+        function toggle(): void { root.toggle() }
+        function open(): void { root.show() }
+        function close(): void { root.hide() }
     }
 }
