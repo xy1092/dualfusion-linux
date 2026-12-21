@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-and-steamos:
+    name: Rust, Decky & SteamOS Bundle (glibc 2.35)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install native Linux audio & packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config clang \
+            libopus-dev libpipewire-0.3-dev libspa-0.2-dev \
+            libudev-dev shellcheck binutils
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: ui/steamos-decky/package-lock.json
+
+      - name: Rust format, clippy & unit/integration tests
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+
+      - name: Decky plugin typecheck, Rollup bundle & Python bridge tests
+        run: |
+          python3 -m json.tool ui/steamos-decky/plugin.json >/dev/null
+          python3 -m py_compile ui/steamos-decky/main.py
+          python3 -m unittest discover -s ui/steamos-decky/tests -v
+          npm --prefix ui/steamos-decky ci --ignore-scripts
+          npm --prefix ui/steamos-decky run typecheck
+          npm --prefix ui/steamos-decky run build
+          npm --prefix ui/steamos-decky test
+
+      - name: ShellCheck & SteamOS release tarball verification
+        run: |
+          for s in packaging/steamos/*.sh; do bash -n "$s"; done
+          shellcheck packaging/steamos/*.sh
+          cargo build --release --bin dualfusiond --bin dualfusionctl --bin dualfusion-overlay
+          packaging/steamos/build-release-tarball.sh
+          sha256sum packaging/steamos/dist/dualfusion-steamos-x86_64.tar.gz > packaging/steamos/dist/dualfusion-steamos-x86_64.tar.gz.sha256
+          tmp_home=$(mktemp -d)
+          trap 'rm -rf -- "$tmp_home"' EXIT
+          packaging/steamos/bootstrap.sh --archive packaging/steamos/dist/dualfusion-steamos-x86_64.tar.gz --prefix "$tmp_home" --with-decky
+          test -x "$tmp_home/.local/bin/dualfusiond"
+          test -x "$tmp_home/.local/bin/dualfusionctl"
+          test -x "$tmp_home/.local/bin/dualfusion-overlay"
+          test -f "$tmp_home/homebrew/plugins/DualFusion/dist/index.js"
+          "$tmp_home/.local/share/dualfusion-steamos/scripts/uninstall-steamos.sh" --prefix "$tmp_home" --with-decky

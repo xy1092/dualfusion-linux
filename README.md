@@ -51,7 +51,23 @@ DualSense / Edge ── USB / Bluetooth ──► dualfusiond ──► Direct /
 > 完整细节、权限模型与故障排查见 **[docs/STEAMOS-INSTALL.md](docs/STEAMOS-INSTALL.md)**。  
 > 不写入 `/usr`、不解锁只读根分区、不装内核模块；仅安装持久 udev 规则 `/etc/udev/rules.d/70-dualfusion.rules` 时请求一次提权。**请以普通桌面用户（如 `deck`）运行，勿用 `sudo` 执行整份脚本。**
 
-### 方式一：使用发行包安装（Desktop Mode）
+### 方式一：一行命令自动安装（最简单，推荐）
+
+在 Steam Deck 切换到 **Desktop Mode**，打开 Konsole 终端粘贴运行（自动下载最新 GitHub Release、校验 SHA256、安装二进制 + systemd 用户服务 + Decky 插件 + 持久 udev 规则并启动）：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/xy1092/dualfusion-linux/main/packaging/steamos/bootstrap.sh | bash
+```
+
+> 常用参数（在 `bash` 后加 `-s --` 传入）：
+> - 指定版本：`... | bash -s -- --version v0.1.0`
+> - 国内镜像加速：`... | bash -s -- --mirror https://你的镜像前缀/`
+> - 仅预览不写入：`... | bash -s -- --dry-run`
+> - 暂不用 sudo：`... | bash -s -- --no-sudo`
+>
+> 卸载也是一条命令：`~/.local/share/dualfusion-steamos/scripts/uninstall-steamos.sh`
+
+### 方式二：手动下载发行包离线安装（Desktop Mode）
 
 1. 在 Steam Deck 切换到 **Desktop Mode**，打开终端进入发行包所在目录并校验解压：
    ```bash
@@ -72,7 +88,7 @@ DualSense / Edge ── USB / Bluetooth ──► dualfusiond ──► Direct /
    ```
    重新插拔/重连 DualSense 并重启 Steam（或重载 Decky）。在 **Gaming Mode** 按 `…`（QAM）打开 **Decky → DualFusion**，游戏中**长按手柄静音键**即可通过 `GAMESCOPE_EXTERNAL_OVERLAY` 呼出无焦点 5 扇区轮盘。
 
-### 方式二：从源码打包 SteamOS 发行包
+### 方式三：从源码打包 SteamOS 发行包
 
 在兼容目标 SteamOS ABI 的 x86_64 Linux 环境（非 Nix store 动态链接器）构建二进制与 Decky 前端后打包：
 
