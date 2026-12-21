@@ -99,8 +99,7 @@ Scope {
                         active: ipc.present || flyout.usb1000Ready
                         accent: flyout.usb1000Ready ? "#38BDF8" : "#60A5FA"
                         text: flyout.pollBadgeText
-                        hint: flyout.ipcPresentHint
-                        readonly property string ipcPresentHint: ipc.present && flyout.polling
+                        hint: ipc.present && flyout.polling
                               ? "p50  " + flyout.polling.p50_us + " μs   ·   p99  " + flyout.polling.p99_us + " μs"
                               : (flyout.pollInfo?.guidance ?? "点击查看 USB 1000Hz 超频与回报率诊断")
                         onClicked: root.toggleDrawer("diagnostics")

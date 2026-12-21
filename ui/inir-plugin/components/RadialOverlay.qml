@@ -327,6 +327,7 @@ PanelWindow {
             }
 
             component FaceBadge: Rectangle {
+                id: badge
                 required property string symbol
                 required property string caption
                 required property color glyphColor
@@ -334,24 +335,24 @@ PanelWindow {
                 width: 54
                 height: 54
                 radius: 27
-                color: active ? "#355391" : "#2C2E35"
+                color: badge.active ? "#355391" : "#2C2E35"
                 border.width: 1.2
-                border.color: active ? "#60A5FA" : "#444854"
+                border.color: badge.active ? "#60A5FA" : "#444854"
 
                 Column {
                     anchors.centerIn: parent
                     spacing: 1
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: parent.parent.symbol
-                        color: parent.parent.active ? "#93C5FD" : parent.parent.glyphColor
+                        text: badge.symbol
+                        color: badge.active ? "#93C5FD" : badge.glyphColor
                         font.pixelSize: 16
                         font.bold: true
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: parent.parent.caption
-                        color: parent.parent.active ? "#F8FAFC" : "#CBD5E1"
+                        text: badge.caption
+                        color: badge.active ? "#F8FAFC" : "#CBD5E1"
                         font.pixelSize: 10
                     }
                 }
