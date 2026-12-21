@@ -16,14 +16,13 @@ Do NOT modify `/etc/nixos` directly.
 
 ## Technical Requirements
 
-### 1. `nix/package.nix`
-- Builds the Rust workspace cleanly via `rustPlatform.buildRustPackage` (with `Cargo.lock`, `pkg-config`, `libopus`, `pipewire`, `udev`, `clang`, `wayland`, etc.) installing:
-  - `bin/dualfusiond`
-  - `bin/dualfusionctl`
-  - `bin/dualfusion-overlay`
-  - `share/dualfusion/inir-plugin/` (full `ui/inir-plugin/` assets)
-  - `share/dualfusion/steamos/` (Decky bundle + SteamOS installer scripts)
-- Also expose `packages.dualfusion` and `packages.default`.
+### 1. `nix/package.nix` (Strict Core/UI Package Split)
+Expose granular packages in `flake.nix` so headless users can install the driver/engine layer with zero GUI dependencies, while desktop/SteamOS users can compose frontends cleanly:
+- `packages.daemon`: builds `dualfusiond` + `dualfusionctl` (+ minimal whitelisted `dualfusion-acl-helper` script/bin) with ONLY headless system deps (`libopus`, `pipewire`, `udev`, `pkg-config`, `clang`) — **zero Wayland/X11/Qt/Node dependencies**.
+- `packages.overlay`: builds `dualfusion-overlay` (Gamescope X11 + Wayland layer-shell standalone radial wheel).
+- `packages.inir-plugin`: packages `ui/inir-plugin/` cleanly into `share/dualfusion/inir-plugin/`.
+- `packages.steamos-decky`: packages `ui/steamos-decky/` + `packaging/steamos/` into `share/dualfusion/steamos/`.
+- `packages.dualfusion` / `packages.default`: unified `symlinkJoin` bundle combining `daemon`, `overlay`, `inir-plugin`, and `steamos-decky` (`bin/{dualfusiond,dualfusionctl,dualfusion-overlay,dualfusion-acl-helper}` + `share/dualfusion/{inir-plugin,steamos}`).
 
 ### 2. `nix/nixos-module.nix` (`nixosModules.default` / `services.dualfusion`)
 Options:

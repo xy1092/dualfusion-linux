@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/dualfusion-proto", "crates/dualfusion-ipc"]
+members = ["crates/dualfusion-proto", "crates/dualfusion-ipc", "crates/dualfusion-core"]
 resolver = "3"
 
 [workspace.package]
