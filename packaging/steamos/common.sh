@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# Shared by the installer, uninstaller and bundle builder. No action on source.
+set -euo pipefail
+
+die() { printf 'DualFusion: %s\n' "$*" >&2; exit 1; }
+
+preview() {
+    printf '  '
+    printf '%q ' "$@"
+    printf '\n'
+}
+
+run() {
+    if (( dry_run )); then preview "$@"; else "$@"; fi
+}
+
+# A bundle has bin/ and decky/ next to these scripts. A checkout has neither.
+init_paths() {
+    base=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+    if [[ -d $base/bin ]]; then
+        bin_dir=$base/bin
+        decky_dir=$base/decky
+    else
+        bin_dir=$base/../../target/release
+        decky_dir=$base/../../ui/steamos-decky
+    fi
+    binaries=(dualfusiond dualfusionctl dualfusion-overlay)
+    units=(dualfusiond.service dualfusion-overlay.service)
+    plugin_files=(plugin.json package.json main.py dist/index.js)
+    rule=70-dualfusion.rules
+    rule_path=/etc/udev/rules.d/$rule
+}
+
+need_value() {
+    [[ -n ${2:-} && $2 != --* ]] || die "Expected a value after $1"
+}
+
+require_payload() {
+    local name
+    for name in "${binaries[@]}"; do
+        [[ -f $bin_dir/$name && -x $bin_dir/$name && -s $bin_dir/$name ]] ||
+            die "Missing executable: $bin_dir/$name (use --bin-dir)"
+    done
+    for name in "${units[@]}"; do
+        [[ -s $base/systemd/$name ]] || die "Missing unit: $name"
+    done
+    [[ -s $base/$rule ]] || die "Missing $rule"
+    if (( decky )); then
+        for name in "${plugin_files[@]}"; do
+            [[ -f $decky_dir/$name && -s $decky_dir/$name ]] ||
+                die "Missing Decky runtime: $decky_dir/$name (build the frontend first)"
+        done
+    fi
+}
+
+parse_home_options() {
+    init_paths
+    dry_run=0
+    sandbox=0
+    no_sudo=0
+    no_systemd=0
+    decky=auto
+    prefix=${HOME:?HOME must be set}
+    while (($#)); do
+        case $1 in
+            --prefix) need_value "$@"; prefix=$2; sandbox=1; shift ;;
+            --no-sudo) no_sudo=1 ;;
+            --no-systemd) no_systemd=1 ;;
+            --dry-run) dry_run=1 ;;
+            --with-decky) decky=1 ;;
+            --without-decky) decky=0 ;;
+            --bin-dir) need_value "$@"; bin_dir=$2; shift ;;
+            --decky-dir) need_value "$@"; decky_dir=$2; shift ;;
+            -h|--help)
+                printf '%s\n' "Usage: $0 [--prefix HOME] [--dry-run] [--no-sudo] [--no-systemd]" \
+                    '  --prefix HOME    stage files only, never contact systemd or udev' \
+                    '  --without-decky  leave Decky untouched' \
+                    '  install only:    --with-decky --bin-dir DIR --decky-dir DIR'
+                exit 0 ;;
+            *) die "Unknown option: $1 (see --help)" ;;
+        esac
+        shift
+    done
+    prefix=$(realpath -m -- "$prefix")
+    case $prefix in
+        /|/usr|/usr/*|/etc|/etc/*) die "Refusing system directory as a home: $prefix" ;;
+    esac
+    # Do not operate on the login session when HOME is redirected (e.g. tests).
+    if (( ! sandbox )); then
+        local login_home
+        login_home=$(getent passwd "$(id -u)" | cut -d: -f6) || die 'Cannot determine login home; use --prefix'
+        if [[ $prefix != "$(realpath -m -- "$login_home")" ]]; then sandbox=1; fi
+    fi
+    if (( sandbox )); then
+        no_sudo=1
+        no_systemd=1
+    elif (( EUID == 0 )); then
+        die 'Run as the desktop user, not root'
+    fi
+
+    plugin=$prefix/homebrew/plugins/DualFusion
+    receipts=$prefix/.local/share/dualfusion-steamos
+    if [[ $decky == auto ]]; then
+        decky=0
+        if [[ -d $prefix/homebrew/plugins || -e $receipts/plugin.json ]]; then decky=1; fi
+    fi
+    [[ ! -L $receipts && ! -L $receipts/$rule ]] || die 'Invalid receipt directory or rule receipt'
+    if (( sandbox )); then
+        local dir
+        for dir in "$prefix/.local/bin" "$prefix/.config/systemd/user" "$receipts" "$plugin/dist"; do
+            [[ $(realpath -m -- "$dir") == "$prefix/"* ]] || die "Path escapes prefix: $dir"
+        done
+    fi
+}
+
+# Receipts record hashes only. Never source a state file or take paths from it.
+digest() { sha256sum < "$1" | cut -d' ' -f1; }
+
+owned() {
+    local path=$1 stamp=$receipts/${1##*/}
+    [[ -f $stamp && ! -L $stamp && -f $path && ! -L $path ]] &&
+        [[ $(<"$stamp") == "$(digest "$path")" ]]
+}
+
+record() {
+    local path=$1
+    if (( ! dry_run )); then
+        local stamp=$receipts/${path##*/}
+        digest "$path" > "$stamp"
+    fi
+}
+
+# The only elevated operations are the rule and udev reload. A reconnect
+# activates controller rules without triggering every input device on the host.
+udev_step() {
+    if (( no_sudo || dry_run )); then preview sudo "$@"; else sudo "$@"; fi
+}
+
+manual_rule_removal() {
+    printf '  cmp -s -- %q %q && sudo rm -f -- %q\n' "$base/$rule" "$rule_path" "$rule_path"
+}
+
+reload_rules() {
+    udev_step udevadm control --reload-rules
+    udev_step udevadm trigger --action=change --subsystem-match=misc --sysname-match=uhid --sysname-match=uinput
+}
+
+user_systemctl() {
+    if (( no_systemd || dry_run )); then preview systemctl --user "$@"; else systemctl --user "$@"; fi
+}

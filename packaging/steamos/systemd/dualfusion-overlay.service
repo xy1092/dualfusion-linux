@@ -1,0 +1,16 @@
+[Unit]
+Description=DualFusion game and desktop radial overlay
+Wants=dualfusiond.service
+After=dualfusiond.service pipewire.service
+PartOf=graphical-session.target
+
+[Service]
+Type=exec
+ExecStart=%h/.local/bin/dualfusion-overlay --backend auto
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=5s
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target graphical-session.target

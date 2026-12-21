@@ -1,0 +1,12 @@
+# DualFusion: logind grants access to the active local seat only.
+# Must sort before 73-seat-late.rules. Do not grant access to arbitrary hidraw.
+ACTION=="remove", GOTO="dualfusion_end"
+
+SUBSYSTEM=="misc", KERNEL=="uhid|uinput", MODE="0660", TAG+="uaccess"
+
+# Match the HID parent (bus 0003 = USB, 0005 = Bluetooth). Bluetooth
+# devices have no USB idVendor/idProduct attributes.
+SUBSYSTEM=="hidraw", KERNELS=="000[35]:054C:0CE6.*", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="hidraw", KERNELS=="000[35]:054C:0DF2.*", MODE="0660", TAG+="uaccess"
+
+LABEL="dualfusion_end"

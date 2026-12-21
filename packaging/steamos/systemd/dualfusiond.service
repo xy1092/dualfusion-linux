@@ -1,0 +1,20 @@
+[Unit]
+Description=DualFusion controller daemon
+After=pipewire.service
+PartOf=graphical-session.target
+
+[Service]
+Type=exec
+# Wait for all children, including the pipe-EOF restorer, before restarting.
+ExitType=cgroup
+ExecStart=%h/.local/bin/dualfusiond
+Restart=on-failure
+RestartSec=3s
+# Signal the daemon first; allow its ACL restorer to observe pipe EOF.
+KillMode=mixed
+TimeoutStopSec=10s
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target graphical-session.target
