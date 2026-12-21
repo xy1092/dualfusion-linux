@@ -44,8 +44,19 @@ Scope {
         id: flyout
         readonly property var stateData: ipc.snapshot
         readonly property var polling: stateData?.polling
+        readonly property var pollInfo: stateData?.poll_info
         readonly property var app: stateData?.foreground
         readonly property var audio: stateData?.audio_to_haptics
+        readonly property bool usb1000Ready: (pollInfo?.module_jspoll === 1) || (pollInfo?.["usbhid.jspoll"] === 1)
+        readonly property string pollBadgeText: {
+            if (!ipc.online)
+                return "重连中"
+            if (ipc.present) {
+                const base = Modes.transport(stateData.transport) + " · " + polling.hz + " Hz"
+                return stateData.transport === "usb" ? base + " ⚡" : base
+            }
+            return usb1000Ready ? "USB 1000Hz ⚡ · 待连接" : "等待手柄 · 1000Hz 需重启"
+        }
         screen: root.screen ?? GlobalStates.focusedScreen
         visible: root.open
         color: "transparent"
@@ -85,11 +96,13 @@ Scope {
                         Layout.fillWidth: true
                     }
                     Pill {
-                        active: ipc.present
-                        text: !ipc.online ? "重连中" : !ipc.present ? "等待手柄"
-                              : Modes.transport(flyout.stateData.transport) + " · " + flyout.polling.hz + " Hz"
-                                + (flyout.stateData.transport === "usb" ? " ⚡" : "")
-                        hint: flyout.polling ? "p50  " + flyout.polling.p50_us + " μs   ·   p99  " + flyout.polling.p99_us + " μs" : ""
+                        active: ipc.present || flyout.usb1000Ready
+                        accent: flyout.usb1000Ready ? "#38BDF8" : "#60A5FA"
+                        text: flyout.pollBadgeText
+                        hint: flyout.ipcPresentHint
+                        readonly property string ipcPresentHint: ipc.present && flyout.polling
+                              ? "p50  " + flyout.polling.p50_us + " μs   ·   p99  " + flyout.polling.p99_us + " μs"
+                              : (flyout.pollInfo?.guidance ?? "点击查看 USB 1000Hz 超频与回报率诊断")
                         onClicked: root.toggleDrawer("diagnostics")
                     }
                     Pill {
