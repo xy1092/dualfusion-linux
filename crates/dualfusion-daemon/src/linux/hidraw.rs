@@ -111,6 +111,42 @@ impl Device {
         }
         let path = Path::new("/dev").join(sys.file_name().ok_or(io::ErrorKind::InvalidInput)?);
         let file = open(&path)?;
+        Self::from_file(file, parent, expected, audio)
+    }
+
+    pub fn replace_rebound(&mut self, file: File, audio: &Arc<Audio>) -> io::Result<()> {
+        use std::os::unix::fs::MetadataExt;
+        let dev = file.metadata()?.rdev();
+        let parent = PathBuf::from(format!(
+            "/sys/dev/char/{}:{}/device",
+            libc::major(dev),
+            libc::minor(dev)
+        ))
+        .canonicalize()?;
+        if parent != self.parent {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        *self = Self::from_file(file, parent, self.id, audio)?;
+        Ok(())
+    }
+
+    pub fn stop_bt(&mut self) {
+        self.bt = None;
+    }
+
+    pub fn start_bt(&mut self, audio: &Arc<Audio>) -> io::Result<()> {
+        if self.id.transport == Transport::Bluetooth {
+            self.bt = Some(BtThread::start(self.file.try_clone()?, audio.clone())?);
+        }
+        Ok(())
+    }
+
+    fn from_file(
+        file: File,
+        parent: PathBuf,
+        expected: Identity,
+        audio: &Arc<Audio>,
+    ) -> io::Result<Self> {
         let mut info = RawInfo::default();
         // SAFETY: HIDIOCGRAWINFO writes exactly struct hidraw_devinfo.
         checked(unsafe {
@@ -138,9 +174,7 @@ impl Device {
             }
             Err(_) => {}
         }
-        if expected.transport == Transport::Bluetooth {
-            dev.bt = Some(BtThread::start(dev.file.try_clone()?, audio.clone())?);
-        }
+        dev.start_bt(audio)?;
         Ok(dev)
     }
     pub fn feature<const N: usize>(&self, id: u8) -> io::Result<[u8; N]> {

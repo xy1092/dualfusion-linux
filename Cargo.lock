@@ -121,6 +121,7 @@ dependencies = [
  "dualfusion-proto",
  "libc",
  "pkg-config",
+ "rustix",
  "serde",
  "serde_json",
  "tokio",

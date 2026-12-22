@@ -2,7 +2,7 @@
 //! creation, grabs and ACL changes happen at connection/mode boundaries.
 use crate::audio::{Audio, BT, USB};
 use crate::linux::{
-    hidhide::{Isolation, NoopAclController, SetfaclController},
+    hidhide::{Isolation, has_external_holders},
     hidraw::{self, Device},
     uhid_out::Uhid,
     uinput_out::Uinput,
@@ -117,14 +117,14 @@ impl OutputArbiter {
 
 #[derive(Default)]
 struct EndpointConfig {
-    attempted: Option<(OutputMode, bool, bool)>,
+    attempted: Option<(OutputMode, bool, bool, bool)>,
     retry_at: Option<u64>,
 }
 impl EndpointConfig {
-    fn due(&self, config: (OutputMode, bool, bool), now: u64) -> bool {
+    fn due(&self, config: (OutputMode, bool, bool, bool), now: u64) -> bool {
         self.attempted != Some(config) || self.retry_at.is_some_and(|t| now >= t)
     }
-    fn finish(&mut self, config: (OutputMode, bool, bool), now: u64, diag: &mut Diagnostics) {
+    fn finish(&mut self, config: (OutputMode, bool, bool, bool), now: u64, diag: &mut Diagnostics) {
         self.attempted = Some(config);
         self.retry_at = (diag.virtual_failed || diag.auxiliary_failed).then_some(now + 1_000_000);
         diag.effective_mode = Some(if diag.virtual_failed {
@@ -197,21 +197,25 @@ impl Devices {
     pub fn configure(
         &mut self,
         mode: OutputMode,
+        edge_persona: bool,
         hide: bool,
         pointer: bool,
         now: u64,
         diag: &mut Diagnostics,
     ) {
-        let config = (mode, hide, pointer);
+        let config = (mode, edge_persona, hide, pointer);
         if !self.config.due(config, now) {
             if let Some(guard) = &mut self.isolation {
                 diag.isolation_degraded = guard.check(now);
             }
             return;
         }
-        if self.config.attempted.is_none_or(|c| c.0 != mode) {
+        if self
+            .config
+            .attempted
+            .is_none_or(|c| c.0 != mode || (mode == OutputMode::VirtualDs5 && c.1 != edge_persona))
+        {
             self.release_feedback();
-            self.isolation = None;
             self.xbox = None;
             self.sony = None;
             self.keyboard = None;
@@ -222,7 +226,7 @@ impl Devices {
                 Uinput::create(true).map(|pad| self.xbox = Some(pad))
             }
             OutputMode::Ds4 | OutputMode::VirtualDs5 if self.sony.is_none() => {
-                Uhid::create(&self.physical, mode == OutputMode::Ds4)
+                Uhid::create(&self.physical, mode == OutputMode::Ds4, edge_persona)
                     .map(|pad| self.sony = Some(pad))
             }
             OutputMode::Keyboard if self.keyboard.is_none() => {
@@ -252,15 +256,13 @@ impl Devices {
         if mode == OutputMode::Direct || !hide || diag.virtual_failed {
             self.isolation = None;
         } else if self.isolation.is_none() {
-            let guard = Isolation::acquire(
-                &self.physical,
-                if self.no_acl {
-                    Box::new(NoopAclController)
-                } else {
-                    Box::new(SetfaclController::default())
-                },
-            );
-            self.isolation = Some(guard);
+            let held = !self.no_acl && has_external_holders(&self.physical.file);
+            self.isolation = Some(Isolation::acquire(
+                &mut self.physical,
+                &self.audio,
+                self.no_acl,
+                held,
+            ));
         }
         diag.isolation_degraded = self.isolation.as_mut().is_some_and(|g| g.check(now));
     }
@@ -497,12 +499,12 @@ mod tests {
             virtual_failed: true,
             ..Default::default()
         };
-        let targets = (OutputMode::Xbox360, true, true);
+        let targets = (OutputMode::Xbox360, false, true, true);
         c.finish(targets, 0, &mut d);
         assert_eq!(d.effective_mode, Some(OutputMode::Direct));
         assert!(!c.due(targets, 10));
         assert!(c.due(targets, 1_000_000));
-        assert!(c.due((targets.0, false, true), 10));
+        assert!(c.due((targets.0, false, false, true), 10));
         d.virtual_failed = false;
         d.auxiliary_failed = true;
         c.finish(targets, 1_000_000, &mut d);

@@ -1,25 +1,175 @@
-//! Linux-native isolation. Never change ownership, group, mode, or the ACL of
-//! another user. Losing the daemon closes all grabs and the ACL lease pipe.
+//! Isolation leases live exactly as long as the associated evdev grabs.
 use super::{checked, hidraw::Device};
+use crate::audio::Audio;
+use rustix::{
+    fs::{Access, access},
+    net::{
+        RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SendAncillaryBuffer,
+        SendAncillaryMessage, SendFlags, recvmsg, sendmsg,
+    },
+};
 use std::{
     fs::{self, File},
-    io::{self, Write},
-    os::{fd::AsRawFd, unix::process::CommandExt},
+    io::{self, IoSlice, IoSliceMut, Read, Write},
+    mem::MaybeUninit,
+    os::{
+        fd::{AsFd, AsRawFd, OwnedFd},
+        unix::{
+            fs::{FileTypeExt, MetadataExt},
+            net::UnixStream,
+            process::CommandExt,
+        },
+    },
+    path::Path,
     process::{Child, Command, Stdio},
+    sync::Arc,
 };
 
-pub trait HidrawAclController {
-    fn isolate(&mut self, device: &Device) -> io::Result<()>;
-    fn restore(&mut self) -> io::Result<()>;
+const WRAPPER: &str = "/run/wrappers/bin/dualfusion-acl-helper";
+const SOCKET: &str = "/run/dualfusion/priv.sock";
+
+fn wrapper_available() -> bool {
+    Path::new(WRAPPER).is_file() && access(WRAPPER, Access::EXEC_OK).is_ok()
 }
 
-pub struct NoopAclController;
-impl HidrawAclController for NoopAclController {
-    fn isolate(&mut self, _: &Device) -> io::Result<()> {
-        Err(io::ErrorKind::Unsupported.into())
+pub fn socket_available() -> bool {
+    fs::metadata(SOCKET).is_ok_and(|m| m.file_type().is_socket())
+        && access(SOCKET, Access::WRITE_OK).is_ok()
+}
+
+pub fn helper_available() -> bool {
+    wrapper_available() || socket_available()
+}
+
+pub fn has_external_holders(file: &File) -> bool {
+    let Ok(target) = file.metadata() else {
+        return false;
+    };
+    let Ok(processes) = fs::read_dir("/proc") else {
+        return false;
+    };
+    processes.flatten().any(|process| {
+        let Ok(pid) = process.file_name().to_string_lossy().parse::<u32>() else {
+            return false;
+        };
+        pid != std::process::id()
+            && fs::read_dir(process.path().join("fd")).is_ok_and(|fds| {
+                fds.flatten().any(|fd| {
+                    fs::metadata(fd.path())
+                        .is_ok_and(|m| m.file_type().is_char_device() && m.rdev() == target.rdev())
+                })
+            })
+    })
+}
+
+fn spawn_guard(cmd: &mut Command) -> io::Result<Child> {
+    // A service-group SIGTERM must not kill the restorer before lease EOF.
+    // SAFETY: only async-signal-safe operations between fork and exec.
+    unsafe {
+        cmd.process_group(0).pre_exec(|| {
+            let mut blocked: libc::sigset_t = std::mem::zeroed();
+            libc::sigemptyset(&mut blocked);
+            libc::sigaddset(&mut blocked, libc::SIGTERM);
+            libc::sigaddset(&mut blocked, libc::SIGINT);
+            checked(libc::sigprocmask(
+                libc::SIG_BLOCK,
+                &blocked,
+                std::ptr::null_mut(),
+            ))?;
+            Ok(())
+        });
     }
-    fn restore(&mut self) -> io::Result<()> {
-        Ok(())
+    cmd.spawn()
+}
+
+fn send_fd(mut stream: &UnixStream, command: &[u8], file: &File) -> io::Result<()> {
+    let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
+    let files = [file.as_fd()];
+    let mut control = SendAncillaryBuffer::new(&mut space);
+    assert!(control.push(SendAncillaryMessage::ScmRights(&files)));
+    let n = sendmsg(
+        stream,
+        &[IoSlice::new(command)],
+        &mut control,
+        SendFlags::NOSIGNAL,
+    )?;
+    stream.write_all(&command[n..])
+}
+
+fn response(mut stream: &UnixStream) -> io::Result<Option<File>> {
+    let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
+    let mut control = RecvAncillaryBuffer::new(&mut space);
+    stream.set_read_timeout(Some(std::time::Duration::from_secs(5)))?;
+    let mut status = [0; 3];
+    let msg = recvmsg(
+        stream,
+        &mut [IoSliceMut::new(&mut status)],
+        &mut control,
+        RecvFlags::CMSG_CLOEXEC,
+    )?;
+    stream.read_exact(&mut status[msg.bytes..])?;
+    if &status != b"OK\n" {
+        return Err(io::Error::other("privileged helper rejected request"));
+    }
+    Ok(control.drain().find_map(|c| match c {
+        RecvAncillaryMessage::ScmRights(mut fds) => fds.next().map(File::from),
+        _ => None,
+    }))
+}
+
+pub fn poll_socket(enabled: bool) -> io::Result<()> {
+    let mut stream = UnixStream::connect(SOCKET)?;
+    stream.write_all(if enabled { b"poll 1\n" } else { b"poll 0\n" })?;
+    response(&stream)?;
+    Ok(())
+}
+
+struct PrivHelperController {
+    stream: UnixStream,
+    child: Option<Child>,
+}
+
+impl PrivHelperController {
+    fn connect() -> io::Result<Self> {
+        let (stream, child) = if wrapper_available() {
+            let (client, server) = UnixStream::pair()?;
+            let child = spawn_guard(
+                Command::new(WRAPPER)
+                    .arg("--socket")
+                    .stdin(OwnedFd::from(server)),
+            )?;
+            (client, Some(child))
+        } else {
+            (UnixStream::connect(SOCKET)?, None)
+        };
+        Ok(Self { stream, child })
+    }
+
+    fn isolate(file: &File) -> io::Result<Self> {
+        let lease = Self::connect()?;
+        send_fd(&lease.stream, b"isolate\n", file)?;
+        response(&lease.stream)?;
+        Ok(lease)
+    }
+
+    fn rebind_isolate(file: &File) -> io::Result<(File, Self)> {
+        let lease = Self::connect()?;
+        send_fd(&lease.stream, b"rebind_isolate\n", file)?;
+        let new = response(&lease.stream)?.ok_or(io::ErrorKind::InvalidData)?;
+        Ok((new, lease))
+    }
+}
+impl Drop for PrivHelperController {
+    fn drop(&mut self) {
+        // Wait for restoration before a subsequent lease can see the old deny.
+        let _ = self.stream.shutdown(std::net::Shutdown::Write);
+        if let Some(child) = &mut self.child {
+            if !child.wait().is_ok_and(|s| s.success()) {
+                eprintln!("ACL helper failed");
+            }
+        } else {
+            let _ = self.stream.read(&mut [0]);
+        }
     }
 }
 
@@ -52,23 +202,8 @@ impl SetfaclController {
         restore
             .args(["-n", "-M", "-", "--", "/proc/self/fd/1"])
             .stdout(Stdio::from(file.try_clone()?))
-            .stdin(Stdio::piped())
-            .process_group(0);
-        // SAFETY: only async-signal-safe operations between fork and exec.
-        // A service-group SIGTERM must not kill the restorer before pipe EOF.
-        unsafe {
-            restore.pre_exec(|| {
-                let mut blocked: libc::sigset_t = std::mem::zeroed();
-                libc::sigemptyset(&mut blocked);
-                libc::sigaddset(&mut blocked, libc::SIGTERM);
-                libc::sigaddset(&mut blocked, libc::SIGINT);
-                if libc::sigprocmask(libc::SIG_BLOCK, &blocked, std::ptr::null_mut()) != 0 {
-                    return Err(io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-        let mut helper = restore.spawn()?;
+            .stdin(Stdio::piped());
+        let mut helper = spawn_guard(&mut restore)?;
         if let Err(e) = helper
             .stdin
             .as_mut()
@@ -101,12 +236,7 @@ impl SetfaclController {
         }
         Ok(())
     }
-}
-impl HidrawAclController for SetfaclController {
-    fn isolate(&mut self, device: &Device) -> io::Result<()> {
-        // SAFETY: geteuid has no preconditions.
-        self.lease(&device.file, unsafe { libc::geteuid() })
-    }
+
     fn restore(&mut self) -> io::Result<()> {
         if let Some(mut helper) = self.lease.take() {
             drop(helper.stdin.take());
@@ -127,7 +257,8 @@ impl Drop for SetfaclController {
 
 pub struct Isolation {
     grabs: Vec<File>,
-    acl: Box<dyn HidrawAclController>,
+    helper: Option<PrivHelperController>,
+    legacy: SetfaclController,
     pub degraded: bool,
     access_path: std::ffi::CString,
     next_check: u64,
@@ -159,11 +290,32 @@ impl Isolation {
         self.degraded
     }
 
-    pub fn acquire(device: &Device, acl: Box<dyn HidrawAclController>) -> Self {
+    pub fn acquire(device: &mut Device, audio: &Arc<Audio>, no_acl: bool, held: bool) -> Self {
+        let privileged = !no_acl && helper_available();
+        let mut helper = None;
+        if held && privileged {
+            device.stop_bt();
+            match PrivHelperController::rebind_isolate(&device.file) {
+                Ok((file, lease)) => {
+                    if let Err(e) = device.replace_rebound(file, audio) {
+                        eprintln!("rebound device unavailable: {e}");
+                    } else {
+                        helper = Some(lease);
+                    }
+                }
+                Err(e) => {
+                    eprintln!("HID rebind unavailable: {e}");
+                    if let Err(e) = device.start_bt(audio) {
+                        eprintln!("BT restart: {e}");
+                    }
+                }
+            }
+        }
         let mut guard = Self {
             grabs: Vec::new(),
-            acl,
-            degraded: false,
+            degraded: no_acl || (held && helper.is_none()),
+            helper,
+            legacy: SetfaclController::default(),
             access_path: std::ffi::CString::new(format!(
                 "/proc/self/fd/{}",
                 device.file.as_raw_fd()
@@ -197,7 +349,15 @@ impl Isolation {
         if guard.grabs.is_empty() {
             guard.degraded = true;
         }
-        if let Err(e) = guard.acl.isolate(device) {
+        let result = if no_acl || guard.helper.is_some() {
+            Ok(())
+        } else if privileged {
+            PrivHelperController::isolate(&device.file).map(|lease| guard.helper = Some(lease))
+        } else {
+            // SAFETY: geteuid takes no arguments.
+            guard.legacy.lease(&device.file, unsafe { libc::geteuid() })
+        };
+        if let Err(e) = result {
             guard.degraded = true;
             eprintln!("hidraw ACL unavailable; keeping evdev grabs: {e}");
         }
@@ -206,7 +366,8 @@ impl Isolation {
 }
 impl Drop for Isolation {
     fn drop(&mut self) {
-        if let Err(e) = self.acl.restore() {
+        self.helper = None;
+        if let Err(e) = self.legacy.restore() {
             eprintln!("ACL restore: {e}");
         }
         for file in &self.grabs {
@@ -217,6 +378,47 @@ impl Drop for Isolation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn scm_rights_reply_keeps_the_received_file_alive() {
+        let (a, b) = UnixStream::pair().unwrap();
+        let file = File::open("/dev/null").unwrap();
+        send_fd(&a, b"OK\n", &file).unwrap();
+        drop(file);
+        let fd = response(&b).unwrap().unwrap();
+        assert_eq!(
+            fd.metadata().unwrap().rdev(),
+            fs::metadata("/dev/null").unwrap().rdev()
+        );
+        send_fd(&a, b"ERR\n", &fd).unwrap();
+        assert!(response(&b).is_err());
+    }
+
+    #[test]
+    fn external_holder_excludes_our_own_descriptor() {
+        let mut master = -1;
+        let mut slave = -1;
+        // SAFETY: openpty initializes both descriptors; optional arguments are null.
+        let (master, file) = unsafe {
+            use std::{os::fd::FromRawFd, ptr::null_mut};
+            assert_eq!(
+                libc::openpty(&mut master, &mut slave, null_mut(), null_mut(), null_mut()),
+                0
+            );
+            (File::from_raw_fd(master), File::from_raw_fd(slave))
+        };
+        assert!(!has_external_holders(&file));
+        let mut child = Command::new("cat")
+            .stdin(file.try_clone().unwrap())
+            .spawn()
+            .unwrap();
+        let held = has_external_holders(&file);
+        child.kill().unwrap();
+        child.wait().unwrap();
+        drop(master);
+        assert!(held);
+        assert!(!has_external_holders(&file));
+    }
+
     // Optional real ACL exercise, never against a device or a pre-existing file.
     #[test]
     fn restore_on_writer_loss_with_a_disposable_file() {

@@ -35,6 +35,8 @@ fn state() -> DaemonStateSnapshot {
         effective_mode: OutputMode::Direct,
         paused: false,
         hide_physical: false,
+        edge_persona: false,
+        isolation_degraded: false,
         polling: PollingStats {
             hz: 1000,
             p50_us: 1000,

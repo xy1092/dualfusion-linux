@@ -15,6 +15,7 @@ dualfusion-core = { path = "../dualfusion-core" }
 dualfusion-proto = { path = "../dualfusion-proto" }
 serde.workspace = true
 libc = "0.2"
+rustix = { version = "1", features = ["net", "fs"] }
 crossbeam-queue = "0.3"
 tokio = { version = "1", features = ["io-util", "net", "rt", "time", "sync", "macros", "signal"] }
 

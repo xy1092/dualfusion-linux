@@ -62,12 +62,15 @@ jobs:
           cargo clippy --workspace --all-targets -- -D warnings
           cargo test --workspace
           python3 -m unittest discover -s ui/steamos-decky/tests -v
+          cc -O2 -Wall -Wextra -Werror packaging/helper/test-acl.c -o /tmp/dualfusion-test-acl
+          /tmp/dualfusion-test-acl
           shellcheck packaging/steamos/*.sh
           ./packaging/steamos/test-sandbox.sh
 
       - name: Build SteamOS release binaries & Decky plugin
         run: |
           cargo build --release --bin dualfusiond --bin dualfusionctl --bin dualfusion-overlay
+          cc -O2 -Wall -Wextra -Werror packaging/helper/dualfusion-priv-helper.c -o target/release/dualfusion-priv-helper
           npm --prefix ui/steamos-decky ci --ignore-scripts
           npm --prefix ui/steamos-decky run typecheck
           npm --prefix ui/steamos-decky run build

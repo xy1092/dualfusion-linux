@@ -164,6 +164,8 @@ Scope {
         readonly property var polling: stateData?.polling
         readonly property var app: stateData?.foreground
         readonly property var audio: stateData?.audio_to_haptics
+        readonly property bool virtualEdge: stateData?.effective_mode === "virtual_ds5"
+                && (stateData.edge_persona || stateData.model === "dualsense_edge")
         readonly property var activeProto: Modes.find(stateData?.effective_mode ?? "direct")
         readonly property string pollLabel: Modes.transport(stateData?.transport)
             + (ipc.pollInfo?.simulated ? ipc.t(" · 模拟 ", " · Mock ") : " · ")
@@ -339,7 +341,9 @@ Scope {
                         text: !active ? ipc.t("🛡 隐藏手柄", "🛡 Hide pad")
                               : flyout.stateData?.effective_mode === "direct"
                                 ? ipc.t("🛡 隐藏待命（直连）", "🛡 Standby (Direct)")
-                                : ipc.t("🛡 已隐藏", "🛡 Hidden")
+                                : flyout.stateData?.isolation_degraded
+                                  ? ipc.t("🛡 部分隐藏（仅 evdev）", "🛡 Partial (evdev)")
+                                  : ipc.t("🛡 已隐藏", "🛡 Hidden")
                         hint: ipc.t("虚拟输出模式下隐藏物理手柄防止双输入", "Hide physical controller to prevent duplicate input")
                         enabled: ipc.online
                         onClicked: ipc.send("set_hide_physical", { enabled: !active })
@@ -374,7 +378,7 @@ Scope {
                             Layout.fillWidth: true
                             text: !ipc.online ? ipc.t("正在连接守护进程…", "Connecting…") : !ipc.present ? ipc.t("未连接手柄", "No controller")
                                   : (flyout.stateData?.model === "dualsense_edge" ? "DualSense Edge" : "DualSense")
-                                    + " → " + ipc.modeName(flyout.activeProto.key)
+                                    + " → " + (flyout.virtualEdge ? ipc.t("虚拟 Edge", "DSE") : ipc.modeName(flyout.activeProto.key))
                             elide: Text.ElideRight
                             color: "#E5E7EB"
                             font.pixelSize: 12 + ipc.fontDelta

@@ -1,0 +1,13 @@
+[Unit]
+Description=DualFusion controller helper for %I
+
+[Service]
+ExecStart=/var/lib/dualfusion/bin/dualfusion-priv-helper --socket
+StandardInput=socket
+User=root
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_FOWNER CAP_DAC_OVERRIDE
+AmbientCapabilities=CAP_FOWNER CAP_DAC_OVERRIDE
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectHome=yes

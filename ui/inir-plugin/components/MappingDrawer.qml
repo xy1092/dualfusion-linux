@@ -79,6 +79,13 @@ ColumnLayout {
     }
     component Selector: BindingPicker { service: root.service }
 
+    Chip {
+        text: "伪装为 DualSense Edge (0DF2)"
+        hint: "将虚拟 DS5 注册为 Edge，启用原生背键和 Fn 键输出"
+        active: root.profile?.edge_persona ?? false
+        onClicked: root.service.patchProfile({ edge_persona: !active }, root.profile.id)
+    }
+
     RowLayout {
         Chip { text: "手柄映射"; active: !root.keyboard; onClicked: root.keyboard = false }
         Chip { text: "键盘键鼠"; active: root.keyboard; onClicked: root.keyboard = true }

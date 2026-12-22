@@ -509,6 +509,7 @@ pub fn run(bus: Arc<Bus>, profile: Profile, mock: bool, no_acl: bool) {
         let before = input.diag.endpoint_status();
         dev.configure(
             p.mode(id.transport),
+            p.edge_persona,
             input.engine.hide_physical,
             pointer,
             now,

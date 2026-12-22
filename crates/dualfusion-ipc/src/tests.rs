@@ -212,6 +212,18 @@ const BATTERY: BatteryState = BatteryState {
     full: false,
 };
 
+#[test]
+fn legacy_snapshot_defaults_to_standard_persona_and_no_degradation() {
+    let mut wire = json!(state());
+    let fields = wire.as_object_mut().unwrap();
+    fields.remove("edge_persona");
+    fields.remove("isolation_degraded");
+    assert_eq!(
+        serde_json::from_value::<DaemonStateSnapshot>(wire).unwrap(),
+        state()
+    );
+}
+
 fn state() -> DaemonStateSnapshot {
     DaemonStateSnapshot {
         model: ControllerModel::DualSenseEdge,
@@ -224,6 +236,8 @@ fn state() -> DaemonStateSnapshot {
         effective_mode: OutputMode::VirtualDs5,
         paused: false,
         hide_physical: true,
+        edge_persona: false,
+        isolation_degraded: false,
         polling: PollingStats {
             hz: 250,
             p50_us: 4000,

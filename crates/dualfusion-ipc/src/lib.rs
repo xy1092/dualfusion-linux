@@ -308,6 +308,10 @@ pub struct DaemonStateSnapshot {
     pub effective_mode: OutputMode,
     pub paused: bool,
     pub hide_physical: bool,
+    #[serde(default)]
+    pub edge_persona: bool,
+    #[serde(default)]
+    pub isolation_degraded: bool,
     pub polling: PollingStats,
     pub muted: bool,
     pub mute_target: MuteTarget,

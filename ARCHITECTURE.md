@@ -74,7 +74,7 @@ dualfusion-linux/
 4. **`keyboard` (Desktop Keyboard & Mouse via `uinput`)**
    - Full keyboard + relative mouse + smooth scroll (`REL_WHEEL_HI_RES`, `REL_HWHEEL_HI_RES`), one-click desktop preset, laptop-grade touchpad mouse with inertia, 45ms press anti-jitter, tap/2-finger click, radial dial scroll on stick/touchpad.
 5. **`virtual_ds5` (Virtual DualSense / Bluetooth Full Features via `uhid`)**
-   - Registers a genuine HID virtual DualSense (`0x054c:0x0ce6`, or Edge `0x054c:0x0df2`) via `/dev/uhid`.
+   - Registers a genuine HID virtual DualSense (`0x054c:0x0ce6`, or Edge `0x054c:0x0df2`) via `/dev/uhid`. Profile `edge_persona` forces an Edge descriptor and firmware identity on a standard pad.
    - **Wired**: Full remapping + lossless `0x02` output report passthrough (adaptive triggers, RGB lightbar, classic rumble scaling, optional user overrides).
    - **Bluetooth**: Translates game `0x02` state into `0x31` + drives `0x32` (3kHz HD voice-coil haptics) / `0x36` (Opus 48kHz audio + haptics) / `0xD4` (duplex wireless mic) bridged seamlessly to PipeWire!
 
@@ -82,9 +82,8 @@ dualfusion-linux/
 
 - **Layer 1 (`evdev`)**: `EVIOCGRAB` on physical DualSense `/dev/input/event*` nodes (gamepad, motion sensors, touchpad). Works unprivileged whenever the user owns the device.
 - **Layer 2 (`hidraw`)**: Proton / Steam Input often read `/dev/hidraw*` directly.
-  - On **NixOS** (`nixos-module.nix`) and **SteamOS** (`udev` rule): physical Sony DualSense `hidraw` nodes get group `dualfusion` (`0660`), while `dualfusiond` runs with access to `dualfusion` group (or calls a tiny Polkit/systemd-socket `dualfusion-acl-helper` that executes `setfacl -x u:<uid>` in virtual modes and `setfacl -m u:<uid>:rw` in `direct` mode).
-  - Switching between `direct` and virtual modes takes `<2ms` with **zero USB bus reset**.
-  - On crash/exit, an `atexit`/systemd `ExecStopPost` guard guarantees physical device ACLs are always restored!
+  - The daemon passes its open physical Sony descriptor to a per-connection helper (NixOS capability wrapper or SteamOS system socket). It restricts the peer UID's named ACL, watches for uaccess changes, and restores the grant on socket EOF, including daemon death.
+  - If another process already has the device open, the helper first rebinds the HID driver (not the transport), then returns the newly isolated fd. Otherwise no rebind is needed. Inaccessible process descriptors and a missing helper can limit isolation.
 
 ---
 
@@ -113,7 +112,7 @@ Transport: Unix domain stream socket at `$XDG_RUNTIME_DIR/dualfusion.sock`, **ND
 
 ### 4.2 Daemon -> Client Events
 
-- **`state`**: Connected controller model (`none | dualsense | dualsense_edge`), transport (`usb | bluetooth`), battery (`percent`, `charging`, `full`), active/editing profile IDs, wired/BT remembered modes, effective mode, paused, hide-physical status, polling rate (`hz`, `p50_us`, `p99_us`), mute state, foreground app (`source: niri | steam | proc`, `app_id`, `title`, `pid`), audio-to-haptics state, health warnings.
+- **`state`**: Connected controller model (`none | dualsense | dualsense_edge`), transport (`usb | bluetooth`), battery (`percent`, `charging`, `full`), active/editing profile IDs, wired/BT remembered modes, effective mode, paused, hide-physical status, `edge_persona`, `isolation_degraded` (both default false), polling rate (`hz`, `p50_us`, `p99_us`), mute state, foreground app (`source: niri | steam | proc`, `app_id`, `title`, `pid`), audio-to-haptics state, health warnings.
 - **`radial`**: Open/closed state, 7-position screen anchor, highlighted sector (`xbox360 | direct | virtual_ds5 | keyboard | ds4 | none`), right-stick angle/magnitude, left-stick slider target (`rumble | speaker_vol | a2h_gain`) & value, battery summary, quick-action hints.
 - **`telemetry`**: Live sticks (`lx/ly/rx/ry`), triggers (`l2/r2`), button bitmask, 6-axis gyro/accel, 2-finger touchpad points, active adaptive trigger feedback, polling histogram buckets (only streamed when a diagnostic/test panel subscribes!).
 - **`bt_debug`**: `packets_31`, `packets_32`, `packets_36`, `mic_packets`, `haptic_peak_pct`, `audio_peak_pct`, `mic_peak_pct`, `opus_version`, `write_errors`.

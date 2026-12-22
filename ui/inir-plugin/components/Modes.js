@@ -54,7 +54,7 @@ function maskChoice(bit) {
     return { label: buttons[bit], value: 1 << bit }
 }
 var targets = [{ label: "默认直通", value: null }, { label: "禁用", value: 0 }]
-    .concat([4, 5, 6, 7, 0, 2, 3, 1, 12, 13, 8, 9, 10, 11, 14, 15, 16, 17].map(maskChoice))
+    .concat([4, 5, 6, 7, 0, 2, 3, 1, 12, 13, 8, 9, 10, 11, 14, 15, 16, 17, 22, 23, 20, 21].map(maskChoice))
 var modifiers = [{ label: "无", value: 0 }, { label: "触板按下", value: 1 << 17 }]
     .concat([8, 9, 18, 12, 13, 22, 23].map(maskChoice))
 var rates = [0, 8, 12, 18, 25]

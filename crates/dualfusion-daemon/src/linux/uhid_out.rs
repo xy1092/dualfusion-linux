@@ -400,15 +400,17 @@ pub struct Uhid {
     features: Features,
 }
 impl Uhid {
-    pub fn create(device: &Device, ds4: bool) -> io::Result<Self> {
+    fn persona(device: &Device, ds4: bool, force_edge: bool) -> (Features, Vec<u8>) {
         let pad = if ds4 {
             Pad::Ds4
-        } else if device.id.model == ControllerModel::DualSenseEdge {
+        } else if force_edge || device.id.model == ControllerModel::DualSenseEdge {
             Pad::Edge
         } else {
             Pad::Ds5
         };
-        let descriptor = if ds4 {
+        let synthetic =
+            ds4 || (pad == Pad::Edge && device.id.model != ControllerModel::DualSenseEdge);
+        let descriptor = if synthetic {
             pad.descriptor()
         } else {
             device.descriptor().unwrap_or_else(|| pad.descriptor())
@@ -416,10 +418,19 @@ impl Uhid {
         let features = Features {
             pad,
             calibration: device.calibration,
-            firmware: if ds4 { None } else { device.feature(0x20).ok() },
+            firmware: if synthetic {
+                None
+            } else {
+                device.feature(0x20).ok()
+            },
         };
+        (features, descriptor)
+    }
+
+    pub fn create(device: &Device, ds4: bool, force_edge: bool) -> io::Result<Self> {
+        let (features, descriptor) = Self::persona(device, ds4, force_edge);
         let mut file = open("/dev/uhid")?;
-        report(&mut file, &create_event(pad, &descriptor))?;
+        report(&mut file, &create_event(features.pad, &descriptor))?;
         Ok(Self { file, features })
     }
     pub fn send(&mut self, frame: &RawFrame) -> io::Result<()> {
@@ -487,6 +498,26 @@ impl Drop for Uhid {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn forced_edge_has_edge_identity_and_independent_special_buttons() {
+        use proto::buttons::{FN_L, FN_R, LB, RB};
+        let device = Device::simulated_usb(File::open("/dev/null").unwrap());
+        let (features, desc) = Uhid::persona(&device, false, true);
+        let event = create_event(features.pad, &desc);
+        assert_eq!(
+            &event[268..272],
+            &u32::from(proto::DUALSENSE_EDGE_PID).to_ne_bytes()
+        );
+        assert_eq!(desc, Pad::Edge.descriptor());
+        assert!(features.firmware.is_none());
+        for (buttons, byte) in [(FN_L, 0x10), (FN_R, 0x20), (LB, 0x40), (RB, 0x80)] {
+            let frame = RawFrame {
+                buttons,
+                ..Default::default()
+            };
+            assert_eq!(input(&frame, false)[10], byte);
+        }
+    }
     #[test]
     fn descriptors_cover_all_bits_and_probe_features() {
         for pad in [Pad::Ds4, Pad::Ds5, Pad::Edge] {

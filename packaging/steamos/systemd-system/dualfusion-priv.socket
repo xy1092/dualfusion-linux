@@ -1,0 +1,11 @@
+[Unit]
+Description=DualFusion controller isolation and USB polling socket
+
+[Socket]
+ListenStream=/run/dualfusion/priv.sock
+Accept=yes
+SocketMode=0666
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

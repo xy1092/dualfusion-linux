@@ -651,6 +651,11 @@ fn mock_usb_polling_cli_and_trigger_policy_roundtrip() {
 #[test]
 fn live_parameters_persist_and_cli_roundtrips_full_profile() {
     let mut server = Server::start("live-import");
+    assert_eq!(server.ctl(&["status"])["data"]["edge_persona"], false);
+    server.ctl(&["edge-persona", "on"]);
+    let state = server.ctl(&["status"]);
+    assert_eq!(state["data"]["edge_persona"], true);
+    assert_eq!(state["data"]["isolation_degraded"], false);
     server.ctl(&["mode", "virtual-ds5"]);
     server.ctl(&["rumble", "41"]);
     server.ctl(&["speaker", "32"]);
@@ -671,6 +676,7 @@ fn live_parameters_persist_and_cli_roundtrips_full_profile() {
     assert!(exported.status.success());
     let mut p: Value = serde_json::from_slice(&exported.stdout).unwrap();
     assert_eq!(p["wired_mode"], "virtual_ds5");
+    assert_eq!(p["edge_persona"], true);
     assert_eq!(p["rumble_percent"], 41);
     assert_eq!(p["speaker_volume"], 32);
     assert_eq!(p["audio_to_haptics"]["gain"], 1.75);

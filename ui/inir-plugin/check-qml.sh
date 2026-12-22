@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$(realpath "$0")")"
 python3 -m json.tool plugin.json >/dev/null
 python3 - <<'PY'
 import json

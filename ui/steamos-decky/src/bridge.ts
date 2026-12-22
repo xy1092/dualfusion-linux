@@ -48,6 +48,8 @@ export interface Snapshot extends ControlMeta {
   bt_mode: Mode;
   paused: boolean;
   hide_physical: boolean;
+  edge_persona?: boolean;
+  isolation_degraded?: boolean;
   muted: boolean;
   mute_target: MuteTarget;
   rumble_percent?: number;
@@ -86,6 +88,7 @@ export interface Profile extends ProfileSummary {
   gyro: Gyro;
   touchpad: { mode: "Native" | "Mouse" | "DialScroll"; touch_split_click: boolean };
   guide_method: "Auto" | "Native" | "Disabled";
+  edge_persona?: boolean;
   override_native_triggers: boolean;
   lightbar_mode: "Off" | "Blue" | "Emerald" | "Purple" | "Red" | "BatteryGradient"
     | { CustomRgb: [number, number, number] };
@@ -99,6 +102,7 @@ export interface ProfilePatch {
   gyro?: Partial<Gyro>;
   touchpad?: Partial<Profile["touchpad"]>;
   guide_method?: Profile["guide_method"];
+  edge_persona?: boolean;
   override_native_triggers?: boolean;
   adaptive_triggers?: Profile["adaptive_triggers"];
   rumble_percent?: number;

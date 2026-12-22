@@ -244,6 +244,8 @@ pub struct Profile {
     pub foreground_only: bool,
     pub wired_mode: OutputMode,
     pub bt_mode: OutputMode,
+    #[serde(default)]
+    pub edge_persona: bool,
     pub rumble_percent: u8,
     pub speaker_volume: i8,
     pub lightbar_mode: LightbarMode,
@@ -278,6 +280,7 @@ impl Default for Profile {
             foreground_only: false,
             wired_mode: OutputMode::Direct,
             bt_mode: OutputMode::VirtualDs5,
+            edge_persona: false,
             rumble_percent: 100,
             speaker_volume: -1,
             lightbar_mode: LightbarMode::Blue,

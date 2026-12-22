@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static v1 checks; --mock PATH also exercises the real QML Socket against dualfusiond."""
+"""Static v1 checks; --mock [PATH] also exercises the real QML Socket against dualfusiond."""
 import argparse
 import os
 from pathlib import Path
@@ -93,10 +93,11 @@ ShellRoot {
                 stage++
             } else if (stage === 5 && !ipc.pollingBusy && ipc.pollInfo.active_module_jspoll === 0
                        && peer.online) {
-                peer.patchProfile({name: "Edited externally", speaker_volume: -1}, "global")
+                peer.patchProfile({name: "Edited externally", speaker_volume: -1, edge_persona: true}, "global")
                 peer.setAppSettings({language: "en", slider_target: "speaker_vol"})
                 stage++
             } else if (stage === 6 && ipc.editingProfile?.name === "Edited externally"
+                       && ipc.snapshot.edge_persona && ipc.snapshot.isolation_degraded === false
                        && ipc.speaker === -1 && ipc.t("中", "EN") === "EN") {
                 ipc.send("radial_action", {action: "open"})
                 stage++
@@ -153,7 +154,8 @@ def mock_check(binary):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mock", type=Path, metavar="PATH", help="path to dualfusiond")
+    parser.add_argument("--mock", type=Path, nargs="?", const=ROOT.parents[1] / "target/debug/dualfusiond",
+                        metavar="PATH", help="path to dualfusiond (default: target/debug/dualfusiond)")
     args = parser.parse_args()
     static_check()
     if args.mock:

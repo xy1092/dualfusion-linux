@@ -13,6 +13,7 @@ if (( ! dry_run )); then require_payload; fi
 sources=()
 targets=()
 modes=()
+privileged=()
 add_file() {
     local target=$2
     if [[ -e $target || -L $target ]]; then
@@ -24,6 +25,7 @@ add_file() {
     sources+=("$1")
     targets+=("$target")
     modes+=("$3")
+    privileged+=("${4:-0}")
 }
 
 for name in "${binaries[@]}"; do
@@ -44,48 +46,68 @@ if (( decky )); then
 fi
 
 printf 'Installing DualFusion under %s\n' "$prefix"
-if (( no_sudo )); then echo 'Skipping system-wide udev changes. Manual commands:'; fi
-if (( ! no_sudo )) && [[ -e $rule_path || -L $rule_path ]] && ! owned "$rule_path"; then
-    die "Refusing to replace unmanaged or edited $rule_path"
-fi
-# Every rename stays in its destination directory, even when Decky or
-# .config lives on a separate filesystem. Keep the old inode for rollback.
+if (( no_sudo )); then echo 'Skipping system-wide changes. Manual commands:'; fi
+
+# Keep manual-install payloads available after bootstrap removes its archive.
+add_system() {
+    local src=$1 dest=$2 mode=$3
+    if [[ $dest != "$rule_path" ]]; then add_file "$src" "$scripts/${dest##*/}" "$mode"; fi
+    if (( no_sudo || dry_run )); then
+        udev_step install -D -o root -g root -m "$mode" -- "$scripts/${dest##*/}" "$dest"
+    else
+        add_file "$src" "$dest" "$mode" 1
+    fi
+}
+add_system "$base/$rule" "$rule_path" 0644
+add_system "$bin_dir/$helper" "$helper_dir/$helper" 0755
+for name in "${system_units[@]}"; do add_system "$base/systemd-system/$name" "$system_dir/$name" 0644; done
+
+# Stage beside each destination. Only fixed system targets need elevation;
+# all receipts and backups of home files remain owned by the desktop user.
 stages=()
 destinations=()
+elevated=()
 committing=0
-rule_tmp=
+new_socket=0
+if (( ! no_sudo && ! dry_run )) && [[ ! -e $system_dir/$socket ]]; then new_socket=1; fi
 stage_file() {
-    local dest=$1 dir tmp
+    local dest=$1 root=${2:-0} dir tmp
     dir=${dest%/*}
-    mkdir -p -- "$dir"
-    tmp=$(mktemp -d -- "$dir/.dualfusion.XXXXXXXX")
+    admin=()
+    if (( root )); then admin=(sudo); fi
+    "${admin[@]}" mkdir -p -- "$dir"
+    tmp=$("${admin[@]}" mktemp -d -- "$dir/.dualfusion.XXXXXXXX")
     stages+=("$tmp")
     destinations+=("$dest")
-    if [[ -f $dest ]]; then ln -T -- "$dest" "$tmp/old"; fi
+    elevated+=("$root")
+    if (( root )); then sudo chmod 0755 -- "$tmp"; fi
+    if [[ -f $dest ]]; then "${admin[@]}" ln -T -- "$dest" "$tmp/old"; fi
     staged=$tmp/new
 }
 
 cleanup() {
     local i dir dest
-    # A signal can arrive just after the final rule rename. In that case
-    # the new receipts must stay with the already committed rule.
-    if [[ -n $rule_tmp && ! -e $rule_tmp ]] && owned "$rule_path"; then committing=0; fi
+    if (( committing && new_socket )) && [[ -f $system_dir/$socket ]]; then
+        sudo systemctl disable --now "$socket" || :
+    fi
     for i in "${!stages[@]}"; do
+        admin=()
+        if (( elevated[i] )); then admin=(sudo); fi
         dir=${stages[i]}
         dest=${destinations[i]}
         if (( committing )) && [[ ! -e $dir/new ]]; then
             if [[ -f $dir/old ]]; then
-                mv -fT -- "$dir/old" "$dest" || {
+                "${admin[@]}" mv -fT -- "$dir/old" "$dest" || {
                     printf 'Rollback failed; recover %s from %s/old\n' "$dest" "$dir" >&2
                     continue
                 }
             else
-                rm -f -- "$dest"
+                "${admin[@]}" rm -f -- "$dest"
             fi
         fi
-        rm -rf -- "$dir"
+        "${admin[@]}" rm -rf -- "$dir"
     done
-    if [[ -n $rule_tmp ]]; then sudo rm -f -- "$rule_tmp"; fi
+    if (( committing && ! no_sudo && ! dry_run )); then sudo systemctl daemon-reload || :; fi
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
@@ -97,32 +119,22 @@ for i in "${!sources[@]}"; do
         preview install -D -m "${modes[i]}" -- "${sources[i]}" "${targets[i]}"
         continue
     fi
-    stage_file "${targets[i]}"
-    install -m "${modes[i]}" -- "${sources[i]}" "$staged"
+    stage_file "${targets[i]}" "${privileged[i]}"
+    "${admin[@]}" install -m "${modes[i]}" -- "${sources[i]}" "$staged"
     payload=$staged
     stage_file "$(receipt "${targets[i]}")"
     digest "$payload" > "$staged"
 done
 
-if (( no_sudo || dry_run )); then
-    udev_step install -D -m 0644 -- "$base/$rule" "$rule_path"
-else
-    stage_file "$receipts/$rule"
-    digest "$base/$rule" > "$staged"
-    sudo mkdir -p -- "${rule_path%/*}"
-    rule_tmp=$(sudo mktemp -- "${rule_path%/*}/.dualfusion.XXXXXXXX")
-    sudo install -m 0644 -- "$base/$rule" "$rule_tmp"
-fi
-
 committing=1
 for i in "${!stages[@]}"; do
-    mv -fT -- "${stages[i]}/new" "${destinations[i]}"
+    admin=()
+    if (( elevated[i] )); then admin=(sudo); fi
+    "${admin[@]}" mv -fT -- "${stages[i]}/new" "${destinations[i]}"
 done
-if [[ -n $rule_tmp ]]; then
-    sudo mv -fT -- "$rule_tmp" "$rule_path"
-fi
+udev_step systemctl daemon-reload
+udev_step systemctl enable --now "$socket"
 committing=0
-rule_tmp=
 reload_rules || echo 'WARNING: udev reload or trigger failed; reload rules manually and reconnect the controller.' >&2
 if (( no_systemd )); then echo 'Skipping session changes. User service commands:'; fi
 user_systemctl daemon-reload

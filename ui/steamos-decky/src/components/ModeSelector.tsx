@@ -18,7 +18,9 @@ export function ModeSelector({ state, change }: { state: Snapshot; change: Chang
     </PanelSectionRow>
     <PanelSectionRow>
       <ToggleField label="Hide physical controller" checked={state.hide_physical}
-        description="Prevent double input in virtual modes."
+        description={state.hide_physical && state.isolation_degraded
+          ? "Partial isolation (evdev only). Games may still see the physical controller."
+          : "Prevent double input in virtual modes."}
         onChange={value => void change(api.hide(value))} />
     </PanelSectionRow>
   </>;

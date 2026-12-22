@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
     env, fs, io,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{Arc, atomic::Ordering},
     time::Instant,
 };
@@ -714,6 +714,8 @@ impl Control {
             },
             paused: self.paused,
             hide_physical: self.hide,
+            edge_persona: self.profile.edge_persona,
+            isolation_degraded: self.diag.isolation_degraded,
             polling,
             muted: self.muted,
             mute_target: self.target.clone(),
@@ -1091,15 +1093,7 @@ impl Control {
         info
     }
     fn system_health(&self) -> Value {
-        fn accessible(path: &Path, mode: i32) -> bool {
-            let Ok(path) = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()) else {
-                return false;
-            };
-            // SAFETY: the path is NUL-terminated and lives through access(2).
-            unsafe { libc::access(path.as_ptr(), mode) == 0 }
-        }
-        let wrapper = Path::new("/run/wrappers/bin/dualfusion-acl-helper");
-        let helper = wrapper.is_file() && accessible(wrapper, libc::X_OK);
+        use rustix::fs::{Access, access};
         let hidraw_count = fs::read_dir("/dev")
             .into_iter()
             .flatten()
@@ -1118,10 +1112,10 @@ impl Control {
             });
         let audio = &self.bus.audio;
         json!({
-            "uhid_accessible": accessible(Path::new("/dev/uhid"), libc::R_OK | libc::W_OK),
-            "uinput_accessible": accessible(Path::new("/dev/uinput"), libc::R_OK | libc::W_OK),
+            "uhid_accessible": access("/dev/uhid", Access::READ_OK | Access::WRITE_OK).is_ok(),
+            "uinput_accessible": access("/dev/uinput", Access::READ_OK | Access::WRITE_OK).is_ok(),
             "hidraw_count": hidraw_count,
-            "acl_helper_present": helper,
+            "acl_helper_present": crate::linux::hidhide::helper_available(),
             "pipewire_online": self.mock || audio.online.load(Ordering::Acquire),
             "usb_sink_ready": audio.usb_available.load(Ordering::Acquire),
             "jspoll_ready": jspoll == Some(1),

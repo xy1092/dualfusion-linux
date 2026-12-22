@@ -39,7 +39,7 @@ in
     enableHidHideAcl = lib.mkOption {
       type = lib.types.bool;
       default = true;
-      description = "Allow the dualfusion group to use the restricted per-user ACL helper.";
+      description = "Allow the dualfusion group to use the per-user ACL lease and Sony HID rebind helper.";
     };
     enableRuntimeOverclockHelper = lib.mkOption {
       type = lib.types.bool;
@@ -88,7 +88,7 @@ in
       owner = "root";
       group = "dualfusion";
       permissions = "0750";
-      capabilities = "cap_fowner+ep";
+      capabilities = "cap_fowner,cap_dac_override+ep";
     };
   };
 }

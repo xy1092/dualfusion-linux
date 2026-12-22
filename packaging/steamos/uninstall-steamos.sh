@@ -44,19 +44,32 @@ if (( decky )); then
     if (( had_plugin )); then run rmdir -- "$plugin/dist" "$plugin" 2>/dev/null || :; fi
 fi
 
+system_targets
 if (( no_sudo )); then
-    echo 'Skipping udev. Only if you manually installed this exact rule:'
-    manual_rule_removal
+    echo 'Skipping system changes. Only if you manually installed these files:'
+    udev_step systemctl disable --now "$socket"
+    for path in "${system_paths[@]}"; do manual_removal "$path"; done
+    udev_step rmdir -- "$helper_dir" "${helper_dir%/*}"
+    udev_step systemctl daemon-reload
     reload_rules
-elif owned "$rule_path"; then
-    udev_step rm -f -- "$rule_path"
-    reload_rules
-    run rm -f -- "$receipts/$rule"
-elif [[ -e $rule_path || -L $rule_path ]]; then
-    printf 'Preserving unmanaged or changed file: %s\n' "$rule_path"
 else
-    run rm -f -- "$receipts/$rule"
+    if owned "$system_dir/$socket"; then udev_step systemctl disable --now "$socket"; fi
+    for path in "${system_paths[@]}"; do
+        if owned "$path"; then
+            udev_step rm -f -- "$path"
+            if [[ $path == "$rule_path" ]]; then reload_rules; fi
+            if [[ $path == "$helper_dir/$helper" ]]; then
+                udev_step rmdir -- "$helper_dir" "${helper_dir%/*}" 2>/dev/null || :
+            fi
+        elif [[ -e $path || -L $path ]]; then
+            printf 'Preserving unmanaged or changed file: %s\n' "$path"
+            continue
+        fi
+        run rm -f -- "$(receipt "$path")"
+    done
+    udev_step systemctl daemon-reload
 fi
+for name in "$helper" "${system_units[@]}"; do remove_file "$scripts/$name"; done
 for name in "${script_files[@]}"; do remove_file "$scripts/$name"; done
 run rmdir -- "$scripts" "$receipts" 2>/dev/null || :
 echo 'Profiles and other user data are preserved. Reconnect the controller and reload Decky.'

@@ -59,12 +59,15 @@ jobs:
       - name: SteamOS ShellCheck and isolated installer regression tests
         run: |
           for s in packaging/steamos/*.sh; do bash -n "$s"; done
+          cc -O2 -Wall -Wextra -Werror packaging/helper/test-acl.c -o /tmp/dualfusion-test-acl
+          /tmp/dualfusion-test-acl
           shellcheck packaging/steamos/*.sh
           ./packaging/steamos/test-sandbox.sh
 
       - name: SteamOS release tarball verification
         run: |
           cargo build --release --bin dualfusiond --bin dualfusionctl --bin dualfusion-overlay
+          cc -O2 -Wall -Wextra -Werror packaging/helper/dualfusion-priv-helper.c -o target/release/dualfusion-priv-helper
           packaging/steamos/build-release-tarball.sh
           sha256sum packaging/steamos/dist/dualfusion-steamos-x86_64.tar.gz > packaging/steamos/dist/dualfusion-steamos-x86_64.tar.gz.sha256
           tmp_home=$(mktemp -d)

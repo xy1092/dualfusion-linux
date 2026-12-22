@@ -39,6 +39,11 @@ export function AxesFeelPanel({ profile, change }: Props) {
           checked={profile[side].rapid_trigger !== null}
           onChange={enabled => patch({ [side]: { rapid_trigger: enabled ? Math.round(255 * 0.05) : null } })} />
       </PanelSectionRow>)}
+      <PanelSectionRow>
+        <ToggleField label="Emulate DualSense Edge (0DF2)" checked={profile.edge_persona ?? false}
+          description="Expose Virtual DS5 as DualSense Edge for modded paddles & Edge bindings."
+          onChange={edge_persona => patch({ edge_persona })} />
+      </PanelSectionRow>
       <NativeTriggerToggle profile={profile} change={change} />
     </PanelSection>
     <PanelSection title="Gyro & feel">

@@ -25,6 +25,11 @@ init_paths() {
         decky_dir=$base/../../ui/steamos-decky
     fi
     binaries=(dualfusiond dualfusionctl dualfusion-overlay)
+    helper=dualfusion-priv-helper
+    socket=dualfusion-priv.socket
+    system_units=(dualfusion-priv@.service "$socket")
+    helper_dir=/var/lib/dualfusion/bin
+    system_dir=/etc/systemd/system
     units=(dualfusiond.service dualfusion-overlay.service)
     plugin_files=(plugin.json package.json main.py dist/index.js)
     rule=70-dualfusion.rules
@@ -38,9 +43,12 @@ need_value() {
 
 require_payload() {
     local name
-    for name in "${binaries[@]}"; do
+    for name in "${binaries[@]}" "$helper"; do
         [[ -f $bin_dir/$name && -x $bin_dir/$name && -s $bin_dir/$name ]] ||
             die "Missing executable: $bin_dir/$name (use --bin-dir)"
+    done
+    for name in "${system_units[@]}"; do
+        [[ -s $base/systemd-system/$name ]] || die "Missing system unit: $name"
     done
     for name in "${units[@]}"; do
         [[ -s $base/systemd/$name ]] || die "Missing unit: $name"
@@ -146,15 +154,24 @@ owned() {
     esac
 }
 
-# The only elevated operations are the rule and udev reload. A reconnect
-# activates controller rules without triggering every input device on the host.
+# --no-sudo and redirected homes only display system operations.
 udev_step() {
     if (( no_sudo || dry_run )); then preview sudo "$@"; else sudo "$@"; fi
 }
 
-manual_rule_removal() {
-    printf '  echo "%s  %s" | sha256sum -c - && sudo rm -f -- %q\n' \
-        "$(digest "$base/$rule")" "$rule_path" "$rule_path"
+system_targets() {
+    local name
+    system_paths=("$helper_dir/$helper" "$rule_path")
+    for name in "${system_units[@]}"; do system_paths+=("$system_dir/$name"); done
+}
+
+manual_removal() {
+    local name=${1##*/} hash
+    if [[ -f $receipts/$name ]]; then hash=$(<"$receipts/$name")
+    elif [[ -f $scripts/$name ]]; then hash=$(digest "$scripts/$name")
+    else return 0
+    fi
+    printf '  echo "%s  %s" | sha256sum -c - && sudo rm -f -- %q\n' "$hash" "$1" "$1"
 }
 
 reload_rules() {

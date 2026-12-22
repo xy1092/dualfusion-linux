@@ -1,6 +1,8 @@
 //! Runtime USB polling and inspection. A descriptor interval is not a measurement, and an
 //! usbhid boot argument alone does not prove the active driver honored it.
+use crate::linux::hidhide::{poll_socket, socket_available};
 use dualfusion_ipc::PollingStats;
+use rustix::fs::{Access, access};
 use serde_json::{Value, json};
 use std::{
     env, fs, io,
@@ -35,20 +37,12 @@ do
 done
 "#;
 
-fn accessible(path: &Path, mode: i32) -> bool {
-    let Ok(name) = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()) else {
-        return false;
-    };
-    // SAFETY: name is NUL-terminated and live for the call.
-    unsafe { libc::access(name.as_ptr(), mode) == 0 }
-}
-
 fn executable(name: &str) -> Option<PathBuf> {
     std::iter::once(PathBuf::from("/run/wrappers/bin"))
         .chain(env::split_paths(&env::var_os("PATH").unwrap_or_default()))
         .filter(|dir| dir.is_absolute())
         .map(|dir| dir.join(name))
-        .find(|p| p.is_file() && accessible(p, libc::X_OK))
+        .find(|p| p.is_file() && access(p, Access::EXEC_OK).is_ok())
 }
 
 fn command(enabled: bool) -> Option<Command> {
@@ -62,7 +56,7 @@ fn command(enabled: bool) -> Option<Command> {
         "/sys/bus/usb/drivers/usbhid/bind",
     ]
     .iter()
-    .all(|p| accessible(Path::new(p), libc::W_OK))
+    .all(|p| access(*p, Access::WRITE_OK).is_ok())
     {
         let mut sh = Command::new("/bin/sh");
         sh.env_clear();
@@ -93,9 +87,16 @@ fn active() -> Option<u32> {
 }
 
 pub fn set_jspoll(enabled: bool) -> io::Result<()> {
-    let mut cmd =
-        command(enabled).ok_or_else(|| io::Error::other("USB polling control unavailable"))?;
-    if !cmd.status()?.success() || active() != Some(u32::from(enabled)) {
+    let ok = if socket_available() {
+        poll_socket(enabled)?;
+        true
+    } else {
+        command(enabled)
+            .ok_or_else(|| io::Error::other("USB polling control unavailable"))?
+            .status()?
+            .success()
+    };
+    if !ok || active() != Some(u32::from(enabled)) {
         return Err(io::Error::other(
             "USB polling permission, rebind or read-back failed; check poll_info",
         ));
@@ -174,7 +175,7 @@ pub fn report(info: UsbInfo, usb: bool, mock: Option<bool>, stats: &PollingStats
                 .ok()
                 .and_then(|s| boot_override(&s)),
             active(),
-            command(true).is_some(),
+            socket_available() || command(true).is_some(),
         )
     };
     json!({"wired":usb,"simulated":simulated,"bInterval":info.interval,"descriptor_interval_us":info.nominal(),

@@ -13,7 +13,7 @@ const HELP: &str = "dualfusionctl [--socket PATH] COMMAND
   status | watch [topic,...] | bench | bt-debug | poll-info | overclock on|off|status
   mute-target controller|default|NODE_NAME | audio-route speaker|headset
   mode direct|xbox360|ds4|keyboard|virtual-ds5 [usb|bluetooth|auto]
-  pause | resume | hide on|off | rumble 0..100 | speaker 0..100 | mute on|off
+  pause | resume | hide on|off | edge-persona on|off | rumble 0..100 | speaker 0..100 | mute on|off
   a2h on|off [--gain GAIN] [--lowpass-hz HZ] [--highpass-hz HZ]
              [--threshold 0..1] [--stereo-separation 0..1]
   test haptics-left|haptics-right|haptics-both|speaker|trigger
@@ -72,6 +72,7 @@ fn command(args: &[&str]) -> Result<Value, &'static str> {
             json!({"op":"set_mode","mode":mode,"transport":args.get(2).unwrap_or(&"auto")})
         }
         ["pause"] | ["resume"] => json!({"op":"set_paused","paused":args[0]=="pause"}),
+        ["edge-persona", t] => json!({"op":"profile_patch","patch":{"edge_persona":toggle(t)?}}),
         ["hide", t] => json!({"op":"set_hide_physical","enabled":toggle(t)?}),
         ["rumble" | "speaker", s] => {
             let percent = byte(s)?;

@@ -16,14 +16,15 @@ bash bootstrap.sh --archive dualfusion-steamos-x86_64.tar.gz
 程序在 `~/.local/bin`，用户单元在 `~/.config/systemd/user`。安装器按收据保护已修改文件，先暂存再逐文件原子替换。升级会重启已运行的用户服务；请重新连接手柄并重载 Decky。系统更新后请复查设备权限、服务和 Decky 兼容性。
 
 - 默认检测 `~/homebrew/plugins`；可指定 `--with-decky` 或 `--without-decky`。本包不安装 Decky Loader。
-- 仅安装或移除 `/etc/udev/rules.d/70-dualfusion.rules` 和重载规则需要管理员权限。`--no-sudo` 只打印相关命令；若用 bootstrap，退出后临时目录会消失，规则副本在 `~/.local/share/dualfusion-steamos/scripts/`。
+- 默认用 sudo 安装 `/etc/udev/rules.d/70-dualfusion.rules`、`/var/lib/dualfusion/bin/dualfusion-priv-helper` 和 `/etc/systemd/system/dualfusion-priv.socket`、`dualfusion-priv@.service`，重载规则并启用套接字。助手由系统按连接启动，不需关闭 SteamOS 只读保护。用户守护进程不提权。
+- `--no-sudo` 只打印系统操作，手动安装所需副本在 `~/.local/share/dualfusion-steamos/scripts/`。只在核对来源与摘要后执行管理员命令。
 - `--no-systemd` 只打印用户服务命令；`--prefix DIR` 使用替代 HOME，跳过所有实际系统和会话操作。
 
 ## 设备权限与双重输入
 
 规则通过 logind 的 `uaccess` 请求本地活动用户访问 uhid、uinput 和匹配 Sony 手柄的 hidraw。虚拟输入权限允许模拟输入，仅在可信设备上安装。规则不创建设备节点，也不授予设备所有权。
 
-**Hide Physical 不保证 Steam Input 看不到实体手柄。** 在虚拟输出模式下，守护进程可尝试用 `EVIOCGRAB` 独占匹配的 evdev 事件节点。这不影响 hidraw。SteamOS 包不安装特权 ACL 助手，用户服务启用 `NoNewPrivileges`，普通用户通常不能更改 root 拥有的 hidraw ACL。即使 ACL 修改成功，也不能撤销已经打开的文件描述符。
+虚拟输出下，Hide Physical 独占 evdev 节点，并经 `/run/dualfusion/priv.sock` 临时限制当前用户对实体 hidraw 的访问。若发现其他进程已打开 hidraw，会重新绑定该手柄的 HID 驱动，旧连接会失效。切回 Direct 或守护进程退出时释放租约。若显示“部分隐藏”，或其他进程的描述符在 /proc 中不可见，仍可能双输入。
 
 若出现双输入，先切回 Direct 验证；需要虚拟输出时尝试在该游戏的控制器设置中禁用 Steam Input，退出游戏或 Steam、重新连接设备后再测。请勿放宽全局设备权限或给用户可写程序提权。
 
@@ -39,11 +40,11 @@ ls -l /dev/uhid /dev/uinput
 ~/.local/bin/dualfusionctl bench
 ```
 
-用实测轮询率判断 USB 表现。本包不修改内核启动参数，也不安装特权轮询助手。
+用实测轮询率判断 USB 表现。本包不修改内核启动参数。`dualfusionctl overclock on|off` 经同一套接字修改全局 usbhid 轮询参数并重新绑定已连接的 Sony HID 接口。助手不可用时检查 `systemctl status dualfusion-priv.socket`。
 
 ```bash
 ~/.local/share/dualfusion-steamos/scripts/uninstall-steamos.sh --dry-run
 ~/.local/share/dualfusion-steamos/scripts/uninstall-steamos.sh
 ```
 
-卸载保留配置档和用户修改过的文件。如果保留了自定义服务而程序已移除，请手动停用或修改该单元。若自行安装过规则，按卸载器输出核对后再移除。最后重新连接设备并重载 Decky。
+卸载保留配置档和用户修改过的文件。如果保留了自定义服务而程序已移除，请手动停用或修改该单元。卸载器停用套接字并按收据删除系统文件。若使用 `--no-sudo`，按输出核对并手动清理。最后重新连接设备并重载 Decky。

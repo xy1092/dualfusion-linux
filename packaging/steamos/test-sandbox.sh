@@ -21,7 +21,7 @@ for tool in sudo systemctl udevadm; do
     chmod +x "$work/tools/$tool"
 done
 
-for file in "${binaries[@]}"; do
+for file in "${binaries[@]}" "$helper"; do
     if [[ -x $base/../../target/debug/$file ]]; then
         install -m755 -- "$base/../../target/debug/$file" "$work/bin/$file"
     else
@@ -53,6 +53,9 @@ plugin=$HOME/homebrew/plugins/DualFusion
 
 "$install_cmd" --with-decky --no-sudo --dry-run > plan
 grep -q 'sudo install' plan
+grep -Fq "$helper_dir/$helper" plan
+grep -Fq "$system_dir/dualfusion-priv@.service" plan
+grep -Fq "sudo systemctl enable --now $socket" plan
 grep -q 'systemctl --user enable --now' plan
 [[ ! -e $HOME ]]
 echo 'PASS dry-run: no home created'
@@ -61,7 +64,10 @@ echo 'PASS dry-run: no home created'
 grep -q 'Skipping system-wide' install.log
 grep -q 'Skipping session' install.log
 verify_home() {
-    local file
+    local file saved="$HOME/.local/share/dualfusion-steamos/scripts"
+    cmp -- "$work/bin/$helper" "$saved/$helper"
+    [[ -x $saved/$helper && ! -e $HOME/.local/bin/$helper ]]
+    for file in "${system_units[@]}"; do cmp -- "$base/systemd-system/$file" "$saved/$file"; done
     for file in "${binaries[@]}"; do
         [[ -x $HOME/.local/bin/$file ]]
         cmp -- "$work/bin/$file" "$HOME/.local/bin/$file"
@@ -106,11 +112,56 @@ cp -- "$base/common.sh" "$bundle/common.sh"
 grep -Fq 'WARNING: udev reload' upgrade.log
 grep -Fq 'systemctl --user try-restart dualfusiond.service dualfusion-overlay.service' upgrade.log
 "$uninstall_cmd" --dry-run --no-sudo > uninstall.plan
+grep -Fq "sudo systemctl disable --now $socket" uninstall.plan
+grep -Fq "$helper_dir/$helper" uninstall.plan
+grep -Fq "$system_dir/dualfusion-priv@.service" uninstall.plan
 verify_home
 "$uninstall_cmd" --no-sudo > uninstall.log
 [[ ! -e $plugin && ! -e $HOME/.local/share/dualfusion-steamos ]]
 [[ -z $(find "$HOME" -type f -print -quit) ]]
 echo 'PASS upgrade + uninstall dry-run + clean removal'
+
+# Run the system transaction against an extracted fixture, never host paths.
+# The fake sudo only allows file operations beneath the disposable root.
+export fake_root=$work/root
+cat >> "$bundle/common.sh" <<'EOF'
+parse_fixture() {
+    no_sudo=0
+    rule_path=$fake_root/etc/udev/rules.d/$rule
+    helper_dir=$fake_root/var/lib/dualfusion/bin
+    system_dir=$fake_root/etc/systemd/system
+}
+sudo() {
+    case $1 in
+        systemctl|udevadm)
+            echo "$*"
+            [[ ${fail_enable:-0} != 1 || $2 != enable ]]
+            return ;;
+        mkdir|mktemp|chmod|ln|install|mv|rm|rmdir) [[ ${!#} == "$fake_root/"* ]] || exit 98 ;;
+        *) exit 99 ;;
+    esac
+    command "$@"
+}
+EOF
+for cmd in "$install_cmd" "$uninstall_cmd"; do
+    sed -i '/^parse_home_options /a parse_fixture' "$cmd"
+done
+if fail_enable=1 "$install_cmd" --prefix "$HOME" > rollback.log; then die 'Ignored socket activation failure'; fi
+grep -Fq "systemctl disable --now $socket" rollback.log
+[[ -z $(find "$fake_root" -type f -print -quit) && ! -e $HOME/.local/bin/dualfusiond ]]
+echo 'PASS failed activation rolls back system files, user files and receipts'
+"$install_cmd" --prefix "$HOME" > system.log
+grep -Fq "systemctl enable --now $socket" system.log
+cmp "$work/bin/$helper" "$fake_root$helper_dir/$helper"
+for file in "${system_units[@]}"; do cmp "$base/systemd-system/$file" "$fake_root$system_dir/$file"; done
+echo 'local edit' >> "$fake_root$system_dir/dualfusion-priv@.service"
+"$uninstall_cmd" --prefix "$HOME" > system-uninstall.log
+grep -Fq "systemctl disable --now $socket" system-uninstall.log
+[[ ! -e $fake_root/var/lib/dualfusion && ! -e $fake_root$system_dir/$socket ]]
+grep -Fxq 'local edit' "$fake_root$system_dir/dualfusion-priv@.service"
+[[ ! -e $XDG_RUNTIME_DIR/host-action ]]
+tar -xzf "$archive" -C "$work"
+echo 'PASS system staging, socket activation plan, receipt-verified removal and edit preservation'
 
 # Exercise an independent prefix, a preflight conflict and a local modification.
 stage=$work/stage
