@@ -723,16 +723,28 @@ fn quick_remap_is_repeatable_and_live_controls_keep_wheel_open() {
     let baseline = wait_event(&mut events, "state", |s| s["radial_open"] == false);
     assert_eq!(baseline["data"]["radial_close_seq"], 0);
     assert_eq!(baseline["data"]["quick_remap_seq"], 0);
-    server.ctl(&["mock", "radial", "open"]);
+    assert_eq!(
+        server.request(json!({"op":"mock_radial","open":true}))["status"],
+        "ok"
+    );
     wait_event(&mut events, "radial", |d| d["open"] == true);
-    server.ctl(&["rumble", "57"]);
-    server.ctl(&["speaker", "23"]);
+    assert_eq!(
+        server.request(json!({"op":"set_rumble","percent":57}))["status"],
+        "ok"
+    );
+    assert_eq!(
+        server.request(json!({"op":"set_speaker_volume","percent":23}))["status"],
+        "ok"
+    );
     server.data(json!({"op":"profile_patch","patch":{"lightbar_mode":"Red"}}));
     wait_event(&mut events, "radial", |d| {
         d["open"] == true && d["slider_value"] == 57.0
     });
     for i in 1..=2 {
-        server.ctl(&["mock", "button", "r1", "down"]);
+        assert_eq!(
+            server.request(json!({"op":"mock_button","button":"r1","down":true}))["status"],
+            "ok"
+        );
         let state = wait_event(&mut events, "state", |s| s["quick_remap_seq"] == i);
         assert!(
             !state["data"]["health_warnings"]
@@ -743,7 +755,10 @@ fn quick_remap_is_repeatable_and_live_controls_keep_wheel_open() {
             server.data(json!({"op":"get_control_meta"}))["quick_remap_seq"],
             i
         );
-        server.ctl(&["mock", "button", "r1", "up"]);
+        assert_eq!(
+            server.request(json!({"op":"mock_button","button":"r1","down":false}))["status"],
+            "ok"
+        );
     }
     assert_eq!(
         server.request(json!({"op":"radial_action","action":"quick_remap"}))["status"],

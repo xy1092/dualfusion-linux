@@ -178,7 +178,7 @@ fn request(hub: &Hub, subs: &mut Subscriptions, line: &[u8]) -> Value {
 
 async fn client(stream: UnixStream, hub: Hub) -> io::Result<()> {
     let (reader, mut writer) = stream.into_split();
-    let (tx, mut rx) = mpsc::channel::<Vec<u8>>(32);
+    let (tx, mut rx) = mpsc::channel::<Vec<u8>>(256);
     let write = async move {
         while let Some(data) = rx.recv().await {
             writer.write_all(&data).await?;
