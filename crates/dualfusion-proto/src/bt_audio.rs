@@ -8,6 +8,9 @@ use crate::{OutputState47, finish_output};
 pub struct BiquadLpf {
     z1: f64,
     z2: f64,
+    previous: f64,
+    dc_blocked: f64,
+    error: f64,
 }
 
 impl BiquadLpf {
@@ -23,6 +26,25 @@ impl BiquadLpf {
         self.z2 = x - A2 * y;
         y
     }
+
+    fn haptic_sample(&mut self, sample: i16) -> f64 {
+        // First-order ~6 Hz high pass at 48 kHz, before the anti-alias filter.
+        let x = f64::from(sample);
+        self.dc_blocked = x - self.previous + 0.9992 * self.dc_blocked;
+        self.previous = x;
+        self.process(self.dc_blocked)
+    }
+
+    fn quantize(&mut self, filtered: f64) -> u8 {
+        if filtered.abs() < 3.2768 {
+            self.error = 0.0;
+            return 0;
+        }
+        let target = (filtered / 32768.0).clamp(-1.0, 1.0) * 127.0 + self.error;
+        let q = target.round_ties_even().clamp(-127.0, 127.0);
+        self.error = (target - q) * 0.85;
+        q as i8 as u8
+    }
 }
 
 pub fn decimate_512_to_32_haptics(
@@ -31,17 +53,14 @@ pub fn decimate_512_to_32_haptics(
     lpf_r: &mut BiquadLpf,
     out: &mut [u8; 64],
 ) {
-    fn quantize(x: f64) -> u8 {
-        ((x / 32768.0).clamp(-1.0, 1.0) * 127.0).round_ties_even() as i8 as u8
-    }
     let (groups, _) = stereo_512.as_chunks::<16>();
     let (frames, _) = out.as_chunks_mut::<2>();
     for (chunk, pair) in groups.iter().zip(frames) {
         let mut filtered = [0.0; 2];
         for &[left, right] in chunk {
-            filtered = [lpf_l.process(left.into()), lpf_r.process(right.into())];
+            filtered = [lpf_l.haptic_sample(left), lpf_r.haptic_sample(right)];
         }
-        *pair = filtered.map(quantize);
+        *pair = [lpf_l.quantize(filtered[0]), lpf_r.quantize(filtered[1])];
     }
 }
 

@@ -16,7 +16,7 @@ pub trait HidrawAclController {
 pub struct NoopAclController;
 impl HidrawAclController for NoopAclController {
     fn isolate(&mut self, _: &Device) -> io::Result<()> {
-        Ok(())
+        Err(io::ErrorKind::Unsupported.into())
     }
     fn restore(&mut self) -> io::Result<()> {
         Ok(())
@@ -84,7 +84,18 @@ impl SetfaclController {
             .args(["-n", "-m", &format!("u:{uid}:---"), "--", "/proc/self/fd/1"])
             .stdout(Stdio::from(file.try_clone()?))
             .status()?;
-        if !changed.success() {
+        // Verify the effective named grant instead of trusting setfacl's exit.
+        let verify = Command::new("getfacl")
+            .args(["-cpnE", "--", "/proc/self/fd/0"])
+            .stdin(Stdio::from(file.try_clone()?))
+            .output();
+        if !changed.success()
+            || !verify.is_ok_and(|out| {
+                out.status.success()
+                    && user_entry(&String::from_utf8_lossy(&out.stdout), uid)
+                        .is_some_and(|v| v.ends_with(":---"))
+            })
+        {
             self.restore()?;
             return Err(io::ErrorKind::PermissionDenied.into());
         }
@@ -118,6 +129,8 @@ pub struct Isolation {
     grabs: Vec<File>,
     acl: Box<dyn HidrawAclController>,
     pub degraded: bool,
+    access_path: std::ffi::CString,
+    next_check: u64,
 }
 
 fn grab(file: &File, enabled: bool) -> io::Result<()> {
@@ -132,11 +145,31 @@ fn grab(file: &File, enabled: bool) -> io::Result<()> {
     Ok(())
 }
 impl Isolation {
+    // Recheck against the pinned inode rather than a reusable hidraw name.
+    // An ACL lease cannot invalidate descriptors that are already open.
+    pub fn check(&mut self, now: u64) -> bool {
+        if !self.degraded && now >= self.next_check {
+            self.next_check = now.saturating_add(1_000_000);
+            self.degraded = [libc::R_OK, libc::W_OK].into_iter().any(|mode| {
+                // SAFETY: access_path is a live NUL-terminated /proc/self/fd/N.
+                (unsafe { libc::access(self.access_path.as_ptr(), mode) == 0 })
+                    || io::Error::last_os_error().raw_os_error() != Some(libc::EACCES)
+            });
+        }
+        self.degraded
+    }
+
     pub fn acquire(device: &Device, acl: Box<dyn HidrawAclController>) -> Self {
         let mut guard = Self {
             grabs: Vec::new(),
             acl,
             degraded: false,
+            access_path: std::ffi::CString::new(format!(
+                "/proc/self/fd/{}",
+                device.file.as_raw_fd()
+            ))
+            .unwrap(),
+            next_check: 0,
         };
         if let Ok(nodes) = fs::read_dir("/sys/class/input") {
             for entry in nodes.flatten() {

@@ -613,3 +613,37 @@ fn live_socket_and_regular_files_are_never_unlinked() {
     fs::remove_file(file).unwrap();
     server.stop(libc::SIGTERM);
 }
+
+#[test]
+fn mock_usb_polling_cli_and_trigger_policy_roundtrip() {
+    let server = Server::start("poll-toggle");
+    for (command, expected) in [("status", 0), ("on", 1), ("status", 1), ("off", 0)] {
+        let reply = server.ctl(&["overclock", command]);
+        let info = &reply["data"];
+        assert_eq!(info["active_module_jspoll"], expected);
+        assert_eq!(info["can_toggle"], true);
+        assert_eq!(info["pending"], false);
+        assert_eq!(info["simulated"], true);
+        assert!(info["requested_boot_jspoll"].is_null());
+        assert!(info.get("measured_hz").is_some());
+    }
+    assert_eq!(
+        server.request(json!({"op":"set_usb_polling","enabled":"1"}))["status"],
+        "error"
+    );
+    let bow = json!({"Bow":{"start_zone":2,"end_zone":6,"force":5,"snap":4}});
+    let profile = server.data(
+        json!({"op":"profile_patch","patch":{"override_native_triggers":true,
+        "adaptive_triggers":{"left":bow}}}),
+    );
+    assert_eq!(profile["override_native_triggers"], true);
+    assert_eq!(profile["adaptive_triggers"]["left"], bow);
+    assert_eq!(
+        server.request(json!({"op":"set_triggers","scope":"global","sync":true,
+        "left":{"mode":"off"},"right":{"mode":"off"}}))["status"],
+        "ok"
+    );
+    assert!(server.ctl(&["status"])["data"]["global_triggers"].is_object());
+    server.data(json!({"op":"clear_global_triggers"}));
+    assert!(server.ctl(&["status"])["data"]["global_triggers"].is_null());
+}

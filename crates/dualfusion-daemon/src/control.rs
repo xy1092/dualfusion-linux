@@ -4,7 +4,7 @@ use crate::{
     linux::hidraw::Identity,
     mock::{self, Injection, Stick},
     traits::{AudioBridge, ForegroundMonitor},
-    worker::{Bus, Update},
+    worker::{Bus, SampleTime, Update},
 };
 use dualfusion_core::{
     AppSettings, Profile, ProfileStore, RawFrame, Transport as Link,
@@ -70,6 +70,10 @@ enum Extra {
     GetDiagnosticsReport,
     GetBtDebug,
     PollInfo,
+    SetUsbPolling {
+        enabled: bool,
+    },
+    ClearGlobalTriggers,
     MuteTarget {
         target: MuteTarget,
     },
@@ -192,6 +196,12 @@ fn dto(effect: Effect) -> AdaptiveTriggerDto {
             amplitudes,
             frequency_hz,
         },
+        Effect::Bow { .. } => {
+            // The v1 DTO can carry Bow losslessly as a raw block.
+            let mut bytes = [0; 11];
+            effect.encode(&mut bytes);
+            Raw { bytes }
+        }
         Effect::Raw(bytes) => Raw { bytes },
     }
 }
@@ -254,6 +264,9 @@ pub struct Control {
     settings: AppSettings,
     override_radial: bool,
     mock: bool,
+    mock_jspoll: bool,
+    poll_job: Option<std::thread::JoinHandle<io::Result<()>>>,
+    poll_error: Option<String>,
     profile: Profile,
     store: ProfileStore,
     directory: Option<PathBuf>,
@@ -296,6 +309,9 @@ impl Control {
             override_radial: settings.is_some(),
             settings: settings.unwrap_or_default(),
             mock,
+            mock_jspoll: false,
+            poll_job: None,
+            poll_error: None,
             profile,
             store,
             directory,
@@ -363,6 +379,17 @@ impl Control {
         Ok(())
     }
     pub fn drain(&mut self) {
+        if self.poll_job.as_ref().is_some_and(|job| job.is_finished()) {
+            self.poll_error = self
+                .poll_job
+                .take()
+                .unwrap()
+                .join()
+                .unwrap_or_else(|_| Err(io::Error::other("polling worker stopped")))
+                .err()
+                .map(|e| e.to_string());
+            self.polling = LatencyHistogram::default();
+        }
         if let Some(apps) = self.foreground.changes()
             && let Err(e) = self.follow_focus(&apps)
         {
@@ -376,12 +403,12 @@ impl Control {
                 .load(std::sync::atomic::Ordering::Acquire);
         }
         while let Some(s) = self.bus.frames.pop() {
-            if s.id != self.id {
+            if s.id != self.id || matches!(s.time, SampleTime::Stale) {
                 self.polling = LatencyHistogram::default();
                 self.id = s.id;
             }
-            if s.id.is_some() {
-                self.polling.record(s.time);
+            if let SampleTime::Frame(time) = s.time {
+                self.polling.record(time);
             }
             self.raw = s.raw;
             self.diag = s.diag;
@@ -445,7 +472,7 @@ impl Control {
     }
     fn battery(&self) -> Option<BatteryState> {
         let b = self.raw.battery;
-        (self.id.is_some() && !self.raw.is_basic_bt).then_some(BatteryState {
+        (self.id.is_some() && !self.raw.is_basic_bt && b.percent != 0).then_some(BatteryState {
             percent: b.percent,
             charging: b.charging,
             full: b.full,
@@ -471,6 +498,9 @@ impl Control {
         }
         if self.diag.isolation_degraded {
             warnings.push("Physical input isolation incomplete".into());
+        }
+        if self.diag.auxiliary_failed {
+            warnings.push("Auxiliary keyboard/mouse unavailable: check uinput access".into());
         }
         if self.diag.virtual_failed {
             warnings.push("Virtual output unavailable: check uinput/uhid access".into());
@@ -506,7 +536,11 @@ impl Control {
             editing_profile_id: Some(p.id.clone()),
             wired_mode: p.wired_mode,
             bt_mode: p.bt_mode,
-            effective_mode: p.mode(self.link()),
+            effective_mode: if self.mock {
+                p.mode(self.link())
+            } else {
+                self.diag.effective_mode.unwrap_or(OutputMode::Direct)
+            },
             paused: self.paused,
             hide_physical: self.hide,
             polling,
@@ -582,6 +616,7 @@ impl Control {
         audio
             .allow_bt_mic
             .store(self.settings.allow_bt_mic, Ordering::Release);
+        audio.pw_wake.signal();
         audio.bt_wake.signal();
     }
 
@@ -785,6 +820,13 @@ impl Control {
         if !(1..=10_000).contains(&duration) {
             return Err("test duration must be 1..10000 ms".into());
         }
+        if kind.is_none()
+            && !self.mock
+            && self.bus.audio.transport.load(Ordering::Acquire) == crate::audio::BT
+            && !self.bus.audio.opus_available.load(Ordering::Acquire)
+        {
+            return Err("Bluetooth speaker test requires Opus".into());
+        }
         if self.audio.test(kind, duration) {
             return Ok(());
         }
@@ -795,12 +837,15 @@ impl Control {
     }
 
     fn poll_info(&self) -> Value {
-        crate::overclock::report(
+        let mut info = crate::overclock::report(
             self.diag.usb,
             self.id.is_some_and(|id| id.transport == Link::Usb),
-            self.mock,
+            self.mock.then_some(self.mock_jspoll),
             &self.polling.snapshot().stats,
-        )
+        );
+        info["pending"] = self.poll_job.is_some().into();
+        info["toggle_error"] = json!(self.poll_error);
+        info
     }
     fn system_health(&self) -> Value {
         fn accessible(path: &Path, mode: i32) -> bool {
@@ -979,6 +1024,29 @@ impl Control {
                 return Ok(ok(json!([])));
             }
             Extra::PollInfo => return Ok(ok(self.poll_info())),
+            Extra::SetUsbPolling { enabled } => {
+                if self.mock {
+                    self.mock_jspoll = enabled;
+                } else {
+                    if self.poll_job.is_some() {
+                        return Err("USB polling change already in progress".into());
+                    }
+                    // Polkit may wait for interaction. Never block the IPC executor.
+                    self.poll_job = Some(
+                        std::thread::Builder::new()
+                            .name("usb-poll".into())
+                            .spawn(move || crate::overclock::set_jspoll(enabled))
+                            .map_err(|e| e.to_string())?,
+                    );
+                    self.poll_error = None;
+                }
+                return Ok(ok(self.poll_info()));
+            }
+            Extra::ClearGlobalTriggers => {
+                self.send(Update::Global(None))?;
+                self.global = None;
+                return Ok(ok(Value::Null));
+            }
             Extra::GetBtDebug => {
                 let Some(IpcEvent::BtDebug(data)) = self.event(Topic::BtDebug) else {
                     unreachable!()
@@ -1065,6 +1133,7 @@ impl Control {
                 });
                 // Optional fields for the CLI, ignored by older v1 readers.
                 result["data"]["poll_info"] = self.poll_info();
+                result["data"]["global_triggers"] = json!(self.global);
                 result["data"]["rumble_percent"] = p.rumble_percent.into();
                 result["data"]["speaker_volume"] = p.speaker_volume.into();
                 return Ok(result);
@@ -1138,7 +1207,7 @@ impl Control {
                 };
                 match scope {
                     TriggerScope::Global => {
-                        self.send(Update::Global(triggers))?;
+                        self.send(Update::Global(Some(triggers)))?;
                         self.global = Some(triggers);
                     }
                     TriggerScope::Profile => {
@@ -1268,13 +1337,47 @@ mod tests {
         })
         .unwrap();
         hub.follow_focus(&[]).unwrap();
-        assert_eq!(hub.state().effective_mode, OutputMode::Keyboard);
+        assert_eq!(hub.state().wired_mode, OutputMode::Keyboard);
         hub.save_settings(AppSettings::default()).unwrap();
         hub.follow_focus(&[]).unwrap();
-        assert_eq!(hub.state().effective_mode, OutputMode::Xbox360);
+        assert_eq!(hub.state().wired_mode, OutputMode::Xbox360);
         hub.foreground = Box::new(NoForeground);
         hub.follow_focus(&[]).unwrap();
-        assert_eq!(hub.state().effective_mode, OutputMode::Keyboard);
+        assert_eq!(hub.state().wired_mode, OutputMode::Keyboard);
+    }
+
+    #[test]
+    fn speaker_test_rejects_bt_without_opus() {
+        let mut hub = control();
+        hub.bus.audio.connect(crate::audio::BT);
+        hub.bus.audio.opus_available.store(false, Ordering::Release);
+        assert!(
+            hub.request(1, json!({"op":"speaker_test","duration_ms":100}))
+                .unwrap_err()
+                .contains("Opus")
+        );
+        assert!(hub.bus.audio.tests.is_empty());
+        assert!(hub.bus.commands.is_empty());
+    }
+
+    #[test]
+    fn endpoint_status_tracks_real_mode_not_requested_profile() {
+        let mut hub = control();
+        hub.profile.wired_mode = OutputMode::Xbox360;
+        hub.diag.virtual_failed = true;
+        hub.diag.effective_mode = Some(OutputMode::Direct);
+        assert_eq!(hub.state().effective_mode, OutputMode::Direct);
+        hub.diag.virtual_failed = false;
+        hub.diag.auxiliary_failed = true;
+        hub.diag.effective_mode = Some(OutputMode::Xbox360);
+        let state = hub.state();
+        assert_eq!(state.effective_mode, OutputMode::Xbox360);
+        assert!(
+            state
+                .health_warnings
+                .iter()
+                .any(|w| w.contains("Auxiliary"))
+        );
     }
 
     fn control() -> Control {

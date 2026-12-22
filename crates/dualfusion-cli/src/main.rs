@@ -10,7 +10,7 @@ use std::{
 };
 
 const HELP: &str = "dualfusionctl [--socket PATH] COMMAND
-  status | watch [topic,...] | bench | bt-debug | poll-info
+  status | watch [topic,...] | bench | bt-debug | poll-info | overclock on|off|status
   mute-target controller|default|NODE_NAME | audio-route speaker|headset
   mode direct|xbox360|ds4|keyboard|virtual-ds5 [usb|bluetooth|auto]
   pause | resume | hide on|off | rumble 0..100 | speaker 0..100 | mute on|off
@@ -38,7 +38,8 @@ fn command(args: &[&str]) -> Result<Value, &'static str> {
     let mut v = match args {
         ["status"] => json!({"op":"get_state"}),
         ["bt-debug"] => json!({"op":"get_bt_debug"}),
-        ["poll-info"] => json!({"op":"poll_info"}),
+        ["poll-info"] | ["overclock", "status"] => json!({"op":"poll_info"}),
+        ["overclock", toggle_arg] => json!({"op":"set_usb_polling","enabled":toggle(toggle_arg)?}),
         ["audio-route", route @ ("speaker" | "headset")] => {
             json!({"op":"audio_route","headset":*route=="headset"})
         }
@@ -195,6 +196,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut reader = BufReader::new(stream);
     let mut line = Vec::new();
     let mut stdout = io::stdout().lock();
+    let started = std::time::Instant::now();
     loop {
         line.clear();
         reader
@@ -211,6 +213,21 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 .unwrap_or("daemon error")
                 .to_owned()
                 .into());
+        }
+        if request["op"] == "set_usb_polling" {
+            if wire["data"]["pending"] == true {
+                if started.elapsed() > Duration::from_secs(120) {
+                    return Err("polling change still pending; check overclock status".into());
+                }
+                std::thread::sleep(Duration::from_millis(200));
+                reader
+                    .get_mut()
+                    .write_all(&encode_line(&command(&["poll-info"])?)?)?;
+                continue;
+            }
+            if let Some(error) = wire["data"]["toggle_error"].as_str() {
+                return Err(error.to_owned().into());
+            }
         }
         if (!watch || wire.get("topic").is_some())
             && let Err(e) = stdout.write_all(&line).and_then(|_| stdout.flush())

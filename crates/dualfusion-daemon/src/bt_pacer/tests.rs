@@ -30,7 +30,7 @@ impl Write for Writer {
 }
 fn setup() -> (BtPacer, Audio, Mailbox, Writer) {
     (
-        BtPacer::new().unwrap(),
+        BtPacer::new(),
         Audio::default(),
         Mailbox::default(),
         Writer::default(),
@@ -107,7 +107,7 @@ fn built_in_generators_and_trigger_release() {
         TestKind::HapticsBoth,
     ] {
         let (mut p, a, m, mut w) = setup();
-        a.tests.push((Some(kind), 100)).unwrap();
+        a.queue_test(Some(kind), 100);
         p.tick(&mut w, &m, &a);
         p.tick(&mut w, &m, &a);
         let h = &w.0[1];
@@ -122,14 +122,15 @@ fn built_in_generators_and_trigger_release() {
         );
     }
     let (mut p, a, m, mut w) = setup();
-    a.tests.push((None, 50)).unwrap();
+    a.queue_test(None, 50);
     p.tick(&mut w, &m, &a);
     assert_eq!(w.0[0][0], 0x36);
     assert_eq!(w.0[0][142], 0x93);
     assert!(a.stats.snapshot().audio_peak_pct > 0);
     let (mut p, a, m, mut w) = setup();
-    a.tests.push((Some(TestKind::Triggers), 10)).unwrap();
+    a.queue_test(Some(TestKind::Triggers), 1000);
     p.tick(&mut w, &m, &a);
+    p.pulse_until = Some(Instant::now());
     p.tick(&mut w, &m, &a);
     assert_eq!((w.0[0][13], w.0[0][24]), (0x21, 0x21));
     assert_eq!((w.0[1][13], w.0[1][24]), (5, 5));
@@ -217,4 +218,173 @@ fn steady_codec_and_pacer_have_no_rust_allocations() {
     });
     assert_eq!(count.count_total, 0);
     assert_eq!(buf[0], 0x36);
+}
+
+#[test]
+fn backlog_keeps_latest_two_quad_blocks_and_soft_knee_is_transparent() {
+    let a = Audio::default();
+    for i in 0..4 {
+        push(&a, [i; 4]);
+    }
+    trim_backlog(&a.playback);
+    assert_eq!(a.playback.len(), 2048);
+    push(&a, [4; 4]);
+    let count = allocation_counter::measure(|| trim_backlog(&a.playback));
+    assert_eq!(count.count_total, 0);
+    assert_eq!(a.playback.len(), 1024);
+    for i in [3, 4] {
+        for _ in 0..512 {
+            assert_eq!(a.playback.pop(), Some([i; 4]));
+        }
+    }
+    for sample in [-23000, -1, 0, 1, 23000] {
+        assert_eq!(soft_limit(sample), sample);
+    }
+    assert!(soft_limit(i16::MAX) < i16::MAX);
+    assert!(soft_limit(i16::MAX) > soft_limit(30000));
+    assert_eq!(soft_limit(-30000), -soft_limit(30000));
+}
+
+#[test]
+fn speaker_holds_through_short_silences_then_exits_opus() {
+    let (mut p, a, m, mut w) = setup();
+    push(&a, [10000, 0, 0, 0]);
+    p.tick(&mut w, &m, &a);
+    for _ in 0..HOLD_TICKS {
+        p.tick(&mut w, &m, &a);
+    }
+    assert_eq!(w.0.len(), usize::from(HOLD_TICKS) + 1);
+    assert!(w.0.iter().all(|packet| packet[0] == 0x36));
+    p.tick(&mut w, &m, &a);
+    assert_eq!(w.0.last().unwrap()[0], 0x32);
+}
+
+#[test]
+fn opus_init_failure_keeps_state_and_haptics_without_duplex() {
+    let mut p = BtPacer::with_codecs(Err(-1));
+    let (a, m, mut w) = (Audio::default(), Mailbox::default(), Writer::default());
+    a.mic_streaming.store(true, Release);
+    m.mic.push(mic_fixture()).unwrap();
+    let mut led = OutputState47::default();
+    for i in 1..=3 {
+        led.lightbar([i, 2, 3]);
+        m.submit(led);
+        push(&a, [9000, 9000, 8000, -8000]);
+        p.tick(&mut w, &m, &a);
+        let packet = w.0.last().unwrap();
+        assert_eq!((packet[0], packet[4]), (0x33, 0xfe));
+        assert_eq!(packet[57..60], [i, 2, 3]);
+        assert!(packet[78..142].iter().any(|&v| v != 0));
+    }
+    push(&a, [0, 0, 8000, -8000]);
+    p.tick(&mut w, &m, &a);
+    assert_eq!(w.0[3][0], 0x32);
+    assert!(a.microphone.is_empty());
+}
+
+#[test]
+fn enhanced_rumble_to_pcm_reinitializes_route_without_motor_bits() {
+    let (mut p, a, m, mut w) = setup();
+    let mut game = OutputState47::default();
+    game.0[38] = 4;
+    game.0[2..4].copy_from_slice(&[180, 100]);
+    m.submit(game);
+    p.tick(&mut w, &m, &a);
+    assert!(p.rumble_latched);
+    assert_eq!(w.0[0][5..7], [180, 100]);
+    m.submit(game);
+    push(&a, [0, 0, 16000, -16000]);
+    p.tick(&mut w, &m, &a);
+    assert!(!p.rumble_latched);
+    assert_eq!(w.0[1][0], 0x33);
+    let state = &w.0[1][13..60];
+    assert_eq!(state[0], 0xf0);
+    assert_eq!(state[1] & 0x40, 0x40);
+    assert_eq!(state[38] & 4, 0);
+    assert_eq!(state[2..4], [0, 0]);
+    assert_eq!(state[36], 0);
+    assert_eq!(state[6], 0);
+}
+
+#[test]
+fn second_audio_packet_masks_game_power_attenuation() {
+    let (mut p, a, m, mut w) = setup();
+    push(&a, [10000, 0, 0, 0]);
+    p.tick(&mut w, &m, &a);
+    let mut game = OutputState47::default();
+    game.0[1] = 0x40;
+    game.0[36] = 0x77;
+    m.submit(game);
+    push(&a, [10000, 0, 0, 0]);
+    p.tick(&mut w, &m, &a);
+    assert_eq!(w.0[1][0], 0x36);
+    assert_eq!(w.0[1][11..13], [0x90, 63]);
+    let body = &w.0[1][13..60];
+    assert_eq!((body[1] & 0x40, body[36]), (0x40, 0));
+}
+
+#[test]
+fn rear_tail_owns_motors_and_counts_down_even_with_continuous_state() {
+    let (mut p, a, m, mut w) = setup();
+    push(&a, [0, 0, 10000, -10000]);
+    p.tick(&mut w, &m, &a);
+    // Start from the first silent decimated block, without filter ringing.
+    p.left = BiquadLpf::default();
+    p.right = BiquadLpf::default();
+    let mut game = OutputState47::default();
+    game.rumble(180, 120);
+    for left in (0..HOLD_TICKS).rev() {
+        m.submit(game);
+        p.tick(&mut w, &m, &a);
+        let packet = w.0.last().unwrap();
+        assert_eq!(packet[0], 0x33);
+        assert_eq!(packet[13] & 3, 0);
+        assert_eq!(packet[15..17], [0, 0]);
+        assert!(a.voice_active.load(Acquire));
+        assert_eq!(p.tail, left);
+    }
+    m.submit(game);
+    p.tick(&mut w, &m, &a);
+    let packet = w.0.last().unwrap();
+    assert_eq!(packet[0], 0x31);
+    assert_eq!(packet[5..7], [180, 120]);
+    assert!(!a.voice_active.load(Acquire));
+}
+
+#[test]
+fn bt_test_expires_by_clock_and_disconnect_discards_tone_and_tail() {
+    let (mut p, a, m, mut w) = setup();
+    a.queue_test(None, 1000);
+    p.tick(&mut w, &m, &a);
+    assert_eq!(w.0[0][0], 0x36);
+    assert!(p.tone.remaining > 0);
+    p.tone.until = Some(Instant::now());
+    p.tick(&mut w, &m, &a);
+    assert_eq!(a.stats.peaks[1].load(Relaxed), 0);
+    assert_eq!(p.tone.remaining, 0);
+
+    a.queue_test(Some(TestKind::HapticsBoth), 1000);
+    p.tick(&mut w, &m, &a);
+    assert!(a.stats.peaks[0].load(Relaxed) > 0);
+    a.connect(0);
+    a.connect(crate::audio::BT);
+    p.tick(&mut w, &m, &a);
+    assert_eq!((p.tail, p.audio_tail, p.tone.remaining), (0, 0, 0));
+    assert!(!a.voice_active.load(Acquire));
+    assert_eq!(a.stats.peaks[0].load(Relaxed), 0);
+}
+
+#[test]
+fn late_test_delivery_only_plays_the_unexpired_samples() {
+    use std::time::Duration;
+    let a = Audio::default();
+    a.queue_test(None, 1000);
+    let test = a.tests.pop().unwrap();
+    let mut tone = Tone::default();
+    tone.start(test, test.until - Duration::from_millis(1));
+    assert_eq!(tone.remaining, 48);
+    tone.begin_block(&a, test.until);
+    assert_eq!(tone.sample(), None);
+    a.tests.push(test).unwrap();
+    assert!(a.next_test(0, test.until).is_none());
 }

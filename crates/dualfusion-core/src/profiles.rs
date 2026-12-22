@@ -151,6 +151,12 @@ enum EffectWire {
         end_pos: u8,
         force: u8,
     },
+    Bow {
+        start_zone: u8,
+        end_zone: u8,
+        force: u8,
+        snap: u8,
+    },
     Vibration {
         frequency_hz: u8,
         amplitude: u8,
@@ -220,6 +226,7 @@ pub struct Profile {
     pub speaker_volume: i8,
     pub lightbar_mode: LightbarMode,
     pub adaptive_triggers: AdaptiveTriggerProfile,
+    pub override_native_triggers: bool,
     pub left_stick: StickConfig,
     pub right_stick: StickConfig,
     pub swap_sticks: bool,
@@ -251,6 +258,7 @@ impl Default for Profile {
             speaker_volume: -1,
             lightbar_mode: LightbarMode::Blue,
             adaptive_triggers: AdaptiveTriggerProfile::default(),
+            override_native_triggers: false,
             left_stick: StickConfig::default(),
             right_stick: StickConfig::default(),
             swap_sticks: false,

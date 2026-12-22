@@ -1,7 +1,7 @@
 //! Single owner of every physical Bluetooth output and of its rolling sequence.
 //! See AkiR1n/DualFusion BluetoothPacer.cs (MIT), especially BuildReport33WithState.
 use crate::{
-    audio::Audio,
+    audio::{Audio, AudioTest, trim_backlog},
     opus_codec::{Decoder, Encoder},
 };
 use crossbeam_queue::ArrayQueue;
@@ -18,40 +18,23 @@ use std::{
         atomic::{AtomicBool, Ordering::*},
     },
     thread,
+    time::Instant,
 };
 
 const TICK_NS: i64 = 10_666_667;
+const HOLD_TICKS: u8 = 32;
 
-// Only valid fields supersede older updates. In particular, a lightbar-only
-// report must not clear a trigger update delivered earlier in this tick.
-fn merge(old: &mut OutputState47, new: OutputState47) {
-    let a = &mut old.0;
-    let b = new.0;
-    for (flag, mask, range) in [
-        (0, 3, 2..4),
-        (0, 4, 10..21),
-        (0, 8, 21..32),
-        (0, 16, 4..5),
-        (0, 32, 5..6),
-        (0, 64, 6..7),
-        (0, 128, 7..8),
-        (1, 1, 8..9),
-        (1, 2, 9..10),
-        (1, 4, 44..47),
-        (1, 16, 43..44),
-        (1, 64, 36..37),
-        (1, 128, 37..38),
-        (38, 2, 41..43),
-    ] {
-        if b[flag] & mask != 0 {
-            a[range.clone()].copy_from_slice(&b[range]);
-        }
-    }
-    if b[1] & 12 != 0 {
-        a[1] &= !12;
-    }
-    for i in [0, 1, 38] {
-        a[i] |= b[i];
+// Transparent below -3 dBFS. Compress only the peaks, preserving sign.
+fn soft_limit(sample: i16) -> i16 {
+    let x = f32::from(sample);
+    const KNEE: f32 = 23170.0;
+    const ROOM: f32 = 32767.0 - KNEE;
+    if x.abs() <= KNEE {
+        sample
+    } else {
+        (KNEE + ROOM * ((x.abs() - KNEE) / ROOM).tanh())
+            .copysign(x)
+            .round() as i16
     }
 }
 
@@ -74,7 +57,7 @@ impl Mailbox {
         // Sole producer. If the consumer took the previous value between
         // operations, the new state alone belongs in the next packet.
         let next = if let Some(mut prev) = self.state.pop() {
-            merge(&mut prev, new);
+            prev.merge(new);
             prev
         } else {
             new
@@ -88,12 +71,37 @@ pub struct Tone {
     phase: f32,
     remaining: usize,
     kind: Option<TestKind>,
+    until: Option<Instant>,
+    pub session: u64,
 }
 impl Tone {
-    pub fn start(&mut self, kind: Option<TestKind>, ms: u32) {
+    // One monotonic clock read per block, never per sample. Both sample
+    // count and elapsed time bound playback after stalls or late delivery.
+    pub fn begin_block(&mut self, audio: &Audio, now: Instant) -> bool {
+        let session = audio.session.load(Acquire);
+        if session != self.session {
+            *self = Self {
+                session,
+                ..Self::default()
+            };
+            return true;
+        }
+        if let Some(until) = self.until {
+            self.remaining = self.remaining.min(Self::frames_left(until, now));
+            if self.remaining == 0 {
+                self.until = None;
+            }
+        }
+        false
+    }
+    fn frames_left(until: Instant, now: Instant) -> usize {
+        (until.saturating_duration_since(now).as_micros() * 48 / 1000) as usize
+    }
+    pub fn start(&mut self, test: AudioTest, now: Instant) {
         self.phase = 0.0;
-        self.remaining = ms as usize * 48;
-        self.kind = kind;
+        self.remaining = Self::frames_left(test.until, now);
+        self.kind = test.kind;
+        self.until = Some(test.until);
     }
     pub fn sample(&mut self) -> Option<[i16; 4]> {
         if self.remaining == 0 {
@@ -136,7 +144,7 @@ impl Route {
             }
             b[7] = 0x39;
         }
-        b[6] = if self.muted { 0 } else { 64 };
+        b[6] = if self.duplex && !self.muted { 64 } else { 0 };
         b[8] = u8::from(self.muted);
         b[9] = b[8] << 4;
         b[37] = 2;
@@ -147,14 +155,15 @@ impl Route {
 
 struct BtPacer {
     seq: u8,
-    encoder: Encoder<2>,
-    decoder: Decoder<1>,
+    codecs: Option<(Encoder<2>, Decoder<1>)>,
+    rumble_latched: bool,
+    audio_tail: u8,
     left: BiquadLpf,
     right: BiquadLpf,
     pending: Option<OutputState47>,
     route: Option<Route>,
     tone: Tone,
-    pulse_ticks: u32,
+    pulse_until: Option<Instant>,
     restore: OutputState47,
     tail: u8,
 }
@@ -168,37 +177,51 @@ fn peak<const C: usize>(pcm: &[[i16; C]]) -> u8 {
         / 32768) as u8
 }
 impl BtPacer {
-    fn new() -> Result<Self, i32> {
-        Ok(Self {
+    fn new() -> Self {
+        Self::with_codecs(Encoder::new().and_then(|enc| Decoder::new().map(|dec| (enc, dec))))
+    }
+    fn with_codecs(result: Result<(Encoder<2>, Decoder<1>), i32>) -> Self {
+        if let Err(e) = result {
+            eprintln!("libopus init failed ({e}); keeping Bluetooth HID and rear haptics");
+        }
+        Self {
             seq: 0,
-            encoder: Encoder::new()?,
-            decoder: Decoder::new()?,
+            codecs: result.ok(),
+            rumble_latched: false,
+            audio_tail: 0,
             left: BiquadLpf::default(),
             right: BiquadLpf::default(),
             pending: None,
             route: None,
             tone: Tone::default(),
-            pulse_ticks: 0,
+            pulse_until: None,
             restore: OutputState47::default(),
             tail: 0,
-        })
+        }
     }
     fn enqueue(&mut self, state: OutputState47) {
         if let Some(old) = &mut self.pending {
-            merge(old, state);
+            old.merge(state);
         } else {
             self.pending = Some(state);
         }
     }
     fn take_state(&mut self, mail: &Mailbox) {
         if let Some(state) = mail.state.pop() {
-            merge(&mut self.restore, state);
+            self.restore.merge(state);
             self.enqueue(state);
         }
     }
     fn send(&mut self, w: &mut impl Write, audio: &Audio, packet: &[u8]) {
         if matches!(w.write(packet),Ok(n) if n==packet.len()) {
             self.seq = self.seq.wrapping_add(1);
+            if let Some(state) = self.pending {
+                if state.has_rumble() {
+                    self.rumble_latched = state.0[2..4] != [0, 0];
+                } else if state.0[1] & 0x40 != 0 && state.0[36] == 0 {
+                    self.rumble_latched = false;
+                }
+            }
             self.pending = None;
             let i = match packet[0] {
                 0x31 => 0,
@@ -231,7 +254,9 @@ impl BtPacer {
                 continue;
             }
             let mut pcm = [[0]; 480];
-            if self.decoder.decode(&bytes, &mut pcm).is_ok() {
+            if let Some((_, decoder)) = &mut self.codecs
+                && decoder.decode(&bytes, &mut pcm).is_ok()
+            {
                 audio.stats.packets[3].fetch_add(1, Relaxed);
                 level = peak(&pcm);
                 for [v] in pcm {
@@ -247,31 +272,41 @@ impl BtPacer {
         let route = Route {
             volume: audio.volume.load(Relaxed),
             headset: audio.headset.load(Relaxed),
-            duplex: audio.mic_enabled(),
+            duplex: self.codecs.is_some() && audio.mic_enabled(),
             muted: audio.muted.load(Acquire),
         };
         self.microphone(mail, audio, route.duplex);
-        if let Some((kind, ms)) = audio.tests.pop() {
-            if kind == Some(TestKind::Triggers) {
-                self.pulse_ticks = (u64::from(ms) * 1_000_000).div_ceil(TICK_NS as u64) as u32 + 1;
+        let now = Instant::now();
+        if self.tone.begin_block(audio, now) {
+            self.tail = 0;
+            self.audio_tail = 0;
+            self.left = BiquadLpf::default();
+            self.right = BiquadLpf::default();
+            self.route = None;
+            if self.pulse_until.is_some() {
+                self.pulse_until = Some(now);
+            }
+        }
+        if let Some(test) = audio.next_test(self.tone.session, now) {
+            if test.kind == Some(TestKind::Triggers) {
+                self.pulse_until = Some(test.until);
             } else {
-                self.tone.start(kind, ms);
+                self.tone.start(test, now);
             }
         }
         if paused {
             self.tone.remaining = 0;
-            self.pulse_ticks = self.pulse_ticks.min(1);
         }
-        if self.pulse_ticks != 0 {
-            self.pulse_ticks -= 1;
+        if let Some(until) = self.pulse_until {
             let mut state = OutputState47::default();
-            let effect = if self.pulse_ticks > 0 {
+            let effect = if !paused && now < until {
                 Effect::MultiFeedback { strengths: [8; 10] }
             } else {
                 Effect::Off
             };
             state.left_trigger(effect).right_trigger(effect);
-            if self.pulse_ticks == 0 {
+            if paused || now >= until {
+                self.pulse_until = None;
                 for (mask, offset) in [(4, 10), (8, 21)] {
                     if self.restore.0[0] & mask != 0 {
                         state.0[offset..offset + 11]
@@ -281,9 +316,11 @@ impl BtPacer {
             }
             self.enqueue(state);
         }
+        trim_backlog(&audio.playback);
+        trim_backlog(&audio.tap);
         let mut speaker = [[0; 2]; 512];
         let mut haptics = [[0; 2]; 512];
-        let gain = i32::from(audio.rumble.load(Relaxed));
+        let gain = i32::from(audio.rumble.load(Relaxed).min(100));
         let tapping = audio.tapping.load(Acquire);
         let mut got = false;
         for (sp, hap) in speaker.iter_mut().zip(&mut haptics) {
@@ -308,22 +345,54 @@ impl BtPacer {
         audio.stats.peaks[1].store(peak(&speaker), Relaxed);
         let mut hap = [0; 64];
         decimate_512_to_32_haptics(&haptics, &mut self.left, &mut self.right, &mut hap);
-        let want_audio = route.volume > 0 && got;
-        let active =
-            want_audio || hap.iter().any(|&v| v != 0) || route.duplex || (got && route.volume == 0);
-        if active {
-            self.tail = 12;
-            if let Some(state) = &mut self.pending
-                && state.0[2..4] == [0, 0]
-            {
-                state.0[0] &= !3;
-            }
-            if self.route != Some(route) {
-                self.enqueue(route.state());
-                self.route = Some(route);
-            }
-        } else if self.tail == 0 {
+        let can_play = self.codecs.is_some() && route.volume > 0 && !paused;
+        let want_audio = can_play && (got || self.audio_tail != 0);
+        self.audio_tail = if !can_play {
+            0
+        } else if got {
+            HOLD_TICKS
+        } else {
+            self.audio_tail.saturating_sub(1)
+        };
+        let signal = want_audio
+            || hap.iter().any(|&v| v != 0)
+            || route.duplex
+            || (got && route.volume == 0 && self.codecs.is_some());
+        // The silent tail still owns the coils, including ticks with state.
+        let active = signal || self.tail != 0;
+        self.tail = if signal {
+            HOLD_TICKS
+        } else {
+            self.tail.saturating_sub(1)
+        };
+        if !active {
             self.route = None;
+        }
+        // Suppress even a nonzero FF request coalesced just before PCM
+        // started. A zero packet is a handoff, not a new rumble selection.
+        let stop = self
+            .pending
+            .is_some_and(|s| s.has_rumble() && s.0[2..4] == [0, 0]);
+        if !route.duplex
+            && let Some(s) = &mut self.pending
+            && s.0[0] & 0x40 != 0
+        {
+            s.0[6] = 0;
+        }
+        let ending_duplex = self.route.is_some_and(|r| r.duplex && !route.duplex);
+        if ending_duplex
+            || (active && self.route != Some(route))
+            || ((active || stop) && self.rumble_latched)
+        {
+            self.enqueue(route.state());
+            self.route = Some(route);
+        }
+        // Final ownership check: even a power-only game packet on an
+        // unchanged route must not attenuate the voice coils.
+        if (active || stop)
+            && let Some(state) = &mut self.pending
+        {
+            state.restore_pcm();
         }
         audio.voice_active.store(active, Release);
         let config = BtAudioConfig {
@@ -334,7 +403,12 @@ impl BtPacer {
             let mut pcm = [[0; 2]; 480];
             resample_512_to_480_stereo(&speaker, &mut pcm);
             let mut opus = [0; 200];
-            if self.encoder.encode(&pcm, &mut opus).is_ok() {
+            for sample in pcm.iter_mut().flatten() {
+                *sample = soft_limit(*sample);
+            }
+            if let Some((encoder, _)) = &mut self.codecs
+                && encoder.encode(&pcm, &mut opus).is_ok()
+            {
                 let mut packet = [0; 398];
                 write_bt_report_36(
                     self.seq,
@@ -350,16 +424,13 @@ impl BtPacer {
             }
             audio.stats.errors.fetch_add(1, Relaxed);
         }
-        if !active && (self.pending.is_some() || self.tail == 0) {
+        if !active {
             self.flush(w, audio);
         } else if let Some(state) = self.pending {
             let mut packet = [0; 206];
             write_bt_report_33(self.seq, config, &hap, &state, &mut packet);
             self.send(w, audio, &packet);
         } else {
-            if !active {
-                self.tail -= 1;
-            }
             let mut packet = [0; 142];
             write_bt_report_32(self.seq, config, &hap, None, &mut packet);
             self.send(w, audio, &packet);
@@ -403,16 +474,15 @@ impl BtThread {
         let join = thread::Builder::new()
             .name("bt-pacer".into())
             .spawn(move || {
-                let init = BtPacer::new()
-                    .map_err(|e| io::Error::other(format!("libopus init: {e}")))
-                    .and_then(|p| Ok((p, timer()?)));
-                let (mut pacer, mut timer) = match init {
-                    Ok(pair) => pair,
+                let mut pacer = BtPacer::new();
+                let mut timer = match timer() {
+                    Ok(timer) => timer,
                     Err(e) => {
                         let _ = tx.send(Err(e));
                         return;
                     }
                 };
+                shared.opus_available.store(pacer.codecs.is_some(), Release);
                 let _ = tx.send(Ok(()));
                 #[cfg(not(test))]
                 crate::linux::rt::promote();
@@ -438,7 +508,8 @@ impl BtThread {
                         led.0[1] = 3;
                         led.0[8] = u8::from(shared.muted.load(Acquire));
                         led.0[9] = led.0[8] << 4;
-                        pacer.take_state(&queue);
+                        // Leave game feedback in the mailbox until the tick
+                        // can arbitrate PCM and an active trigger test.
                         pacer.enqueue(led);
                         pacer.flush(&mut writer, &shared);
                     }
@@ -464,6 +535,9 @@ impl BtThread {
     }
     pub fn state(&self, body: OutputState47) {
         self.mail.submit(body);
+    }
+    pub fn duplex(&self) -> bool {
+        self.audio.mic_enabled()
     }
     pub fn mic(&self, report: &[u8]) -> bool {
         if let Some(packet) = extract_bt_mic_d4_subpacket(report) {

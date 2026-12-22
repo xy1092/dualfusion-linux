@@ -14,6 +14,12 @@ pub enum AdaptiveTriggerEffect {
         end_pos: u8,
         force: u8,
     },
+    Bow {
+        start_zone: u8,
+        end_zone: u8,
+        force: u8,
+        snap: u8,
+    },
     Vibration {
         frequency_hz: u8,
         amplitude: u8,
@@ -47,7 +53,21 @@ impl AdaptiveTriggerEffect {
                 end_pos,
                 force,
             } => {
-                out[..4].copy_from_slice(&[2, start_pos, end_pos, force]);
+                encode_pair(out, 0x25, start_pos, end_pos, force.min(7));
+            }
+            Self::Bow {
+                start_zone,
+                end_zone,
+                force,
+                snap,
+            } => {
+                encode_pair(
+                    out,
+                    0x22,
+                    start_zone,
+                    end_zone,
+                    force.min(7) | (snap.min(7) << 3),
+                );
             }
             Self::Vibration {
                 frequency_hz,
@@ -74,7 +94,7 @@ impl AdaptiveTriggerEffect {
                         + end_force.min(8) * (zone - start_pos);
                     strengths[zone as usize] = (weighted + width / 2) / width;
                 }
-                encode_zones(out, 0x22, strengths);
+                encode_zones(out, 0x21, strengths);
             }
             Self::MultiVibration {
                 amplitudes,
@@ -86,6 +106,17 @@ impl AdaptiveTriggerEffect {
             Self::Raw(bytes) => *out = bytes,
         }
     }
+}
+
+// Pair effects use raw three-bit force fields, unlike the multi-zone API.
+fn encode_pair(out: &mut [u8; 11], mode: u8, start: u8, end: u8, strength: u8) {
+    if start >= end || end > 8 || (mode == 0x25 && start < 2) {
+        out[0] = 5;
+        return;
+    }
+    out[0] = mode;
+    out[1..3].copy_from_slice(&((1u16 << start) | (1 << end)).to_le_bytes());
+    out[3] = strength;
 }
 
 fn encode_zones(out: &mut [u8; 11], mode: u8, strengths: [u8; 10]) {
@@ -123,6 +154,7 @@ impl Default for OutputState47 {
 
 impl OutputState47 {
     pub fn rumble(&mut self, right: u8, left: u8) -> &mut Self {
+        self.0[38] &= !4;
         self.0[0] |= 3;
         self.0[2] = right;
         self.0[3] = left;
@@ -168,12 +200,70 @@ impl OutputState47 {
         let mut state = Self::default();
         let n = body.len().min(47);
         state.0[..n].copy_from_slice(&body[..n]);
-        if state.0[0] & 3 != 0 {
-            for motor in &mut state.0[2..4] {
-                *motor = (u16::from(*motor) * u16::from(rumble_pct.min(100)) / 100) as u8;
+        state.scale_rumble(rumble_pct);
+        state
+    }
+
+    pub fn has_rumble(&self) -> bool {
+        self.0[0] & 3 != 0 || self.0[38] & 4 != 0
+    }
+
+    pub fn scale_rumble(&mut self, percent: u8) {
+        if self.has_rumble() {
+            for motor in &mut self.0[2..4] {
+                *motor = (u16::from(*motor) * u16::from(percent.min(100)) / 100) as u8;
             }
         }
-        state
+    }
+
+    pub fn suppress_rumble(&mut self) {
+        self.0[0] &= !3;
+        self.0[38] &= !4;
+        self.0[2..4].fill(0);
+    }
+
+    pub fn restore_pcm(&mut self) {
+        self.suppress_rumble();
+        self.0[1] |= 0x40;
+        self.0[36] = 0;
+    }
+
+    // Only valid fields supersede older updates. In particular, a lightbar-only
+    // report must not clear a trigger update delivered earlier in this tick.
+    pub fn merge(&mut self, new: Self) {
+        let motors = new.has_rumble();
+        let a = &mut self.0;
+        let b = new.0;
+        for (flag, mask, range) in [
+            (0, 4, 10..21),
+            (0, 8, 21..32),
+            (0, 16, 4..5),
+            (0, 32, 5..6),
+            (0, 64, 6..7),
+            (0, 128, 7..8),
+            (1, 1, 8..9),
+            (1, 2, 9..10),
+            (1, 4, 44..47),
+            (1, 16, 43..44),
+            (1, 64, 36..37),
+            (1, 128, 37..38),
+            (38, 2, 41..43),
+        ] {
+            if b[flag] & mask != 0 {
+                a[range.clone()].copy_from_slice(&b[range]);
+            }
+        }
+        if motors {
+            a[0] &= !3;
+            a[38] &= !4;
+            a[2..4].copy_from_slice(&b[2..4]);
+        }
+        if b[1] & 12 != 0 {
+            a[1] &= !12;
+        }
+        for i in [0, 1, 38] {
+            a[i] |= b[i];
+        }
     }
 }
 
@@ -186,15 +276,11 @@ pub fn prepare_bt_passthrough_body47(
     preserve_mic: bool,
 ) -> OutputState47 {
     let mut state = OutputState47::from_game(body, rumble_pct);
-    let b = &mut state.0;
     if voice_coil_active {
-        if b[2] == 0 && b[3] == 0 {
-            b[0] &= !3;
-        }
-        b[0] &= !0xf0;
-        b[1] |= 0x40;
-        b[36] = 0;
+        state.restore_pcm();
+        state.0[0] &= !0xf0;
     }
+    let b = &mut state.0;
     if preserve_mic && b[1] & 2 != 0 {
         b[9] &= !0x10;
     }
@@ -221,11 +307,10 @@ pub fn prepare_usb_passthrough_body47(
         return None;
     }
     let mut state = OutputState47::from_game(body, rumble_pct);
-    let b = &mut state.0;
-    if overrides.rumble && b[0] & 3 != 0 {
-        b[0] &= !3;
-        b[2..4].fill(0);
+    if overrides.rumble && state.has_rumble() {
+        state.suppress_rumble();
     }
+    let b = &mut state.0;
     if overrides.triggers {
         b[0] &= !0x0c;
     }

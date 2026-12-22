@@ -292,7 +292,9 @@ fn input(frame: &RawFrame, ds4: bool) -> [u8; 64] {
         out[28..32].copy_from_slice(&frame.sensor_timestamp.to_le_bytes());
         out[41] = frame.sequence;
         out[53] = level
-            | if frame.battery.full {
+            | if frame.battery.percent == 0 && !frame.battery.full {
+                0xf0 // no battery sample (basic BT or unknown/error status)
+            } else if frame.battery.full {
                 0x20
             } else if frame.battery.charging {
                 0x10
@@ -563,6 +565,16 @@ mod tests {
         assert_eq!(
             proto::parse_usb_input(&input(&frame, false)).unwrap(),
             frame
+        );
+        let unavailable = RawFrame {
+            battery: Default::default(),
+            ..frame
+        };
+        assert_eq!(
+            proto::parse_usb_input(&input(&unavailable, false))
+                .unwrap()
+                .battery,
+            unavailable.battery
         );
         let ds4 = input(&frame, true);
         assert_eq!(ds4[5..10], [0x21, 0, 183, 9, 7]);

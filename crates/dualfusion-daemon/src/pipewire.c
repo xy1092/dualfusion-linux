@@ -13,7 +13,7 @@ extern void df_notify(const void *, uint32_t, bool);
 extern void df_process(const void *, uint32_t, int16_t *, size_t);
 
 enum { SINK, MIC, TAP, USB, N_STREAMS };
-enum { CAPTURE = 1, WIRED = 2, MUTED = 4, QUIT = 8, SET_MUTE = 16, WIRELESS = 32 };
+enum { CAPTURE = 1, WIRED = 2, MUTED = 4, QUIT = 8, SET_MUTE = 16, WIRELESS = 32, ALLOW_MIC = 64 };
 struct bridge;
 struct stream {
     struct bridge *owner;
@@ -264,7 +264,7 @@ static const struct pw_metadata_events meta_events = {PW_VERSION_METADATA_EVENTS
 
 static void streams(struct bridge *b) {
     configure_stream(b, SINK, b->flags & WIRELESS, NULL);
-    configure_stream(b, MIC, b->flags & WIRELESS, NULL);
+    configure_stream(b, MIC, (b->flags & WIRELESS) && (b->flags & ALLOW_MIC), NULL);
     configure_stream(b, TAP, (b->flags & CAPTURE) && (b->flags & (WIRELESS | WIRED)), NULL);
     struct node *n;
     if (b->flags & WIRED) {
@@ -284,7 +284,7 @@ static void settings(void *data, int fd, uint32_t mask) {
     (void)fd; (void)mask;
     char target[sizeof(b->target)];
     uint32_t flags = df_settings(b->ctx, target, sizeof(target));
-    if (flags & QUIT) { pw_main_loop_quit(b->loop); return; }
+    if (flags & QUIT) { b->flags = flags; pw_main_loop_quit(b->loop); return; }
     if (!strcmp(target, b->target)) flags |= b->flags & SET_MUTE;
     snprintf(b->target, sizeof(b->target), "%s", target);
     b->flags = flags;
@@ -362,8 +362,10 @@ static void core_error(void *data,uint32_t id,int seq,int res,const char *messag
 }
 static const struct pw_core_events core_events = {PW_VERSION_CORE_EVENTS,.error = core_error};
 
+void df_pw_init(void) { pw_init(NULL,NULL); }
+void df_pw_deinit(void) { pw_deinit(); }
+
 int df_pw_run(const void *ctx,int wake) {
-    pw_init(NULL,NULL);
     struct bridge b = {.ctx = ctx, .usb_id = PW_ID_ANY};
     spa_list_init(&b.nodes);
     b.loop = pw_main_loop_new(NULL);

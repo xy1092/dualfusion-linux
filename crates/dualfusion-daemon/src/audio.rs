@@ -10,9 +10,21 @@ use std::{
     io::{Read, Write},
     os::fd::{AsRawFd, FromRawFd},
     sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering::*},
+    time::{Duration, Instant},
 };
 
 pub const FRAMES: usize = 8192;
+
+// Trim at the consumer boundary; never split the four channels of a frame.
+// Use a length snapshot so a concurrent producer cannot extend the RT loop.
+pub fn trim_backlog<T>(queue: &ArrayQueue<T>) {
+    let frames = queue.len();
+    if frames > 4 * 512 {
+        for _ in 0..frames - 2 * 512 {
+            queue.pop();
+        }
+    }
+}
 pub const USB: u8 = 1;
 pub const BT: u8 = 2;
 pub type Stereo = [i16; 2];
@@ -64,12 +76,20 @@ impl Counters {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct AudioTest {
+    pub kind: Option<TestKind>,
+    pub until: Instant,
+    session: u64,
+}
+
 pub struct Audio {
     pub playback: ArrayQueue<[i16; 4]>,
     pub tap: ArrayQueue<Stereo>,
     pub microphone: ArrayQueue<i16>,
     pub filters: ArrayQueue<AudioToHaptics>,
-    pub tests: ArrayQueue<(Option<TestKind>, u32)>,
+    pub tests: ArrayQueue<AudioTest>,
+    pub session: AtomicU64,
     pub stats: Counters,
     pub transport: AtomicU8,
     pub volume: AtomicU8,
@@ -79,6 +99,7 @@ pub struct Audio {
     pub request_mute: AtomicBool,
     // Separate permission from PipeWire's stream state and the system mute.
     pub allow_bt_mic: AtomicBool,
+    pub opus_available: AtomicBool,
     pub mic_streaming: AtomicBool,
     pub paused: AtomicBool,
     pub tapping: AtomicBool,
@@ -97,6 +118,7 @@ impl Default for Audio {
             microphone: ArrayQueue::new(FRAMES),
             filters: ArrayQueue::new(4),
             tests: ArrayQueue::new(4),
+            session: AtomicU64::new(0),
             stats: Counters::default(),
             transport: AtomicU8::new(0),
             volume: AtomicU8::new(85),
@@ -105,6 +127,7 @@ impl Default for Audio {
             muted: AtomicBool::new(false),
             request_mute: AtomicBool::new(false),
             allow_bt_mic: AtomicBool::new(true),
+            opus_available: AtomicBool::new(true),
             mic_streaming: AtomicBool::new(false),
             paused: AtomicBool::new(false),
             tapping: AtomicBool::new(false),
@@ -118,9 +141,33 @@ impl Default for Audio {
     }
 }
 impl Audio {
+    pub fn queue_test(&self, kind: Option<TestKind>, ms: u32) {
+        self.tests.force_push(AudioTest {
+            session: self.session.load(Acquire),
+            kind,
+            until: Instant::now() + Duration::from_millis(ms.into()),
+        });
+    }
+    pub fn next_test(&self, session: u64, now: Instant) -> Option<AudioTest> {
+        self.tests
+            .pop()
+            .filter(|t| t.session == session && t.until > now)
+    }
+
+    // Callback-owned generators observe this even if disconnect/reconnect
+    // happened entirely between two blocks.
+    pub fn end_session(&self) {
+        self.session.fetch_add(1, AcqRel);
+        self.voice_active.store(false, Release);
+        for _ in 0..self.tests.len() {
+            self.tests.pop();
+        }
+    }
+
     pub fn connect(&self, link: u8) {
         self.transport.store(link, Release);
         if link == 0 {
+            self.end_session();
             self.mic_streaming.store(false, Release);
             for _ in 0..self.playback.len() {
                 self.playback.pop();
@@ -131,9 +178,6 @@ impl Audio {
             for _ in 0..self.tap.len() {
                 self.tap.pop();
             }
-            for _ in 0..self.tests.len() {
-                self.tests.pop();
-            }
             for level in &self.stats.peaks {
                 level.store(0, Relaxed);
             }
@@ -142,6 +186,7 @@ impl Audio {
     }
     pub fn mic_enabled(&self) -> bool {
         self.allow_bt_mic.load(Acquire)
+            && self.opus_available.load(Acquire)
             && self.mic_streaming.load(Acquire)
             && !self.muted.load(Acquire)
             && !self.paused.load(Acquire)

@@ -191,6 +191,12 @@ impl Uinput {
         event(&mut self.file, 0, 0, 0)
     }
 
+    pub fn release_keys(&mut self) -> io::Result<()> {
+        self.keyboard(&KeyboardMouseDelta::default())?;
+        self.pointer = Pointer::default();
+        Ok(())
+    }
+
     pub fn keyboard(&mut self, out: &KeyboardMouseDelta) -> io::Result<()> {
         let mut changed = false;
         for (word, (&last, &next)) in self.pointer.keys.iter().zip(&out.keys).enumerate() {
@@ -227,7 +233,12 @@ impl Uinput {
         Ok(())
     }
 
-    pub fn feedback(&mut self, now_ms: u64) -> io::Result<Option<OutputState47>> {
+    pub fn feedback(&mut self, now_ms: u64, paused: bool) -> io::Result<Option<OutputState47>> {
+        // The arbiter discards game output during pause. Still service FF
+        // uploads/playback, but deduplicate only values actually forwarded.
+        if paused {
+            self.motors = [0; 2];
+        }
         let mut buf = [0u8; size_of::<libc::input_event>()];
         for _ in 0..16 {
             match self.file.read(&mut buf) {
@@ -248,6 +259,9 @@ impl Uinput {
                 }
                 _ => {}
             }
+        }
+        if paused {
+            return Ok(None);
         }
         let next = match self.playing {
             Some((id, start, end)) if (start..end).contains(&now_ms) => self.effects[id].motors,
@@ -360,6 +374,64 @@ impl Drop for Uinput {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pause_resyncs_only_still_playing_force_feedback() {
+        use std::os::{fd::OwnedFd, unix::net::UnixDatagram};
+        let file = UnixDatagram::unbound().unwrap();
+        file.set_nonblocking(true).unwrap();
+        let mut pad = Uinput {
+            file: OwnedFd::from(file).into(),
+            pointer: Pointer::default(),
+            effects: [Effect::default(); FF_CAPACITY],
+            playing: None,
+            motors: [0; 2],
+        };
+        pad.effects[0] = Effect {
+            motors: [90, 180],
+            duration_ms: 100,
+            delay_ms: 0,
+        };
+        pad.play(0, 1, 0);
+        let initial = pad.feedback(1, false).unwrap().unwrap();
+        assert_eq!(initial.0[2..4], [90, 180]);
+        assert!(pad.feedback(2, false).unwrap().is_none());
+        assert!(pad.feedback(3, true).unwrap().is_none());
+        assert_eq!(pad.feedback(4, false).unwrap(), Some(initial));
+        assert!(pad.feedback(5, false).unwrap().is_none());
+        assert!(pad.feedback(6, true).unwrap().is_none());
+        assert!(pad.feedback(101, false).unwrap().is_none());
+    }
+    #[test]
+    fn stale_release_emits_key_mouse_and_sync_once() {
+        use std::os::{fd::OwnedFd, unix::net::UnixDatagram};
+        let (tx, rx) = UnixDatagram::pair().unwrap();
+        rx.set_nonblocking(true).unwrap();
+        let mut pad = Uinput {
+            file: OwnedFd::from(tx).into(),
+            pointer: Pointer::default(),
+            effects: [Effect::default(); FF_CAPACITY],
+            playing: None,
+            motors: [0; 2],
+        };
+        pad.pointer.keys[0] = 1 << 30;
+        pad.pointer.buttons = 1;
+        let info = allocation_counter::measure(|| {
+            pad.release_keys().unwrap();
+            pad.release_keys().unwrap();
+        });
+        assert_eq!(info.count_total, 0);
+        let mut buf = [0; size_of::<libc::input_event>()];
+        for (kind, code) in [(EV_KEY, 30), (EV_KEY, MOUSE_KEYS[0]), (0, 0)] {
+            let n = rx.recv(&mut buf).unwrap();
+            assert_eq!(buf[n - 8..n - 6], kind.to_ne_bytes());
+            assert_eq!(buf[n - 6..n - 4], code.to_ne_bytes());
+            assert_eq!(buf[n - 4..], [0; 4]);
+        }
+        assert_eq!(
+            rx.recv(&mut buf).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+    }
     #[test]
     fn fractional_motion_and_signed_wheel_detents() {
         let mut p = Pointer::default();

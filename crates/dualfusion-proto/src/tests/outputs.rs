@@ -18,7 +18,16 @@ fn every_trigger_mode_overwrites_the_entire_block() {
                 end_pos: 8,
                 force: 4,
             },
-            [2, 2, 8, 4, 0, 0, 0, 0, 0, 0, 0],
+            [0x25, 4, 1, 4, 0, 0, 0, 0, 0, 0, 0],
+        ),
+        (
+            Bow {
+                start_zone: 2,
+                end_zone: 6,
+                force: 6,
+                snap: 5,
+            },
+            [0x22, 68, 0, 46, 0, 0, 0, 0, 0, 0, 0],
         ),
         (
             Vibration {
@@ -41,7 +50,7 @@ fn every_trigger_mode_overwrites_the_entire_block() {
                 start_force: 8,
                 end_force: 2,
             },
-            [0x22, 60, 0, 192, 187, 0, 0, 0, 0, 0, 0],
+            [0x21, 60, 0, 192, 187, 0, 0, 0, 0, 0, 0],
         ),
         (
             MultiVibration {
@@ -79,7 +88,7 @@ fn slope_invalid_spans_release_and_valid_spans_round() {
     }
     .encode(&mut bytes);
     // Strengths 1, 5 (4.5 rounded up), 8; force fields 0, 4, 7.
-    assert_eq!(bytes, [0x22, 7, 0, 0xe0, 1, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(bytes, [0x21, 7, 0, 0xe0, 1, 0, 0, 0, 0, 0, 0]);
 }
 
 #[test]
@@ -131,7 +140,8 @@ fn bt_composite_owns_routing_not_triggers_or_leds() {
     game[..4].copy_from_slice(&[0xff, 0x17, 255, 101]);
     game[9] = 0xff;
     let mut expected = game;
-    expected[..4].copy_from_slice(&[0x0f, 0x57, 127, 50]);
+    expected[..4].copy_from_slice(&[0x0c, 0x57, 0, 0]);
+    expected[38] &= !4;
     expected[9] = 0xef;
     expected[36] = 0;
     assert_eq!(
@@ -157,7 +167,7 @@ fn bt_composite_owns_routing_not_triggers_or_leds() {
     );
     assert_eq!(
         prepare_bt_passthrough_body47(&[3, 0, 1, 0], 100, true, false).0[0],
-        3
+        0
     );
     assert_eq!(
         prepare_bt_passthrough_body47(&[0x0d, 0], 100, true, false).0[0],
@@ -184,6 +194,7 @@ fn usb_passthrough_changes_only_owned_flags_and_motors() {
         expected[..4].copy_from_slice(&[0xff, 0xff, 100, 127]);
         if overrides.rumble {
             expected[0] ^= 3;
+            expected[38] &= !4;
             expected[2..4].fill(0);
         }
         if overrides.triggers {
@@ -227,4 +238,33 @@ fn usb_passthrough_skips_empty_updates_but_keeps_flag2() {
         prepare_usb_passthrough_body47(&[1, 0, 255, 100], 80, UsbOverrides::default()).unwrap();
     assert_eq!(short.0[..4], [1, 0, 204, 80]);
     assert_eq!(short.0[4..], [0; 43]);
+}
+
+#[test]
+fn enhanced_rumble_survives_led_merge_in_both_orders_and_obeys_pcm() {
+    let mut game = OutputState47::default();
+    game.0[38] = 4;
+    game.0[2..4].copy_from_slice(&[201, 120]);
+    let scaled = prepare_usb_passthrough_body47(&game.0, 50, UsbOverrides::default()).unwrap();
+    assert_eq!(scaled.0[2..4], [100, 60]);
+    let mut led = OutputState47::default();
+    led.lightbar([1, 2, 3]);
+    let mut both = led;
+    both.merge(scaled);
+    let mut reverse = scaled;
+    reverse.merge(led);
+    assert_eq!(both, reverse);
+    assert_eq!(both.0[2..4], [100, 60]);
+    assert!(both.has_rumble());
+    assert_eq!(
+        prepare_bt_passthrough_body47(&game.0, 0, false, false).0[2..4],
+        [0, 0]
+    );
+    let pcm = prepare_bt_passthrough_body47(&game.0, 100, true, false);
+    assert!(!pcm.has_rumble());
+    assert_eq!(pcm.0[2..4], [0, 0]);
+    let mut classic = OutputState47::default();
+    classic.rumble(4, 5);
+    both.merge(classic);
+    assert_eq!(both.0[38] & 4, 0);
 }

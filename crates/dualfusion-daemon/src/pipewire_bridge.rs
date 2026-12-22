@@ -18,9 +18,12 @@ use std::{
         atomic::{AtomicBool, Ordering::*},
     },
     thread,
+    time::{Duration, Instant},
 };
 
 unsafe extern "C" {
+    fn df_pw_init();
+    fn df_pw_deinit();
     fn df_pw_run(context: *const std::ffi::c_void, wake: c_int) -> c_int;
 }
 
@@ -35,11 +38,16 @@ struct Callbacks {
     // main loop synchronously destroys all streams before returning to Rust.
     filter: UnsafeCell<Option<AudioToHaptics>>,
     tone: UnsafeCell<Tone>,
+    rear_hold: UnsafeCell<usize>,
 }
 pub struct NativeBridge {
     audio: Arc<Audio>,
     control: Arc<BridgeControl>,
     join: Option<thread::JoinHandle<()>>,
+}
+
+fn backoff(attempt: usize) -> Duration {
+    Duration::from_millis([500, 2000, 5000][attempt.min(2)])
 }
 
 impl NativeBridge {
@@ -58,16 +66,33 @@ impl NativeBridge {
                     control: state,
                     filter: UnsafeCell::new(None),
                     tone: UnsafeCell::new(Tone::default()),
+                    rear_hold: UnsafeCell::new(0),
                 };
-                // SAFETY: df_pw_run retains the pointer only while this call runs.
-                let result =
-                    unsafe { df_pw_run(std::ptr::from_ref(&ctx).cast(), ctx.audio.pw_wake.fd()) };
-                ctx.audio.online.store(false, Release);
-                ctx.audio.mic_streaming.store(false, Release);
-                ctx.audio.usb_available.store(false, Release);
-                if result < 0 {
-                    eprintln!("PipeWire unavailable ({result}); HID and IPC remain active");
+                // SAFETY: this thread owns the PipeWire lifecycle. Each run
+                // synchronously destroys all streams before we retry.
+                unsafe { df_pw_init() };
+                let mut attempt = 0;
+                while !ctx.control.quit.load(Acquire) {
+                    let started = Instant::now();
+                    let result = unsafe {
+                        df_pw_run(std::ptr::from_ref(&ctx).cast(), ctx.audio.pw_wake.fd())
+                    };
+                    ctx.audio.online.store(false, Release);
+                    ctx.audio.mic_streaming.store(false, Release);
+                    ctx.audio.usb_available.store(false, Release);
+                    ctx.audio.end_session();
+                    if ctx.control.quit.load(Acquire) {
+                        break;
+                    }
+                    if started.elapsed() >= Duration::from_secs(5) {
+                        attempt = 0;
+                    }
+                    let delay = backoff(attempt);
+                    eprintln!("PipeWire disconnected ({result}); retrying in {delay:?}");
+                    thread::park_timeout(delay);
+                    attempt = (attempt + 1).min(2);
                 }
+                unsafe { df_pw_deinit() };
             })?;
         Ok(Self {
             audio,
@@ -81,6 +106,7 @@ impl Drop for NativeBridge {
         self.control.quit.store(true, Release);
         self.audio.pw_wake.signal();
         if let Some(join) = self.join.take() {
+            join.thread().unpark();
             let _ = join.join();
         }
     }
@@ -112,11 +138,11 @@ impl AudioBridge for NativeBridge {
     }
     fn test(&mut self, kind: Option<TestKind>, duration_ms: u32) -> bool {
         match self.audio.transport.load(Acquire) {
-            BT => {}
+            BT if kind.is_some() || self.audio.opus_available.load(Acquire) => {}
             USB if self.audio.usb_available.load(Acquire) && kind != Some(TestKind::Triggers) => {}
             _ => return false,
         }
-        self.audio.tests.force_push((kind, duration_ms));
+        self.audio.queue_test(kind, duration_ms);
         true
     }
 }
@@ -153,6 +179,8 @@ unsafe extern "C" fn df_settings(
         | (u32::from(c.control.quit.load(Acquire)) << 3)
         | (u32::from(c.audio.request_mute.swap(false, AcqRel)) << 4)
         | (u32::from(link == BT) << 5)
+        | (u32::from(c.audio.allow_bt_mic.load(Acquire) && c.audio.opus_available.load(Acquire))
+            << 6)
 }
 
 #[unsafe(no_mangle)]
@@ -163,7 +191,12 @@ unsafe extern "C" fn df_notify(ctx: *const Callbacks, kind: u32, value: bool) {
         0 => a.online.store(value, Release),
         1 => a.mic_streaming.store(value, Release),
         2 => a.set_mute(value, true),
-        3 => a.usb_available.store(value, Release),
+        3 => {
+            a.usb_available.store(value, Release);
+            if !value && a.transport.load(Acquire) == USB {
+                a.end_session();
+            }
+        }
         _ => {}
     }
 }
@@ -215,24 +248,40 @@ unsafe extern "C" fn df_process(ctx: *const Callbacks, kind: u32, pcm: *mut i16,
                 return;
             }
             let tone = unsafe { &mut *c.tone.get() };
-            if let Some((kind, ms)) = a.tests.pop() {
-                tone.start(kind, ms);
+            let now = Instant::now();
+            let hold = unsafe { &mut *c.rear_hold.get() };
+            if tone.begin_block(a, now) {
+                *hold = 0;
+            }
+            if let Some(test) = a.next_test(tone.session, now) {
+                tone.start(test, now);
             }
             let tap = a.tapping.load(Acquire);
-            let gain = i32::from(a.rumble.load(Relaxed));
+            let gain = i32::from(a.rumble.load(Relaxed).min(100));
+            let paused = a.paused.load(Acquire);
+            if paused {
+                *tone = Tone::default();
+                *hold = 0;
+            }
             for dst in data {
                 let [l, r] = a
                     .tap
                     .pop()
                     .unwrap_or_default()
                     .map(|x| (i32::from(x) * gain / 100) as i16);
-                *dst = if a.paused.load(Acquire) {
+                *dst = if paused {
                     [0; 4]
                 } else {
                     tone.sample()
                         .unwrap_or(if tap { [0, 0, l, r] } else { [0; 4] })
                 };
+                if dst[2] != 0 || dst[3] != 0 {
+                    *hold = 1536; // 32 ms; avoid relatching rumble at a zero crossing.
+                } else {
+                    *hold = hold.saturating_sub(1);
+                }
             }
+            a.voice_active.store(*hold != 0, Release);
         }
         _ => {}
     }

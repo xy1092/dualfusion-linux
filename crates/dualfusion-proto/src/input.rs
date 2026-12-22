@@ -46,6 +46,7 @@ pub struct TouchPoint {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct BatteryState {
+    /// Zero denotes unavailable (valid buckets start at 5%).
     pub percent: u8,
     pub charging: bool,
     pub full: bool,
@@ -118,7 +119,11 @@ fn full(b: &[u8]) -> RawFrame {
         sensor_timestamp: u32::from_le_bytes([b[27], b[28], b[29], b[30]]),
         touch: [touch(&b[32..36]), touch(&b[36..40])],
         battery: BatteryState {
-            percent: ((b[52] & 15) * 10 + 5).min(100),
+            percent: match status {
+                0 | 1 => ((b[52] & 15) * 10 + 5).min(100),
+                2 => 100,
+                _ => 0,
+            },
             charging: status == 1,
             full: status == 2,
         },
@@ -142,6 +147,16 @@ pub fn parse_bt_input(report: &[u8]) -> Result<RawFrame, ProtoError> {
 }
 
 pub fn parse_bt_input_with_crc(report: &[u8], check_crc: bool) -> Result<RawFrame, ProtoError> {
+    parse_bt(report, check_crc, true)
+}
+
+/// Without duplex, a normal full-input tag takes precedence over ambiguous
+/// LY=D4, RX=FF, RY=FE. Dedicated microphone tags never count as input.
+pub fn parse_bt_gamepad(report: &[u8], duplex: bool) -> Result<RawFrame, ProtoError> {
+    parse_bt(report, true, duplex)
+}
+
+fn parse_bt(report: &[u8], check_crc: bool, duplex: bool) -> Result<RawFrame, ProtoError> {
     match report.first() {
         Some(1) if report.len() == 10 => Ok(RawFrame {
             lx: report[1],
@@ -156,7 +171,8 @@ pub fn parse_bt_input_with_crc(report: &[u8], check_crc: bool) -> Result<RawFram
             ..RawFrame::default()
         }),
         Some(0x31) if report.len() == 78 => {
-            if report[1] & 15 > 1 || extract_bt_mic_d4_subpacket(report).is_some() {
+            let tag = report[1] & 15;
+            if tag > 1 || ((duplex || tag != 1) && extract_bt_mic_d4_subpacket(report).is_some()) {
                 return Err(ProtoError::NotGamepad);
             }
             if check_crc && crc32_bt(BT_INPUT, &report[..74]).to_le_bytes() != report[74..] {

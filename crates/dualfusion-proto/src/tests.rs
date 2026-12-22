@@ -252,7 +252,9 @@ fn battery_rounding_charging_full_and_saturation() {
         (0x19, 95, true, false),
         (0x1a, 100, true, false),
         (0x2a, 100, false, true),
-        (0xff, 100, false, false),
+        (0x20, 100, false, true),
+        (0x30, 0, false, false),
+        (0xff, 0, false, false),
     ] {
         bytes[53] = status;
         assert_eq!(

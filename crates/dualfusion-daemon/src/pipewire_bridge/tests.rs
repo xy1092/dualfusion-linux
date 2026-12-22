@@ -14,6 +14,7 @@ fn callbacks() -> Callbacks {
         }),
         filter: UnsafeCell::new(None),
         tone: UnsafeCell::new(Tone::default()),
+        rear_hold: UnsafeCell::new(0),
     }
 }
 
@@ -51,6 +52,7 @@ fn ring_order_tap_usb_rear_only_and_mic_mute() {
         }
     });
     assert_eq!(info.count_total, 0);
+    assert!(a.voice_active.load(Acquire));
     assert!(output.iter().all(|v| v[..2] == [0, 0]));
     assert!(output.iter().any(|v| v[2] > 1000 && v[3] < -1000));
 }
@@ -159,4 +161,97 @@ fn isolated_native_graph() {
     until(|| node("dualfusion.monitor").is_none().then_some(()));
     drop(bridge);
     until(|| node("dualfusion.sink").is_none().then_some(()));
+}
+
+#[test]
+fn reconnect_backoff_caps_and_mic_permission_controls_node_flag() {
+    assert_eq!(
+        [0, 1, 2, 3].map(|n| backoff(n).as_millis()),
+        [500, 2000, 5000, 5000]
+    );
+    let c = callbacks();
+    c.audio.connect(BT);
+    let mut target = [0; 512];
+    let mut flags = || unsafe { df_settings(&c, target.as_mut_ptr(), target.len()) };
+    assert_eq!(flags() & 96, 96);
+    c.audio.allow_bt_mic.store(false, Release);
+    assert_eq!(flags() & 96, 32);
+    c.audio.allow_bt_mic.store(true, Release);
+    c.audio.opus_available.store(false, Release);
+    assert_eq!(flags() & 96, 32);
+}
+
+// Opt-in: launch and restart only our own disposable server, never a service.
+#[test]
+fn isolated_server_restart_restores_all_streams() {
+    let Ok(root) = std::env::var("DUALFUSION_TEST_PW_RESTART") else {
+        return;
+    };
+    assert_eq!(std::env::var("PIPEWIRE_RUNTIME_DIR").unwrap(), root);
+    assert_eq!(std::env::var("XDG_RUNTIME_DIR").unwrap(), root);
+    let socket = std::path::Path::new(&root).join("pipewire-0");
+    assert!(!socket.exists());
+    struct Server(std::process::Child);
+    impl Drop for Server {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let server = || {
+        let child = Server(Command::new("pipewire").spawn().unwrap());
+        until(|| socket.exists().then_some(()));
+        child
+    };
+    let first = server();
+    let audio = Arc::<Audio>::default();
+    let mut bridge = NativeBridge::start(audio.clone()).unwrap();
+    audio.connect(BT);
+    let mut cfg = Profile::default().audio_to_haptics;
+    cfg.enabled = true;
+    bridge.configure(&cfg, 80);
+    let ready = || {
+        for name in ["dualfusion.sink", "dualfusion.mic", "dualfusion.monitor"] {
+            until(|| node(name));
+            println!("connected {name}");
+        }
+    };
+    ready();
+    drop(first);
+    until(|| (!audio.online.load(Acquire)).then_some(()));
+    let second = server();
+    until(|| audio.online.load(Acquire).then_some(()));
+    ready();
+    drop(bridge);
+    drop(second);
+}
+
+#[test]
+fn usb_tone_does_not_resume_after_device_or_stream_disconnect() {
+    let c = callbacks();
+    let a = &c.audio;
+    a.connect(USB);
+    let block = || {
+        let mut samples = [[0i16; 4]; 256];
+        // SAFETY: the test is the sole owner of the callback state and buffer.
+        unsafe { df_process(&c, 3, samples.as_mut_ptr().cast(), samples.len()) };
+        samples
+    };
+    for physical in [true, false] {
+        a.queue_test(Some(TestKind::HapticsBoth), 1000);
+        assert_ne!(block(), [[0; 4]; 256]);
+        assert!(a.voice_active.load(Acquire));
+        a.queue_test(None, 1000);
+        if physical {
+            a.connect(0);
+            a.connect(USB);
+        } else {
+            unsafe {
+                df_notify(&c, 3, false);
+                df_notify(&c, 3, true);
+            }
+        }
+        assert_eq!(block(), [[0; 4]; 256]);
+        assert!(!a.voice_active.load(Acquire));
+    }
 }

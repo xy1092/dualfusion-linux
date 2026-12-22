@@ -33,18 +33,32 @@ fn haptics_are_signed_interleaved_and_keep_filter_history() {
     decimate_512_to_32_haptics(&signal, &mut l, &mut r, &mut out);
     assert!(out[0] > 0 && out[0] < 127);
     assert_eq!(out[1] as i8, -(out[0] as i8));
-    assert!(
-        out[8..]
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .all(|&ch| ch == [127, 129])
-    );
-    decimate_512_to_32_haptics(&signal, &mut l, &mut r, &mut out);
-    assert!(out.as_chunks::<2>().0.iter().all(|&ch| ch == [127, 129]));
+    // Persistent DC must decay, including across packet boundaries.
+    assert!(out[62] < out[8]);
+    for _ in 0..32 {
+        decimate_512_to_32_haptics(&signal, &mut l, &mut r, &mut out);
+    }
+    assert_eq!(out, [0; 64]);
     decimate_512_to_32_haptics(&silence, &mut l, &mut r, &mut out);
-    assert_ne!(out[0], 0);
-    assert_eq!(out[62..], [0, 0]);
+    assert!((out[0] as i8) < 0);
+    for _ in 0..32 {
+        decimate_512_to_32_haptics(&silence, &mut l, &mut r, &mut out);
+    }
+    assert_eq!(out, [0; 64]);
+}
+
+#[test]
+fn sub_lsb_texture_survives_leaky_error_feedback() {
+    let mut out = [0; 64];
+    let weak = std::array::from_fn(|i| [if i < 256 { 80 } else { -80 }, 0]);
+    decimate_512_to_32_haptics(
+        &weak,
+        &mut BiquadLpf::default(),
+        &mut BiquadLpf::default(),
+        &mut out,
+    );
+    assert!(out.contains(&1) && out.contains(&255));
+    assert!(out.iter().skip(1).step_by(2).all(|&v| v == 0));
 }
 
 #[test]
@@ -190,4 +204,19 @@ fn mic_demux_excludes_crc_and_distinguishes_ly_from_toc() {
     packet[3] = 0xd4;
     packet[0] = 1;
     assert_eq!(extract_bt_mic_d4_subpacket(&packet), None);
+}
+
+#[test]
+fn ambiguous_d4_stick_pose_requires_duplex_but_dedicated_mic_never_maps() {
+    let mut bytes = bt_fixture();
+    bytes[3..6].copy_from_slice(&[0xd4, 0xff, 0xfe]);
+    for tag in [0x11, 0x10] {
+        bytes[1] = tag;
+        let crc = crc32_bt(BT_INPUT, &bytes[..74]);
+        bytes[74..].copy_from_slice(&crc.to_le_bytes());
+        assert_eq!(parse_bt_gamepad(&bytes, true), Err(ProtoError::NotGamepad));
+        assert_eq!(parse_bt_gamepad(&bytes, false).is_ok(), tag == 0x11);
+        bytes[74] ^= 1;
+        assert!(parse_bt_gamepad(&bytes, false).is_err());
+    }
 }

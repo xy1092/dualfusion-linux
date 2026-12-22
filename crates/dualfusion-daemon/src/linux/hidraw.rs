@@ -67,20 +67,48 @@ pub fn candidates() -> io::Result<Vec<PathBuf>> {
     for item in fs::read_dir("/sys/class/hidraw")?.flatten() {
         let path = item.path();
         if let Ok(text) = fs::read_to_string(path.join("device/uevent"))
-            && sysfs_identity(&text).is_some()
+            && let Some(id) = sysfs_identity(&text)
         {
-            devices.push(path);
+            devices.push((id.transport != Transport::Usb, path));
         }
     }
     devices.sort();
-    Ok(devices)
+    Ok(devices.into_iter().map(|(_, path)| path).collect())
 }
 
 impl Device {
+    #[cfg(test)]
+    pub fn simulated_usb(file: File) -> Self {
+        Self {
+            file,
+            id: Identity {
+                model: ControllerModel::DualSense,
+                transport: Transport::Usb,
+            },
+            parent: PathBuf::new(),
+            bt: None,
+            calibration: None,
+        }
+    }
+
     pub fn connect(sys: &Path, audio: &Arc<Audio>) -> io::Result<Self> {
+        Self::open_candidate(sys, audio, false)
+    }
+
+    pub fn probe_usb(audio: &Arc<Audio>) -> Option<Self> {
+        candidates()
+            .ok()?
+            .iter()
+            .find_map(|sys| Self::open_candidate(sys, audio, true).ok())
+    }
+
+    fn open_candidate(sys: &Path, audio: &Arc<Audio>, usb_only: bool) -> io::Result<Self> {
         let parent = sys.join("device").canonicalize()?;
         let expected = sysfs_identity(&fs::read_to_string(parent.join("uevent"))?)
             .ok_or(io::ErrorKind::InvalidInput)?;
+        if usb_only && expected.transport != Transport::Usb {
+            return Err(io::ErrorKind::NotFound.into());
+        }
         let path = Path::new("/dev").join(sys.file_name().ok_or(io::ErrorKind::InvalidInput)?);
         let file = open(&path)?;
         let mut info = RawInfo::default();
@@ -154,16 +182,15 @@ impl Device {
             }
             Err(e) => return Err(e),
         };
-        if let Some(bt) = &self.bt
-            && bt.mic(&bytes[..n])
-        {
-            return Ok(None);
+        let report = &bytes[..n];
+        if let Some(bt) = &self.bt {
+            let duplex = bt.duplex();
+            if duplex && bt.mic(report) {
+                return Ok(None);
+            }
+            return Ok(proto::parse_bt_gamepad(report, duplex).ok());
         }
-        let parse = match self.id.transport {
-            Transport::Usb => proto::parse_usb_input,
-            Transport::Bluetooth => proto::parse_bt_input,
-        };
-        Ok(parse(&bytes[..n]).ok())
+        Ok(proto::parse_usb_input(report).ok())
     }
     pub fn write(&mut self, body: &OutputState47) -> io::Result<()> {
         match self.id.transport {
