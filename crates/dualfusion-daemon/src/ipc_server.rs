@@ -220,8 +220,15 @@ async fn client(stream: UnixStream, hub: Hub) -> io::Result<()> {
                     let topics = [Topic::State, Topic::Radial, Topic::Telemetry, Topic::BtDebug];
                     for (i, topic) in topics.into_iter().enumerate() {
                         if now >= subs.next[i] && subs.topics.contains(&topic) {
-                            if let Some(event) = hub.borrow().event(topic) {
-                                send(&tx, &event)?;
+                            let control = hub.borrow();
+                            if let Some(event) = control.event(topic) {
+                                if topic == Topic::State {
+                                    let mut state = json!(event);
+                                    control.add_control_meta(&mut state["data"]);
+                                    send(&tx, &state)?;
+                                } else {
+                                    send(&tx, &event)?;
+                                }
                             }
                             subs.next[i] = now + subs.rates[i];
                         }

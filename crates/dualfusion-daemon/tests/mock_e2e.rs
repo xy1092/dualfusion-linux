@@ -647,3 +647,130 @@ fn mock_usb_polling_cli_and_trigger_policy_roundtrip() {
     server.data(json!({"op":"clear_global_triggers"}));
     assert!(server.ctl(&["status"])["data"]["global_triggers"].is_null());
 }
+
+#[test]
+fn live_parameters_persist_and_cli_roundtrips_full_profile() {
+    let mut server = Server::start("live-import");
+    server.ctl(&["mode", "virtual-ds5"]);
+    server.ctl(&["rumble", "41"]);
+    server.ctl(&["speaker", "32"]);
+    server.ctl(&["a2h", "on", "--gain", "1.75"]);
+    assert_eq!(
+        server.request(json!({"op":"set_triggers","scope":"profile","sync":true,
+        "left":{"mode":"feedback","position":3,"strength":5},"right":{"mode":"off"}}))["status"],
+        "ok"
+    );
+    server.stop(libc::SIGTERM);
+    server.child = Server::spawn(&server.dir, &server.socket);
+    let exported = Command::new(cli())
+        .arg("--socket")
+        .arg(&server.socket)
+        .args(["profile", "export", "global"])
+        .output()
+        .unwrap();
+    assert!(exported.status.success());
+    let mut p: Value = serde_json::from_slice(&exported.stdout).unwrap();
+    assert_eq!(p["wired_mode"], "virtual_ds5");
+    assert_eq!(p["rumble_percent"], 41);
+    assert_eq!(p["speaker_volume"], 32);
+    assert_eq!(p["audio_to_haptics"]["gain"], 1.75);
+    assert_eq!(p["adaptive_triggers"]["left"]["Feedback"]["force"], 5);
+    p["id"] = json!("desktop");
+    p["name"] = json!("Custom desktop");
+    p["is_global"] = json!(false);
+    p["niri_app_ids"] = json!(["desktop", "other"]);
+    p["button_map"]["bindings"][5]["hybrid_key"] = json!({"Key":{"key":30,"modifiers":5}});
+    p["chords"] = json!([{"key_a":1,"key_b":2,"target_button":32,"target_key":null}]);
+    let path = server.dir.join("dualfusion-mock/import.json");
+    fs::write(&path, p.to_string()).unwrap();
+    let restored = server.ctl(&["profile", "import", path.to_str().unwrap()]);
+    // Compare typed f32 fields, not their f64 JSON Value expansions.
+    let profile = |v: Value| serde_json::from_value::<dualfusion_core::Profile>(v).unwrap();
+    assert_eq!(profile(restored["data"].clone()), profile(p.clone()));
+    let json = server.data(json!({"op":"profile_export","profile_id":"global"}))["json"].take();
+    let merged =
+        server.data(json!({"op":"profile_import","target_profile_id":"desktop","json":json}));
+    assert_eq!(merged["id"], "desktop");
+    assert_eq!(merged["name"], p["name"]);
+    assert_eq!(merged["niri_app_ids"], p["niri_app_ids"]);
+    assert_eq!(merged["chords"], json!([]));
+    for (field, value) in [("lowpass_hz", json!(301)), ("threshold", json!(1.1))] {
+        let mut invalid = p.clone();
+        invalid["audio_to_haptics"][field] = value;
+        assert_eq!(
+            server.request(json!({"op":"profile_import","json":invalid.to_string()}))["status"],
+            "error"
+        );
+    }
+    p["button_map"]["bindings"][5]["hybrid_key"]["Key"]["key"] = json!(900);
+    assert_eq!(
+        server.request(json!({"op":"profile_patch","profile_id":"desktop",
+        "patch":{"button_map":p["button_map"]}}))["status"],
+        "error"
+    );
+    assert_eq!(server.ctl(&["profile", "show", "desktop"])["data"], merged);
+}
+
+#[test]
+fn quick_remap_is_repeatable_and_live_controls_keep_wheel_open() {
+    let server = Server::start("quick-live");
+    let mut states = server.connect();
+    send(
+        &mut states,
+        json!({"id":2,"op":"subscribe","topics":["state"],"telemetry_hz":60}),
+    );
+    assert_eq!(receive(&mut states)["status"], "ok");
+    let baseline = wait_event(&mut states, "state", |s| s["radial_open"] == false);
+    assert_eq!(baseline["data"]["radial_close_seq"], 0);
+    assert_eq!(baseline["data"]["quick_remap_seq"], 0);
+    let mut watch = server.connect();
+    send(
+        &mut watch,
+        json!({"id":1,"op":"subscribe","topics":["radial"],"telemetry_hz":60}),
+    );
+    assert_eq!(receive(&mut watch)["status"], "ok");
+    server.ctl(&["mock", "radial", "open"]);
+    wait_event(&mut watch, "radial", |d| d["open"] == true);
+    server.ctl(&["rumble", "57"]);
+    server.ctl(&["speaker", "23"]);
+    server.data(json!({"op":"profile_patch","patch":{"lightbar_mode":"Red"}}));
+    wait_event(&mut watch, "radial", |d| {
+        d["open"] == true && d["slider_value"] == 57.0
+    });
+    for i in 1..=2 {
+        server.ctl(&["mock", "button", "r1", "down"]);
+        let state = server.until(|s| s["quick_remap_seq"] == i);
+        assert!(!state["health_warnings"].to_string().contains("Quick remap"));
+        assert_eq!(
+            server.data(json!({"op":"get_control_meta"}))["quick_remap_seq"],
+            i
+        );
+        server.ctl(&["mock", "button", "r1", "up"]);
+    }
+    assert_eq!(
+        server.request(json!({"op":"radial_action","action":"quick_remap"}))["status"],
+        "ok"
+    );
+    assert_eq!(
+        server.data(json!({"op":"get_control_meta"}))["quick_remap_seq"],
+        3
+    );
+    wait_event(&mut states, "state", |s| {
+        s["quick_remap_seq"] == 3 && s["radial_open"] == true
+    });
+    for _ in 0..2 {
+        assert_eq!(
+            server.request(json!({"op":"radial_action","action":"close"}))["status"],
+            "ok"
+        );
+    }
+    wait_event(&mut watch, "radial", |r| r["open"] == false);
+    let closed = wait_event(&mut states, "state", |s| s["radial_close_seq"] == 1);
+    assert_eq!(closed["data"]["radial_open"], false);
+    assert_eq!(closed["data"]["quick_remap_seq"], 3);
+    assert_eq!(
+        server.data(json!({"op":"get_control_meta"}))["radial_close_seq"],
+        1
+    );
+    assert_eq!(server.ctl(&["status"])["data"]["radial_close_seq"], 1);
+}

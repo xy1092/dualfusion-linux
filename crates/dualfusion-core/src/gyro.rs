@@ -20,7 +20,18 @@ pub enum Activation {
     HoldL2,
     HoldR2,
     HoldTouch,
+    HoldTouchLeft,
+    HoldTouchRight,
     ToggleMute,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GyroTriggerMode {
+    #[default]
+    Hold,
+    Suppress,
+    Toggle,
+    Always,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -28,6 +39,7 @@ pub enum Activation {
 pub struct GyroConfig {
     pub mode: GyroMode,
     pub activation: Activation,
+    pub trigger_mode: GyroTriggerMode,
     /// Output units per bias-corrected sensor count per second.
     pub sensitivity: f32,
     /// One-pole smoothing time constant in milliseconds; zero bypasses.
@@ -42,6 +54,7 @@ impl Default for GyroConfig {
         Self {
             mode: GyroMode::Off,
             activation: Activation::Always,
+            trigger_mode: GyroTriggerMode::Hold,
             sensitivity: 1.0,
             smoothing_ms: 8.0,
             deadzone: 0.0,
@@ -117,6 +130,7 @@ impl FlickStick {
 pub struct GyroState {
     filtered: Stick,
     toggled: bool,
+    was_down: bool,
     flick: FlickStick,
 }
 #[derive(Default, Debug, PartialEq)]
@@ -143,18 +157,36 @@ impl GyroState {
             out.mouse[0] =
                 self.flick.update(right, now_us, cfg.flick_time_ms) * cfg.pixels_per_degree;
         }
-        let active = match cfg.activation {
+        let pressed = match cfg.activation {
             Activation::Always => true,
             Activation::HoldL2 => raw.l2 > 0 || raw.buttons & buttons::L2 != 0,
             Activation::HoldR2 => raw.r2 > 0 || raw.buttons & buttons::R2 != 0,
             Activation::HoldTouch => {
                 raw.buttons & buttons::TOUCH_CLICK != 0 || raw.touch.iter().any(|p| p.active)
             }
-            Activation::ToggleMute => {
-                self.toggled ^= mute_tap;
+            Activation::HoldTouchLeft => raw.touch.iter().any(|p| p.active && p.x < 960),
+            Activation::HoldTouchRight => raw.touch.iter().any(|p| p.active && p.x >= 960),
+            Activation::ToggleMute => mute_tap,
+        };
+        let mode = if cfg.activation == Activation::ToggleMute
+            && cfg.trigger_mode == GyroTriggerMode::Hold
+        {
+            GyroTriggerMode::Toggle
+        } else {
+            cfg.trigger_mode
+        };
+        let active = match mode {
+            GyroTriggerMode::Always => true,
+            GyroTriggerMode::Hold => pressed,
+            GyroTriggerMode::Suppress => !pressed,
+            GyroTriggerMode::Toggle => {
+                if pressed && (!self.was_down || cfg.activation == Activation::ToggleMute) {
+                    self.toggled = !self.toggled;
+                }
                 self.toggled
             }
         };
+        self.was_down = pressed;
         if !active || raw.is_basic_bt {
             self.filtered = [0.0; 2];
             return out;
@@ -168,11 +200,12 @@ impl GyroState {
             let rate = f32::from(raw.gyro[sensor]) - cfg.bias[sensor];
             let input = rate.signum() * (rate.abs() - cfg.deadzone.max(0.0)).max(0.0);
             self.filtered[axis] += alpha * (input - self.filtered[axis]);
-            let change = self.filtered[axis] * dt * cfg.sensitivity;
+            let change = self.filtered[axis] * cfg.sensitivity;
             if cfg.mode == GyroMode::RightStick {
-                out.stick[axis] = change;
+                // DualSense: 16.4 counts per degree/s; full deflection at 180 degrees/s.
+                out.stick[axis] = change / (16.4 * 180.0);
             } else {
-                out.mouse[axis] += change;
+                out.mouse[axis] += change * dt;
             }
         }
         out

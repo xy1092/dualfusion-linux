@@ -9,7 +9,7 @@ fn callbacks() -> Callbacks {
     Callbacks {
         audio: Arc::default(),
         control: Arc::new(BridgeControl {
-            target: Mutex::new(MuteTarget::Controller),
+            target: Mutex::new((MuteTarget::Controller, MicRequest::default())),
             quit: AtomicBool::new(false),
         }),
         filter: UnsafeCell::new(None),
@@ -137,7 +137,16 @@ fn isolated_native_graph() {
 
     until(|| audio.muted.load(Acquire).then_some(()));
     println!("observed graph mute");
-    bridge.mute(&MuteTarget::Controller, false);
+    assert!(
+        bridge
+            .mic(
+                &MuteTarget::NamedTarget("missing-source".into()),
+                Some(false)
+            )
+            .is_err()
+    );
+    assert!(bridge.mic(&MuteTarget::Controller, None).unwrap());
+    assert!(!bridge.mic(&MuteTarget::Controller, Some(false)).unwrap());
     until(|| {
         node("dualfusion.mic")?["info"]["params"]["Props"]
             .as_array()?
@@ -147,7 +156,11 @@ fn isolated_native_graph() {
     });
     assert!(!audio.muted.load(Acquire));
     println!("observed controller unmute");
-    bridge.bind(&MuteTarget::NamedTarget("dualfusion.mic".into()));
+    assert!(
+        !bridge
+            .mic(&MuteTarget::NamedTarget("dualfusion.mic".into()), None)
+            .unwrap()
+    );
     audio.set_mute(true, false);
     until(|| {
         node("dualfusion.mic")?["info"]["params"]["Props"]
@@ -172,7 +185,7 @@ fn reconnect_backoff_caps_and_mic_permission_controls_node_flag() {
     let c = callbacks();
     c.audio.connect(BT);
     let mut target = [0; 512];
-    let mut flags = || unsafe { df_settings(&c, target.as_mut_ptr(), target.len()) };
+    let mut flags = || unsafe { df_settings(&c, target.as_mut_ptr(), target.len(), &mut 0) };
     assert_eq!(flags() & 96, 96);
     c.audio.allow_bt_mic.store(false, Release);
     assert_eq!(flags() & 96, 32);
@@ -254,4 +267,32 @@ fn usb_tone_does_not_resume_after_device_or_stream_disconnect() {
         assert_eq!(block(), [[0; 4]; 256]);
         assert!(!a.voice_active.load(Acquire));
     }
+}
+
+#[test]
+fn auto_sink_volume_and_usb_speaker_floor_do_not_override_manual_volume() {
+    let c = callbacks();
+    let a = &c.audio;
+    a.connect(USB);
+    let mut bridge = NativeBridge {
+        audio: a.clone(),
+        control: c.control.clone(),
+        join: None,
+    };
+    let cfg = Profile::default().audio_to_haptics;
+    unsafe { df_sink_volume(&c, 0.125) };
+    bridge.configure(&cfg, -1);
+    assert_eq!(a.volume.load(Acquire), 50);
+    unsafe { df_sink_volume(&c, -1.0) };
+    assert_eq!(a.volume.load(Acquire), 80);
+    bridge.configure(&cfg, 0);
+    unsafe { df_sink_volume(&c, 1.0) };
+    assert_eq!(a.volume.load(Acquire), 0);
+    a.queue_test(None, 1000);
+    let mut block = [[0i16; 4]; 256];
+    unsafe { df_process(&c, 3, block.as_mut_ptr().cast(), 256) };
+    assert!(block.iter().any(|v| v[0] > 1000));
+    assert!(block.iter().all(|v| v[0].abs() <= 6000 && v[2..] == [0, 0]));
+    bridge.configure(&cfg, -1);
+    assert_eq!(a.volume.load(Acquire), 100);
 }

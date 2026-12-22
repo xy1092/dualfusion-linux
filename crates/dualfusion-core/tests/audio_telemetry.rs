@@ -163,3 +163,18 @@ fn ops_ring_gated_fifo_and_off_thread_ipc_rendering() {
     assert_eq!(ring.pop(), Some(entry(6)));
     assert_eq!(ring.pop(), None);
 }
+
+#[test]
+fn live_gain_threshold_changes_keep_filter_history() {
+    let mut cfg = dualfusion_core::Profile::default().audio_to_haptics;
+    cfg.enabled = true;
+    cfg.threshold = 0.0;
+    let mut dsp = AudioToHaptics::new(&cfg);
+    let mut output = [[0; 2]; 64];
+    dsp.process(&[[16000; 2]; 64], &mut output);
+    cfg.gain = 0.75;
+    cfg.threshold = 0.001;
+    dsp.reconfigure(AudioToHaptics::new(&cfg));
+    dsp.process(&[[0; 2]; 64], &mut output);
+    assert_ne!(output[0], [0; 2]);
+}

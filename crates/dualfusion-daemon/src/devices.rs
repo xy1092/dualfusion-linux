@@ -236,7 +236,7 @@ impl Devices {
         }
         diag.auxiliary_failed = false;
         if mode != OutputMode::Keyboard {
-            if !pointer || mode == OutputMode::Direct || diag.virtual_failed {
+            if !pointer || diag.virtual_failed {
                 self.keyboard = None;
             } else if self.keyboard.is_none() {
                 match Uinput::create(false) {

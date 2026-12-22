@@ -193,7 +193,7 @@ fn button_layers_latch_and_hold_does_not_leak_short_press() {
         base: Some(CIRCLE),
         combo: Some(OPTIONS),
         hold: Some(TRIANGLE),
-        turbo_hz: 0,
+        ..Default::default()
     };
     let mut input = ButtonMapper::default();
     assert_eq!(input.update(&map, FN_L | CROSS, 0), 0);
@@ -205,7 +205,8 @@ fn button_layers_latch_and_hold_does_not_leak_short_press() {
     assert_eq!(input.update(&map, 0, 400_001), 0);
     assert_eq!(input.update(&map, CROSS, 500_000), 0);
     assert_eq!(input.update(&map, 0, 600_000), CIRCLE);
-    assert_eq!(input.update(&map, 0, 600_001), 0);
+    assert_eq!(input.update(&map, 0, 644_999), CIRCLE);
+    assert_eq!(input.update(&map, 0, 645_000), 0);
 }
 
 #[test]
@@ -308,7 +309,7 @@ fn stationary_bias_gating_smoothing_and_delta_time() {
     c.activation = Activation::ToggleMute;
     assert_eq!(
         update(&mut state, &c, &frame, true, 0.005).stick,
-        [1.0, 0.5]
+        [200.0 / (16.4 * 180.0), 100.0 / (16.4 * 180.0)]
     );
     assert_eq!(update(&mut state, &c, &frame, true, 0.005).stick, [0.0; 2]);
     c.smoothing_ms = 10.0;
@@ -316,7 +317,7 @@ fn stationary_bias_gating_smoothing_and_delta_time() {
     c.activation = Activation::HoldTouch;
     frame.buttons = TOUCH_CLICK;
     let [x, y] = update(&mut state, &c, &frame, false, 0.01).stick;
-    near(x, 1.0 - (-1.0_f32).exp());
+    near(x, (1.0 - (-1.0_f32).exp()) * 100.0 / (16.4 * 180.0));
     near(y, 0.0);
     c.mode = GyroMode::FlickStick;
     c.activation = Activation::HoldR2;
@@ -324,4 +325,41 @@ fn stationary_bias_gating_smoothing_and_delta_time() {
     frame.r2 = 1;
     let motion = state.update(&c, &frame, [1.0, 0.0], false, 1000, 0.01);
     assert!(motion.mouse[0] > 90.0);
+}
+
+#[test]
+fn legacy_binding_arrays_and_shared_store_validation() {
+    let mut document = serde_json::to_value(Profile::default()).unwrap();
+    for name in ["button_map", "keyboard_preset"] {
+        document[name]["bindings"]
+            .as_array_mut()
+            .unwrap()
+            .truncate(24);
+    }
+    let p: Profile = serde_json::from_value(document).unwrap();
+    assert_eq!(p.button_map.bindings[25], ButtonBinding::default());
+    assert_eq!(p.keyboard_preset.bindings[24], None);
+    let mut store = ProfileStore { profiles: vec![p] };
+    store.validate().unwrap();
+    for key in [0, 0x130, 0x221, 0x2c0, 999] {
+        store.profiles[0].keyboard_preset.bindings[0] = Some(KeyBinding::Key(key));
+        assert!(store.validate().is_err());
+    }
+    store.profiles[0].keyboard_preset.bindings[0] = None;
+    store.profiles[0].chords = vec![
+        ChordBinding {
+            key_a: 1,
+            key_b: 2,
+            target_button: CROSS,
+            target_key: None
+        };
+        6
+    ];
+    store.validate().unwrap();
+    let extra = store.profiles[0].chords[0];
+    store.profiles[0].chords.push(extra);
+    assert!(store.validate().is_err());
+    store.profiles[0].chords.clear();
+    store.profiles[0].audio_to_haptics.lowpass_hz = 301;
+    assert!(store.validate().is_err());
 }

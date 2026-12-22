@@ -1,15 +1,17 @@
 use crate::{
     OutputMode, Profile, RawFrame, Transport,
     axes::{Stick, TriggerState, normalize, to_bytes},
-    gyro::{GyroMode, GyroState},
-    mapping::{ButtonMapper, KeyboardMapper, KeyboardMouseDelta},
-    profiles::AdaptiveTriggerProfile,
+    gyro::{Activation, GyroMode, GyroState},
+    mapping::{
+        ButtonMapper, KeyboardMapper, KeyboardMouseDelta, SwipeAction, TOUCH_LEFT, TOUCH_RIGHT,
+    },
+    profiles::{AdaptiveTriggerProfile, GuideMethod, LiveParams},
     radial::{
         MuteEvent, MuteTapDetector, PsChordGuard, RadialChanges, RadialSession, RadialTrigger,
     },
     seconds,
     telemetry::{LatencyHistogram, OpsFrame, OpsLog},
-    touchpad::{Touchpad, TouchpadMode},
+    touchpad::{Swipe, Touchpad, TouchpadMode},
 };
 use dualfusion_ipc::{RadialStateSnapshot, ScreenAnchor, SliderTarget};
 use dualfusion_proto::{MicLed, OutputState47, buttons::*};
@@ -107,6 +109,7 @@ struct Pipeline {
     keyboard: KeyboardMapper,
     triggers: [TriggerState; 2],
     touch: Touchpad,
+    swipe: Swipe,
     gyro: GyroState,
 }
 
@@ -144,21 +147,70 @@ impl Pipeline {
         }
         [frame.lx, frame.ly] = to_bytes(sticks[0]);
         [frame.rx, frame.ry] = to_bytes(sticks[1]);
-        let mut keyboard = self.touch.update(
-            &p.touchpad,
-            frame.touch,
-            frame.buttons & TOUCH_CLICK != 0,
-            now,
-        );
+        let click = frame.buttons & TOUCH_CLICK != 0;
+        let bound = p.binds(TOUCH_CLICK) || p.touchpad.touch_split_click;
+        let mut keyboard = self
+            .touch
+            .update(&p.touchpad, frame.touch, click && !bound, now);
+        if bound && click {
+            // A mapped physical click must not double as a mouse tap.
+            self.touch.cancel_tap();
+        }
+        if mode == OutputMode::Direct {
+            keyboard = KeyboardMouseDelta {
+                gesture: keyboard.gesture,
+                ..Default::default()
+            };
+        } else {
+            keyboard.dx += motion.mouse[0];
+            keyboard.dy += motion.mouse[1];
+        }
+        let swipe = self
+            .swipe
+            .update(&p.touchpad, frame.touch, click, keyboard.gesture, now);
+        if click && p.touchpad.touch_split_click {
+            frame.buttons &= !TOUCH_CLICK;
+            for point in frame.touch.iter().filter(|p| p.active) {
+                frame.buttons |= if point.x < 960 {
+                    TOUCH_LEFT
+                } else {
+                    TOUCH_RIGHT
+                };
+            }
+        }
         if p.touchpad.mode != TouchpadMode::Native {
             frame.touch = Default::default();
-            frame.buttons &= !TOUCH_CLICK;
+            if !bound {
+                frame.buttons &= !TOUCH_CLICK;
+            }
         }
-        keyboard.dx += motion.mouse[0];
-        keyboard.dy += motion.mouse[1];
-        (frame.buttons, [frame.l2, frame.r2]) =
-            self.buttons
-                .with_triggers(&p.button_map, frame.buttons, [frame.l2, frame.r2], now);
+        (frame.buttons, [frame.l2, frame.r2]) = self.buttons.map(
+            &p.button_map,
+            &p.chords,
+            frame.buttons,
+            [frame.l2, frame.r2],
+            now,
+            &mut keyboard,
+        );
+        match swipe {
+            SwipeAction::Button(mask) => {
+                frame.buttons |= mask;
+                if mask & L2 != 0 {
+                    frame.l2 = 255;
+                }
+                if mask & R2 != 0 {
+                    frame.r2 = 255;
+                }
+            }
+            SwipeAction::Key(action) => keyboard.action(action),
+            SwipeAction::None => {}
+        }
+        if p.guide_method == GuideMethod::Disabled {
+            frame.buttons &= !PS;
+        }
+        if mode != OutputMode::Keyboard {
+            frame.buttons &= !(TOUCH_LEFT | TOUCH_RIGHT);
+        }
         let gamepad = match mode {
             OutputMode::Xbox360 => Some(GamepadOutput::Xbox360(Xbox360Output::from_frame(
                 &frame, sticks,
@@ -209,6 +261,7 @@ pub struct FusionEngine {
     last_us: Option<u64>,
     paused: bool,
     muted: bool,
+    system_volume: u8,
     guard: PsChordGuard,
     mute: MuteTapDetector,
     radial: RadialSession,
@@ -228,6 +281,7 @@ impl FusionEngine {
             last_us: None,
             paused: false,
             muted: false,
+            system_volume: 80,
             guard: PsChordGuard::default(),
             mute: MuteTapDetector::default(),
             radial: RadialSession::default(),
@@ -247,6 +301,20 @@ impl FusionEngine {
     pub fn set_muted(&mut self, muted: bool) {
         self.muted = muted;
     }
+    pub fn set_live_params(&mut self, params: LiveParams) {
+        self.profile.set_live_params(params);
+        self.radial.set_slider_value(self.slider_value());
+    }
+    pub fn set_system_volume(&mut self, volume: u8) {
+        if self.system_volume != volume {
+            self.system_volume = volume;
+            if self.profile.speaker_volume < 0
+                && self.profile.slider_target == SliderTarget::SpeakerVol
+            {
+                self.radial.set_slider_value(volume.into());
+            }
+        }
+    }
     pub fn set_profile(&mut self, profile: Profile) {
         self.profile = profile;
         self.radial.close();
@@ -259,6 +327,7 @@ impl FusionEngine {
     }
     pub fn set_paused(&mut self, paused: bool) {
         if paused != self.paused {
+            self.mute = MuteTapDetector::default();
             self.pipeline = Pipeline::default();
         }
         self.paused = paused;
@@ -268,7 +337,9 @@ impl FusionEngine {
         let p = &self.profile;
         match p.slider_target {
             SliderTarget::Rumble => f32::from(p.rumble_percent),
-            SliderTarget::SpeakerVol => f32::from(p.speaker_volume.max(0)),
+            SliderTarget::SpeakerVol => {
+                f32::from(u8::try_from(p.speaker_volume).unwrap_or(self.system_volume))
+            }
             SliderTarget::A2hGain => p.audio_to_haptics.gain,
         }
     }
@@ -354,15 +425,23 @@ impl FusionEngine {
         let was_open = self.radial.snapshot().open;
         // Drop mute edges initiated while the wheel owns the input, including
         // a release arriving after the closing frame.
-        let mute = self
-            .mute
-            .update(!was_open && guarded.buttons & MUTE != 0, trigger, now_us);
+        let bound_mute = self.profile.binds(MUTE);
+        let gyro_mute = self.profile.gyro.mode != GyroMode::Off
+            && self.profile.gyro.activation == Activation::ToggleMute;
+        let mute = if self.paused || was_open {
+            self.mute = MuteTapDetector::default();
+            MuteEvent::None
+        } else {
+            self.mute
+                .update(guarded.buttons & MUTE != 0, trigger, now_us)
+        };
         if !was_open && (guarded.open || mute == MuteEvent::Open) {
             self.open_radial(&raw, now_us);
         }
         let captured = self.radial.snapshot().open;
         let tap = !captured && mute == MuteEvent::Tap;
-        if tap {
+        let mute_toggled = tap && !gyro_mute && !bound_mute;
+        if mute_toggled {
             self.muted = !self.muted;
         }
         let changes = if captured {
@@ -375,7 +454,10 @@ impl FusionEngine {
         };
         let mode = self.profile.mode(transport);
         let mut frame = raw;
-        frame.buttons = guarded.buttons & !MUTE;
+        frame.buttons = guarded.buttons;
+        if trigger == RadialTrigger::MuteHold || !bound_mute {
+            frame.buttons &= !MUTE;
+        }
         for (blocked, axis) in self
             .captured_triggers
             .iter_mut()
@@ -386,7 +468,10 @@ impl FusionEngine {
                 *axis = 0;
             }
         }
-        let mapped = if captured || self.paused || mode == OutputMode::Direct {
+        let mapped = if captured
+            || self.paused
+            || (mode == OutputMode::Direct && !self.profile.has_shortcuts())
+        {
             neutral(mode)
         } else {
             self.pipeline
@@ -422,7 +507,7 @@ impl FusionEngine {
             mapped,
             radial: self.radial.snapshot(),
             changes,
-            mute_toggled: tap,
+            mute_toggled,
             paused: self.paused,
             state,
         }

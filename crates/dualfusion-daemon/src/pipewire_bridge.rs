@@ -16,6 +16,7 @@ use std::{
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering::*},
+        mpsc,
     },
     thread,
     time::{Duration, Instant},
@@ -27,8 +28,16 @@ unsafe extern "C" {
     fn df_pw_run(context: *const std::ffi::c_void, wake: c_int) -> c_int;
 }
 
+#[derive(Default)]
+struct MicRequest {
+    serial: u64,
+    desired: Option<bool>,
+    reply: Option<mpsc::SyncSender<Result<bool, String>>>,
+    submitted: bool,
+}
+
 struct BridgeControl {
-    target: Mutex<MuteTarget>,
+    target: Mutex<(MuteTarget, MicRequest)>,
     quit: AtomicBool,
 }
 struct Callbacks {
@@ -53,7 +62,7 @@ fn backoff(attempt: usize) -> Duration {
 impl NativeBridge {
     pub fn start(audio: Arc<Audio>) -> std::io::Result<Self> {
         let control = Arc::new(BridgeControl {
-            target: Mutex::new(MuteTarget::Controller),
+            target: Mutex::new((MuteTarget::Controller, MicRequest::default())),
             quit: AtomicBool::new(false),
         });
         let state = control.clone();
@@ -78,6 +87,7 @@ impl NativeBridge {
                         df_pw_run(std::ptr::from_ref(&ctx).cast(), ctx.audio.pw_wake.fd())
                     };
                     ctx.audio.online.store(false, Release);
+                    ctx.system_volume(80);
                     ctx.audio.mic_streaming.store(false, Release);
                     ctx.audio.usb_available.store(false, Release);
                     ctx.audio.end_session();
@@ -113,28 +123,45 @@ impl Drop for NativeBridge {
 }
 impl AudioBridge for NativeBridge {
     fn configure(&mut self, config: &AudioToHapticsConfig, speaker_volume: i8) {
+        self.audio.follow_volume.store(speaker_volume < 0, Release);
         self.audio.volume.store(
-            if speaker_volume < 0 {
-                85
-            } else {
-                speaker_volume.min(100) as u8
-            },
+            u8::try_from(speaker_volume).unwrap_or_else(|_| self.audio.system_volume.load(Acquire)),
             Release,
         );
         self.audio.filters.force_push(AudioToHaptics::new(config));
         self.audio.tapping.store(config.enabled, Release);
         self.audio.pw_wake.signal();
     }
-    fn bind(&mut self, target: &MuteTarget) {
-        *self.control.target.lock().unwrap() = target.clone();
-        self.audio.request_mute.store(false, Release);
+    fn mic(&mut self, target: &MuteTarget, desired: Option<bool>) -> Result<bool, String> {
+        if !self.audio.online.load(Acquire) {
+            return Err("PipeWire unavailable".into());
+        }
+        let (tx, rx) = mpsc::sync_channel(1);
+        let previous = {
+            let mut binding = self.control.target.lock().unwrap();
+            let previous = std::mem::replace(&mut binding.0, target.clone());
+            binding.1 = MicRequest {
+                serial: binding.1.serial + 1,
+                desired,
+                reply: Some(tx),
+                submitted: false,
+            };
+            self.audio.request_mute.store(false, Release);
+            previous
+        };
         self.audio.pw_wake.signal();
-    }
-    fn mute(&mut self, target: &MuteTarget, muted: bool) {
-        *self.control.target.lock().unwrap() = target.clone();
-        self.audio.set_mute(muted, false);
-        self.audio.request_mute.store(true, Release);
-        self.audio.pw_wake.signal();
+        // Only the non-RT IPC caller waits. The PW loop acknowledges Props,
+        // not the asynchronous set_param submission.
+        let result = rx
+            .recv_timeout(Duration::from_millis(350))
+            .unwrap_or_else(|_| Err("microphone readback timed out".into()));
+        if result.is_err() {
+            let mut binding = self.control.target.lock().unwrap();
+            binding.0 = previous;
+            binding.1.reply = None;
+            self.audio.pw_wake.signal();
+        }
+        result
     }
     fn test(&mut self, kind: Option<TestKind>, duration_ms: u32) -> bool {
         match self.audio.transport.load(Acquire) {
@@ -147,13 +174,51 @@ impl AudioBridge for NativeBridge {
     }
 }
 
-// The C side passes the same live Callbacks pointer to each callback.
-// Only this control callback takes a mutex, on the non-RT main loop.
+impl Callbacks {
+    fn system_volume(&self, percent: u8) {
+        self.audio.system_volume.store(percent, Release);
+        if self.audio.follow_volume.load(Acquire) {
+            self.audio.volume.store(percent, Release);
+        }
+    }
+}
+
+// Control callbacks run on the PW main loop, never the process thread.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn df_sink_volume(ctx: *const Callbacks, linear: f32) {
+    let percent = if linear.is_finite() && linear >= 0.0 {
+        (linear.cbrt() * 100.0).round().min(100.0) as u8
+    } else {
+        80
+    };
+    unsafe { &*ctx }.system_volume(percent);
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn df_mic_reply(ctx: *const Callbacks, serial: u64, value: c_int) {
+    let c = unsafe { &*ctx };
+    let mut binding = c.control.target.lock().unwrap();
+    let req = &mut binding.1;
+    if req.serial == serial
+        && let Some(reply) = req.reply.take()
+    {
+        let result = if value < 0 {
+            Err("microphone unavailable or mute failed".into())
+        } else {
+            let muted = value != 0;
+            c.audio.set_mute(muted, true);
+            Ok(muted)
+        };
+        let _ = reply.send(result);
+    }
+}
+
 #[unsafe(no_mangle)]
 unsafe extern "C" fn df_settings(
     ctx: *const Callbacks,
     target: *mut c_char,
     capacity: usize,
+    serial: *mut u64,
 ) -> u32 {
     // SAFETY: C supplies a writable buffer and context for this call.
     let (c, bytes) = unsafe {
@@ -163,8 +228,20 @@ unsafe extern "C" fn df_settings(
         )
     };
     c.audio.pw_wake.clear();
-    let binding = c.control.target.lock().unwrap();
-    let name = match &*binding {
+    let mut binding = c.control.target.lock().unwrap();
+    let request = &mut binding.1;
+    let explicit = request.reply.is_some() && !request.submitted;
+    let mut write = c.audio.request_mute.swap(false, AcqRel);
+    let mut muted = c.audio.muted.load(Acquire);
+    if explicit {
+        request.submitted = true;
+        write = request.desired.is_some();
+        muted = request.desired.unwrap_or(muted);
+    }
+    unsafe {
+        *serial = if explicit { request.serial } else { 0 };
+    }
+    let name = match &binding.0 {
         MuteTarget::Controller => "@controller",
         MuteTarget::DefaultSystemMic => "@default",
         MuteTarget::NamedTarget(s) => s.as_str(),
@@ -175,9 +252,9 @@ unsafe extern "C" fn df_settings(
     let link = c.audio.transport.load(Acquire);
     u32::from(c.audio.tapping.load(Acquire))
         | (u32::from(link == USB) << 1)
-        | (u32::from(c.audio.muted.load(Acquire)) << 2)
+        | (u32::from(muted) << 2)
         | (u32::from(c.control.quit.load(Acquire)) << 3)
-        | (u32::from(c.audio.request_mute.swap(false, AcqRel)) << 4)
+        | (u32::from(write) << 4)
         | (u32::from(link == BT) << 5)
         | (u32::from(c.audio.allow_bt_mic.load(Acquire) && c.audio.opus_available.load(Acquire))
             << 6)
@@ -230,7 +307,11 @@ unsafe extern "C" fn df_process(ctx: *const Callbacks, kind: u32, pcm: *mut i16,
             }
             let filter = unsafe { &mut *c.filter.get() };
             while let Some(next) = a.filters.pop() {
-                *filter = Some(next);
+                if let Some(current) = filter {
+                    current.reconfigure(next);
+                } else {
+                    *filter = Some(next);
+                }
             }
             if let Some(filter) = filter {
                 let data = unsafe { std::slice::from_raw_parts(pcm.cast::<[i16; 2]>(), frames) };
@@ -258,6 +339,7 @@ unsafe extern "C" fn df_process(ctx: *const Callbacks, kind: u32, pcm: *mut i16,
             }
             let tap = a.tapping.load(Acquire);
             let gain = i32::from(a.rumble.load(Relaxed).min(100));
+            let volume = i32::from(a.volume.load(Relaxed).max(25));
             let paused = a.paused.load(Acquire);
             if paused {
                 *tone = Tone::default();
@@ -275,6 +357,9 @@ unsafe extern "C" fn df_process(ctx: *const Callbacks, kind: u32, pcm: *mut i16,
                     tone.sample()
                         .unwrap_or(if tap { [0, 0, l, r] } else { [0; 4] })
                 };
+                for v in &mut dst[..2] {
+                    *v = (i32::from(*v) * volume / 100) as i16;
+                }
                 if dst[2] != 0 || dst[3] != 0 {
                     *hold = 1536; // 32 ms; avoid relatching rumble at a zero crossing.
                 } else {

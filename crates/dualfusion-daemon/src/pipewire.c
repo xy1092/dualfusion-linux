@@ -8,7 +8,9 @@
 #include <spa/utils/json.h>
 #include <stdatomic.h>
 
-extern uint32_t df_settings(const void *, char *, size_t);
+extern uint32_t df_settings(const void *, char *, size_t, uint64_t *);
+extern void df_mic_reply(const void *, uint64_t, int);
+extern void df_sink_volume(const void *, float);
 extern void df_notify(const void *, uint32_t, bool);
 extern void df_process(const void *, uint32_t, int16_t *, size_t);
 
@@ -29,7 +31,8 @@ struct node {
     struct spa_hook hook;
     uint32_t id;
     char name[512];
-    bool mic, usb, known, muted;
+    bool mic, usb, known, muted, source;
+    float volume;
 };
 struct bridge {
     const void *ctx;
@@ -41,7 +44,10 @@ struct bridge {
     struct spa_list nodes;
     struct stream streams[N_STREAMS];
     uint32_t flags, metadata_id, usb_id;
-    char target[512], default_mic[512];
+    char target[512], default_mic[512], default_sink[512];
+    uint64_t request;
+    uint32_t pending_node;
+    bool desired;
 };
 
 static void process(void *data) {
@@ -184,53 +190,88 @@ static void configure_stream(struct bridge *b, unsigned kind, bool enabled, cons
 
 static bool selected(const struct node *n) {
     const struct bridge *b = n->owner;
+    if (!n->source) return false;
     if (!strcmp(b->target,"@default")) return !strcmp(n->name,b->default_mic);
     if (!strcmp(b->target,"@controller"))
         return b->flags & WIRELESS ? !strcmp(n->name,"dualfusion.mic") : (b->flags & WIRED) && n->mic;
     return !strcmp(n->name,b->target);
 }
+static void reply(struct bridge *b, int value) {
+    if (b->request) df_mic_reply(b->ctx, b->request, value);
+    b->request = 0;
+    b->pending_node = PW_ID_ANY;
+}
+
 static void sync_target(struct bridge *b) {
-    struct node *n;
+    struct node *n, *match = NULL;
+    bool write = b->flags & SET_MUTE;
+    b->flags &= ~SET_MUTE;
     spa_list_for_each(n, &b->nodes, link) {
         if (!selected(n)) continue;
-        if (b->flags & SET_MUTE) {
-            uint8_t buffer[256];
-            struct spa_pod_builder build = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
-            const struct spa_pod *props = spa_pod_builder_add_object(&build,
-                SPA_TYPE_OBJECT_Props, SPA_PARAM_Props, SPA_PROP_mute, SPA_POD_Bool(!!(b->flags & MUTED)));
-            /* An exported stream must be updated through its own adapter;
-             * the registry proxy is only for another client's nodes. */
-            struct pw_stream *local = NULL;
-            for (unsigned i = 0; i < N_STREAMS; i++) {
-                struct pw_stream *stream = b->streams[i].pw;
-                if (stream && n->id == pw_stream_get_node_id(stream)) local = stream;
-            }
-            if (local) {
-#if PW_CHECK_VERSION(1, 2, 0)
-                pw_stream_set_param(local, SPA_PARAM_Props, props);
-#else
-                float muted_val = (b->flags & MUTED) ? 1.0f : 0.0f;
-                pw_stream_set_control(local, SPA_PROP_mute, 1, &muted_val, 0);
-#endif
-            } else {
-                pw_node_set_param(n->pw, SPA_PARAM_Props, 0, props);
-            }
-            b->flags &= ~SET_MUTE;
-        } else if (n->known) {
-            df_notify(b->ctx, 2, n->muted);
-        }
-        break;
+        if (match) { reply(b, -1); return; }
+        match = n;
     }
+    if (!match || !match->known) { reply(b, -1); return; }
+    n = match;
+    bool desired = b->flags & MUTED;
+    if (!write || n->muted == desired) {
+        if (b->pending_node != PW_ID_ANY && n->id == b->pending_node && n->muted != b->desired) return;
+        df_notify(b->ctx, 2, n->muted);
+        reply(b, n->muted);
+        return;
+    }
+
+    uint8_t buffer[256];
+    struct spa_pod_builder build = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
+    const struct spa_pod *props = spa_pod_builder_add_object(&build,
+        SPA_TYPE_OBJECT_Props, SPA_PARAM_Props, SPA_PROP_mute, SPA_POD_Bool(desired));
+    struct pw_stream *local = b->streams[MIC].pw;
+    int rc;
+    b->desired = desired;
+    b->pending_node = n->id;
+    if (local && n->id == pw_stream_get_node_id(local)) {
+#if PW_CHECK_VERSION(1, 2, 0)
+        rc = pw_stream_set_param(local, SPA_PARAM_Props, props);
+#else
+        float value = desired ? 1.f : 0.f;
+        rc = pw_stream_set_control(local, SPA_PROP_mute, 1, &value, 0);
+#endif
+    } else {
+        rc = pw_node_set_param(n->pw, SPA_PARAM_Props, 0, props);
+    }
+    if (rc < 0) reply(b, -1);
 }
+
+static void sync_volume(struct bridge *b) {
+    struct node *n;
+    spa_list_for_each(n, &b->nodes, link) {
+        if (!strcmp(n->name, b->default_sink)) {
+            df_sink_volume(b->ctx, n->volume);
+            return;
+        }
+    }
+    df_sink_volume(b->ctx, -1.f);
+}
+
 static void props_changed(void *data, int seq, uint32_t id, uint32_t index,
                           uint32_t next, const struct spa_pod *param) {
     (void)seq; (void)index; (void)next;
     struct node *n = data;
     if (id != SPA_PARAM_Props || !param) return;
-    const struct spa_pod_prop *prop = spa_pod_find_prop(param, NULL, SPA_PROP_mute);
+    const struct spa_pod_prop *prop = spa_pod_find_prop(param, NULL, SPA_PROP_channelVolumes);
+    float channels[SPA_AUDIO_MAX_CHANNELS];
+    uint32_t count = prop ? spa_pod_copy_array(&prop->value, SPA_TYPE_Float, channels, SPA_AUDIO_MAX_CHANNELS) : 0;
+    if (count) {
+        n->volume = channels[0];
+        for (uint32_t i = 1; i < count; ++i) n->volume = SPA_MAX(n->volume, channels[i]);
+    } else if ((prop = spa_pod_find_prop(param, NULL, SPA_PROP_volume))) {
+        spa_pod_get_float(&prop->value, &n->volume);
+    }
+    if (!strcmp(n->name, n->owner->default_sink)) sync_volume(n->owner);
+    prop = spa_pod_find_prop(param, NULL, SPA_PROP_mute);
     if (!prop || spa_pod_get_bool(&prop->value, &n->muted) < 0) return;
     n->known = true;
-    if (selected(n)) df_notify(n->owner->ctx, 2, n->muted);
+    if (selected(n)) sync_target(n->owner);
 }
 static const struct pw_node_events node_events = {PW_VERSION_NODE_EVENTS, .param = props_changed};
 
@@ -254,7 +295,14 @@ static void find_json_str(const char *value, const char *want, char *out, size_t
 static int metadata_changed(void *data, uint32_t subject, const char *key, const char *type, const char *value) {
     struct bridge *b = data;
     (void)type;
-    if (subject != PW_ID_CORE || !key || strcmp(key, "default.audio.source")) return 0;
+    if (subject != PW_ID_CORE || !key) return 0;
+    if (!strcmp(key, "default.audio.sink")) {
+        b->default_sink[0] = 0;
+        find_json_str(value, "name", b->default_sink, sizeof(b->default_sink));
+        sync_volume(b);
+        return 0;
+    }
+    if (strcmp(key, "default.audio.source")) return 0;
     b->default_mic[0] = 0;
     find_json_str(value, "name", b->default_mic, sizeof(b->default_mic));
     sync_target(b);
@@ -283,9 +331,13 @@ static void settings(void *data, int fd, uint32_t mask) {
     struct bridge *b = data;
     (void)fd; (void)mask;
     char target[sizeof(b->target)];
-    uint32_t flags = df_settings(b->ctx, target, sizeof(target));
+    uint64_t serial;
+    uint32_t flags = df_settings(b->ctx, target, sizeof(target), &serial);
     if (flags & QUIT) { b->flags = flags; pw_main_loop_quit(b->loop); return; }
-    if (!strcmp(target, b->target)) flags |= b->flags & SET_MUTE;
+    if (serial || strcmp(target, b->target)) {
+        b->request = serial;
+        b->pending_node = PW_ID_ANY;
+    }
     snprintf(b->target, sizeof(b->target), "%s", target);
     b->flags = flags;
     streams(b);
@@ -314,6 +366,8 @@ static void global(void *data, uint32_t id, uint32_t permissions, const char *ty
     if (!n) return;
     n->id = id;
     n->owner = b;
+    n->volume = -1.f;
+    n->source = !strcmp(mc, "Audio/Source") || !strcmp(mc,"Stream/Input/Audio");
     snprintf(n->name,sizeof(n->name),"%s",name);
     bool sony = strcasestr(name,"DualSense") || (strcasestr(name,"Sony") && strcasestr(name,"Wireless_Controller"));
     n->mic = sony && !strcmp(mc,"Audio/Source");
@@ -342,11 +396,15 @@ static void global_remove(void *data,uint32_t id) {
         pw_proxy_destroy((struct pw_proxy *)b->metadata);
         b->metadata = NULL;
         b->default_mic[0] = 0;
+        b->default_sink[0] = 0;
+        sync_volume(b);
     }
     struct node *n;
     spa_list_for_each(n,&b->nodes,link) {
         if (n->id == id) {
+            if (id == b->pending_node) reply(b, -1);
             free_node(n);
+            sync_volume(b);
             if (id == b->usb_id) streams(b);
             break;
         }
@@ -366,7 +424,7 @@ void df_pw_init(void) { pw_init(NULL,NULL); }
 void df_pw_deinit(void) { pw_deinit(); }
 
 int df_pw_run(const void *ctx,int wake) {
-    struct bridge b = {.ctx = ctx, .usb_id = PW_ID_ANY};
+    struct bridge b = {.ctx = ctx, .usb_id = PW_ID_ANY, .pending_node = PW_ID_ANY};
     spa_list_init(&b.nodes);
     b.loop = pw_main_loop_new(NULL);
     if (!b.loop) return -ENOMEM;

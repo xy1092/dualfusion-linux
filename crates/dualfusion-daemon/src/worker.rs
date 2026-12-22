@@ -12,7 +12,7 @@ use crossbeam_queue::ArrayQueue;
 use dualfusion_core::{
     FusionEngine, OutputMode, Profile, RawFrame, Transport,
     gyro::GyroMode,
-    profiles::{AdaptiveTriggerProfile, LightbarMode},
+    profiles::{AdaptiveTriggerProfile, LightbarMode, LiveParams},
     radial::{RadialChanges, RadialTrigger},
     telemetry::OpsFrame,
     touchpad::TouchpadMode,
@@ -29,7 +29,7 @@ use std::{
 };
 
 pub enum Update {
-    Mode(Transport, OutputMode),
+    LiveParams(LiveParams),
     Pause(bool),
     Hide(bool),
     Mute(bool),
@@ -63,13 +63,22 @@ pub struct Sample {
     pub time: SampleTime,
     pub raw: RawFrame,
     pub wheel: Option<Wheel>,
-    pub actions: RadialChanges,
-    pub tap: bool,
+    pub epoch: u64,
     pub log: Option<OpsFrame>,
     pub diag: Diagnostics,
 }
 
+// Control actions must not be overwritten by the telemetry ring.
+pub struct Action {
+    pub epoch: u64,
+    pub transport: Transport,
+    pub changes: RadialChanges,
+    pub tap: bool,
+    pub sector: RadialSector,
+}
+
 pub struct Bus {
+    pub actions: ArrayQueue<Action>,
     pub audio: Arc<crate::audio::Audio>,
     pub commands: ArrayQueue<Update>,
     pub frames: ArrayQueue<Sample>,
@@ -82,6 +91,7 @@ impl Default for Bus {
             audio: Arc::default(),
             commands: ArrayQueue::new(128),
             frames: ArrayQueue::new(2048),
+            actions: ArrayQueue::new(2048),
             stop: AtomicBool::new(false),
             log_clients: AtomicUsize::new(0),
         }
@@ -96,6 +106,7 @@ struct Input {
     diag: Diagnostics,
     paused: bool,
     test: Option<(Option<TestKind>, u64)>,
+    epoch: u64,
     last_valid_frame_us: u64,
     neutral_pending: bool,
     pause_reset: bool,
@@ -117,6 +128,7 @@ impl Input {
             diag: Diagnostics::default(),
             paused: false,
             test: None,
+            epoch: 0,
             last_valid_frame_us: 0,
             neutral_pending: false,
             pause_reset: false,
@@ -140,25 +152,20 @@ impl Input {
             time,
             raw: self.last,
             wheel: Some(self.wheel()),
-            actions: RadialChanges::default(),
-            tap: false,
+            epoch: self.epoch,
             log: None,
             diag: self.diag,
         });
     }
 
     fn command(&mut self, bus: &Bus, change: Update, now: u64) {
-        if matches!(
-            change,
-            Update::Profile(_) | Update::Mode(..) | Update::Hide(_)
-        ) && let Some(dev) = &mut self.device
+        if matches!(change, Update::Profile(_) | Update::Hide(_))
+            && let Some(dev) = &mut self.device
         {
             dev.retry_failed();
         }
         match change {
-            Update::Mode(t, mode) => {
-                self.engine.set_mode(t, mode);
-            }
+            Update::LiveParams(params) => self.engine.set_live_params(params),
             Update::Mute(v) => self.engine.set_muted(v),
             Update::Pause(v) => {
                 self.paused = v;
@@ -170,7 +177,10 @@ impl Input {
                 }
             }
             Update::Hide(v) => self.engine.hide_physical = v,
-            Update::Profile(p) => self.engine.set_profile(*p),
+            Update::Profile(p) => {
+                self.epoch += 1;
+                self.engine.set_profile(*p);
+            }
             Update::Radial(trigger, anchor, target) => {
                 self.engine.set_radial_controls(trigger, anchor, target);
                 if self.mock.is_none()
@@ -210,6 +220,8 @@ impl Input {
             self.engine
                 .set_muted(bus.audio.muted.load(Ordering::Acquire));
         }
+        self.engine
+            .set_system_volume(bus.audio.volume.load(Ordering::Acquire));
         let step = self.engine.process_frame(raw, now, id.transport);
         if self.mock.is_none() && step.mute_toggled {
             bus.audio.set_mute(step.state.0[8] != 0, false);
@@ -225,6 +237,15 @@ impl Input {
         };
         let actions = step.changes;
         let tap = step.mute_toggled;
+        if tap || actions != RadialChanges::default() {
+            bus.actions.force_push(Action {
+                epoch: self.epoch,
+                transport: id.transport,
+                changes: actions,
+                tap,
+                sector: wheel.sector,
+            });
+        }
         self.paused = step.paused;
         self.pause_reset = false;
         if let Some(dev) = &mut self.device {
@@ -239,8 +260,7 @@ impl Input {
             time: SampleTime::Frame(now),
             raw,
             wheel: Some(wheel),
-            actions,
-            tap,
+            epoch: self.epoch,
             log: self.engine.ops.pop(),
             diag: self.diag,
         });
@@ -393,8 +413,7 @@ impl Input {
             time: SampleTime::Status,
             raw: RawFrame::default(),
             wheel: wheel.open.then_some(wheel),
-            actions: RadialChanges::default(),
-            tap: false,
+            epoch: self.epoch,
             log: None,
             diag: self.diag,
         });
@@ -483,8 +502,10 @@ pub fn run(bus: Arc<Bus>, profile: Profile, mock: bool, no_acl: bool) {
         let dev = input.device.as_mut().unwrap();
         let id = dev.physical.id;
         let p = input.engine.profile();
-        let pointer = p.touchpad.mode != TouchpadMode::Native
-            || matches!(p.gyro.mode, GyroMode::Mouse | GyroMode::FlickStick);
+        let pointer = p.has_shortcuts()
+            || (p.mode(id.transport) != OutputMode::Direct
+                && (p.touchpad.mode != TouchpadMode::Native
+                    || matches!(p.gyro.mode, GyroMode::Mouse | GyroMode::FlickStick)));
         let before = input.diag.endpoint_status();
         dev.configure(
             p.mode(id.transport),

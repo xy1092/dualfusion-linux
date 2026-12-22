@@ -1,10 +1,11 @@
 //! Profile storage is intentionally off the input thread. A single writer owns
 //! the directory; readers always see a complete current or previous document.
+pub use crate::mapping::ChordBinding;
 use crate::{
     OutputMode, Transport,
     axes::{StickConfig, TriggerConfig},
     gyro::GyroConfig,
-    mapping::{ButtonMap, KeyboardConfig},
+    mapping::{BUTTONS, ButtonMap, KeyBinding, KeyboardConfig, SwipeAction, valid_key},
     radial::RadialTrigger,
     touchpad::TouchpadConfig,
 };
@@ -60,6 +61,8 @@ pub enum AppLanguage {
 #[serde(default)]
 pub struct AppSettings {
     pub auto_switch: bool,
+    /// None denotes legacy settings, which always supplied radial overrides.
+    pub override_radial: Option<bool>,
     pub hud_enabled: bool,
     pub hud_anchor: ScreenAnchor,
     pub radial_anchor: ScreenAnchor,
@@ -78,6 +81,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             auto_switch: true,
+            override_radial: None,
             hud_enabled: true,
             hud_anchor: ScreenAnchor::BottomCenter,
             radial_anchor: ScreenAnchor::Center,
@@ -210,6 +214,24 @@ impl AdaptiveTriggerProfile {
     }
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GuideMethod {
+    #[default]
+    Auto,
+    Native,
+    Disabled,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LiveParams {
+    pub rumble_percent: u8,
+    pub speaker_volume: i8,
+    pub audio_to_haptics: AudioToHapticsConfig,
+    pub adaptive_triggers: AdaptiveTriggerProfile,
+    pub override_native_triggers: bool,
+    pub lightbar_mode: LightbarMode,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Profile {
@@ -236,6 +258,8 @@ pub struct Profile {
     pub touchpad: TouchpadConfig,
     pub keyboard_preset: KeyboardConfig,
     pub button_map: ButtonMap,
+    pub chords: Vec<ChordBinding>,
+    pub guide_method: GuideMethod,
     pub audio_to_haptics: AudioToHapticsConfig,
     pub radial_trigger: RadialTrigger,
     pub anchor: ScreenAnchor,
@@ -268,6 +292,8 @@ impl Default for Profile {
             touchpad: TouchpadConfig::default(),
             keyboard_preset: KeyboardConfig::desktop_default(),
             button_map: ButtonMap::default(),
+            chords: Vec::new(),
+            guide_method: GuideMethod::Auto,
             audio_to_haptics: AudioToHapticsConfig {
                 enabled: false,
                 gain: 1.0,
@@ -290,6 +316,59 @@ pub struct AppIdentity<'a> {
     pub process_name: Option<&'a str>,
 }
 impl Profile {
+    pub fn live_params(&self) -> LiveParams {
+        LiveParams {
+            rumble_percent: self.rumble_percent,
+            speaker_volume: self.speaker_volume,
+            audio_to_haptics: self.audio_to_haptics,
+            adaptive_triggers: self.adaptive_triggers,
+            override_native_triggers: self.override_native_triggers,
+            lightbar_mode: self.lightbar_mode,
+        }
+    }
+    pub fn set_live_params(&mut self, params: LiveParams) {
+        self.rumble_percent = params.rumble_percent;
+        self.speaker_volume = params.speaker_volume;
+        self.audio_to_haptics = params.audio_to_haptics;
+        self.adaptive_triggers = params.adaptive_triggers;
+        self.override_native_triggers = params.override_native_triggers;
+        self.lightbar_mode = params.lightbar_mode;
+    }
+
+    pub fn with_parameters_from(&self, source: &Self) -> Self {
+        Self {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            is_global: self.is_global,
+            foreground_only: self.foreground_only,
+            steam_app_ids: self.steam_app_ids.clone(),
+            niri_app_ids: self.niri_app_ids.clone(),
+            process_names: self.process_names.clone(),
+            ..source.clone()
+        }
+    }
+
+    pub fn has_shortcuts(&self) -> bool {
+        self.button_map
+            .bindings
+            .iter()
+            .any(|b| b.hybrid_key.is_some() || b.combo_hybrid.is_some() || b.hold_hybrid.is_some())
+            || self.chords.iter().any(|c| c.target_key.is_some())
+            || self
+                .touchpad
+                .swipe_targets
+                .iter()
+                .any(|s| matches!(s, SwipeAction::Key(_)))
+    }
+
+    pub(crate) fn binds(&self, source: u32) -> bool {
+        self.button_map.binds(source)
+            || self
+                .chords
+                .iter()
+                .any(|c| [c.key_a, c.key_b].contains(&(source.trailing_zeros() as u8)))
+    }
+
     pub fn reset_parameters(&mut self) {
         *self = Self {
             id: std::mem::take(&mut self.id),
@@ -315,7 +394,7 @@ impl Profile {
             Transport::Bluetooth => self.bt_mode = mode,
         }
     }
-    fn matches(&self, app: &AppIdentity<'_>) -> bool {
+    pub fn matches(&self, app: &AppIdentity<'_>) -> bool {
         app.steam_app_id
             .is_some_and(|id| self.steam_app_ids.contains(&id))
             || app
@@ -338,6 +417,21 @@ impl Default for ProfileStore {
         }
     }
 }
+pub fn validate_audio(config: &AudioToHapticsConfig) -> Result<(), String> {
+    if !config.gain.is_finite()
+        || config.gain < 0.0
+        || !(80..=300).contains(&config.lowpass_hz)
+        || !(0.0..=1.0).contains(&config.threshold)
+        || config.highpass_hz.is_some_and(|hz| hz >= config.lowpass_hz)
+        || config
+            .stereo_separation
+            .is_some_and(|s| !(0.0..=1.0).contains(&s))
+    {
+        return Err("invalid audio parameters".into());
+    }
+    Ok(())
+}
+
 impl ProfileStore {
     /// Within each priority class, the first configured profile wins.
     pub fn resolve(
@@ -365,7 +459,39 @@ impl ProfileStore {
             if p.id.is_empty() || self.profiles[..i].iter().any(|other| other.id == p.id) {
                 return Err(bad("empty or duplicate profile id"));
             }
-            if p.rumble_percent > 100
+            validate_audio(&p.audio_to_haptics).map_err(|_| bad("invalid audio parameters"))?;
+            if p.chords.len() > 6
+                || p.chords.iter().any(|c| {
+                    c.key_a == c.key_b
+                        || usize::from(c.key_a.max(c.key_b)) >= BUTTONS
+                        || (c.target_button != 0) == c.target_key.is_some()
+                        || c.target_button >= (1 << BUTTONS)
+                        || c.target_key.is_some_and(|k| !k.valid())
+                })
+            {
+                return Err(bad("invalid chord"));
+            }
+            if p.keyboard_preset
+                .bindings
+                .iter()
+                .any(|b| matches!(b,Some(KeyBinding::Key(code)) if !valid_key(*code)))
+                || p.button_map
+                    .bindings
+                    .iter()
+                    .flat_map(|b| [b.hybrid_key, b.combo_hybrid, b.hold_hybrid])
+                    .flatten()
+                    .any(|k| !k.valid())
+                || p.touchpad
+                    .swipe_targets
+                    .iter()
+                    .any(|s| matches!(s,SwipeAction::Key(k) if !k.valid()))
+            {
+                return Err(bad("invalid key or modifiers"));
+            }
+            if p.id.len() > 256
+                || p.name.trim().is_empty()
+                || p.name.len() > 256
+                || p.rumble_percent > 100
                 || !(-1..=100).contains(&p.speaker_volume)
                 || !(20..=250).contains(&p.touchpad.sensitivity_percent)
                 || p.touchpad.inertia_percent > 100

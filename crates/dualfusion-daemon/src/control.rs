@@ -8,8 +8,9 @@ use crate::{
 };
 use dualfusion_core::{
     AppSettings, Profile, ProfileStore, RawFrame, Transport as Link,
+    gyro::GyroCalibration,
     mapping::KeyboardConfig,
-    profiles::{AdaptiveTriggerProfile, AppIdentity},
+    profiles::{AdaptiveTriggerProfile, AppIdentity, validate_audio},
     radial::RadialSession,
     telemetry::{LatencyHistogram, OpsFrame},
     touchpad::TouchpadMode,
@@ -30,6 +31,14 @@ use tokio::sync::broadcast;
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Extra {
+    GetControlMeta,
+    ProfileExport {
+        profile_id: Option<String>,
+    },
+    ProfileImport {
+        json: String,
+        target_profile_id: Option<String>,
+    },
     GetAppSettings,
     SetAppSettings {
         patch: Value,
@@ -206,21 +215,6 @@ fn dto(effect: Effect) -> AdaptiveTriggerDto {
     }
 }
 
-fn validate_audio(config: &AudioToHapticsConfig) -> Result<()> {
-    if !config.gain.is_finite()
-        || config.gain < 0.0
-        || !(80..=300).contains(&config.lowpass_hz)
-        || !(0.0..=1.0).contains(&config.threshold)
-        || config.highpass_hz.is_some_and(|hz| hz >= config.lowpass_hz)
-        || config
-            .stereo_separation
-            .is_some_and(|s| !(0.0..=1.0).contains(&s))
-    {
-        return Err("invalid audio parameters".into());
-    }
-    Ok(())
-}
-
 const LOG_CAPACITY: usize = 200;
 
 // Structs merge recursively. Serde's externally tagged enum objects represent
@@ -256,7 +250,63 @@ fn patched<T: serde::Serialize + serde::de::DeserializeOwned>(
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
+fn identity(a: &ForegroundAppInfo) -> AppIdentity<'_> {
+    AppIdentity {
+        steam_app_id: (a.source == ForegroundSource::Steam)
+            .then(|| a.app_id.trim_start_matches("steam:").parse().ok())
+            .flatten(),
+        niri_app_id: (a.source == ForegroundSource::Niri).then_some(&a.app_id),
+        process_name: (a.source == ForegroundSource::Proc).then_some(&a.app_id),
+    }
+}
+
+#[derive(Clone)]
+struct FocusedApp {
+    window: ForegroundAppInfo,
+    steam_id: Option<u32>,
+}
+
+impl FocusedApp {
+    fn identity(&self) -> AppIdentity<'_> {
+        AppIdentity {
+            steam_app_id: self.steam_id,
+            ..identity(&self.window)
+        }
+    }
+
+    // The v1 foreground field can display only one source. Keep Steam
+    // display priority without discarding the focused Niri ID for matching.
+    fn display(mut self) -> ForegroundAppInfo {
+        if let Some(id) = self.steam_id {
+            self.window.source = ForegroundSource::Steam;
+            self.window.app_id = format!("steam:{id}");
+        }
+        self.window
+    }
+}
+
+fn sector_mode(sector: RadialSector) -> Option<OutputMode> {
+    Some(match sector {
+        RadialSector::Xbox360 => OutputMode::Xbox360,
+        RadialSector::Direct => OutputMode::Direct,
+        RadialSector::Ds4 => OutputMode::Ds4,
+        RadialSector::Keyboard => OutputMode::Keyboard,
+        RadialSector::VirtualDs5 => OutputMode::VirtualDs5,
+        RadialSector::None => return None,
+    })
+}
+
 pub struct Control {
+    editing: String,
+    epoch: u64,
+    state_revision: u64,
+    quick_remap_seq: u64,
+    radial_close_seq: u64,
+    residents: Vec<ForegroundAppInfo>,
+    running_order: Vec<String>,
+    radial_app: Option<FocusedApp>,
+    slider_dirty: bool,
+    stationary: VecDeque<[i16; 3]>,
     pub bus: Arc<Bus>,
     pub logs: broadcast::Sender<OpsFrame>,
     history: VecDeque<OpsLogEntry>,
@@ -306,7 +356,19 @@ impl Control {
             logs: broadcast::channel(256).0,
             history: VecDeque::with_capacity(LOG_CAPACITY),
             start: Instant::now(),
-            override_radial: settings.is_some(),
+            editing: profile.id.clone(),
+            epoch: 0,
+            state_revision: 0,
+            quick_remap_seq: 0,
+            radial_close_seq: 0,
+            residents: Vec::new(),
+            running_order: Vec::new(),
+            radial_app: None,
+            slider_dirty: false,
+            stationary: VecDeque::with_capacity(64),
+            override_radial: settings
+                .as_ref()
+                .is_some_and(|s| s.override_radial.unwrap_or(true)),
             settings: settings.unwrap_or_default(),
             mock,
             mock_jspoll: false,
@@ -355,29 +417,104 @@ impl Control {
             .skip(self.history.len().saturating_sub(limit))
     }
 
-    fn follow_focus(&mut self, apps: &[ForegroundAppInfo]) -> Result<()> {
-        fn identity(a: &ForegroundAppInfo) -> AppIdentity<'_> {
-            AppIdentity {
-                steam_app_id: (a.source == ForegroundSource::Steam)
-                    .then(|| a.app_id.trim_start_matches("steam:").parse().ok())
-                    .flatten(),
-                niri_app_id: (a.source == ForegroundSource::Niri).then_some(&a.app_id),
-                process_name: (a.source == ForegroundSource::Proc).then_some(&a.app_id),
+    fn focused_app(&self) -> Option<FocusedApp> {
+        let window = self.foreground.current()?;
+        let steam_id = if window.source == ForegroundSource::Niri && window.pid.is_some() {
+            self.residents
+                .iter()
+                .find(|app| app.source == ForegroundSource::Steam && app.pid == window.pid)
+                .and_then(|app| identity(app).steam_app_id)
+        } else {
+            identity(&window).steam_app_id
+        };
+        Some(FocusedApp { window, steam_id })
+    }
+
+    fn follow_focus(&mut self) -> Result<()> {
+        let foreground = self.focused_app();
+        let focus = foreground.as_ref().map(FocusedApp::identity);
+        let profiles = &self.store.profiles;
+        let focused = profiles
+            .iter()
+            .find(|p| !p.is_global && focus.as_ref().is_some_and(|app| p.matches(app)));
+        let mut running = Vec::new();
+        for p in profiles
+            .iter()
+            .filter(|p| !p.is_global && !p.foreground_only)
+        {
+            if self.residents.iter().any(|a| p.matches(&identity(a))) || focused == Some(p) {
+                running.push(p.id.clone());
             }
+        }
+        self.running_order.retain(|id| running.contains(id));
+        for id in running {
+            if !self.running_order.contains(&id) {
+                self.running_order.push(id);
+            }
+        }
+        if let Some(p) = focused.filter(|p| !p.foreground_only) {
+            self.running_order.retain(|id| *id != p.id);
+            self.running_order.insert(0, p.id.clone());
         }
         if !self.settings.auto_switch {
             return Ok(());
         }
-        let foreground = self.foreground.current();
-        let focus = foreground.as_ref().map(identity);
-        let residents = apps.iter().map(identity).collect::<Vec<_>>();
-        if let Some(p) = self.store.resolve(focus.as_ref(), &residents)
+        let selected = focused
+            .or_else(|| {
+                self.running_order
+                    .first()
+                    .and_then(|id| profiles.iter().find(|p| p.id == *id))
+            })
+            .or_else(|| profiles.iter().find(|p| p.is_global));
+        if let Some(p) = selected
             && p.id != self.profile.id
         {
             self.select(p.clone())?;
         }
         Ok(())
     }
+
+    fn set_radial_open(&mut self, open: bool) {
+        if self.radial.open == open {
+            return;
+        }
+        if open {
+            self.radial_app = self.focused_app();
+        } else {
+            self.radial_close_seq += 1;
+        }
+        self.state_revision += 1;
+        self.radial.open = open;
+    }
+
+    // Expose edges even if a close and reopen fall between state snapshots.
+    // The extra JSON fields are ignored by typed v1 clients.
+    pub fn add_control_meta(&self, data: &mut Value) {
+        data["quick_remap_seq"] = self.quick_remap_seq.into();
+        data["radial_open"] = self.radial.open.into();
+        data["radial_close_seq"] = self.radial_close_seq.into();
+        data["state_revision"] = self.state_revision.into();
+    }
+
+    fn quick_remap(&mut self) {
+        self.quick_remap_seq += 1;
+        self.state_revision += 1;
+        self.action("quick_remap");
+    }
+
+    fn gyro_sample(&mut self, raw: RawFrame) {
+        // 16.4 counts per degree/s. Reject moving windows rather than
+        // persisting a recent turn as a large stationary offset.
+        if raw.is_basic_bt || raw.gyro.iter().any(|v| v.unsigned_abs() > 82) {
+            self.stationary.clear();
+        } else {
+            if self.stationary.len() == 64 {
+                self.stationary.pop_front();
+            }
+            self.stationary.push_back(raw.gyro);
+        }
+    }
+
     pub fn drain(&mut self) {
         if self.poll_job.as_ref().is_some_and(|job| job.is_finished()) {
             self.poll_error = self
@@ -390,11 +527,6 @@ impl Control {
                 .map(|e| e.to_string());
             self.polling = LatencyHistogram::default();
         }
-        if let Some(apps) = self.foreground.changes()
-            && let Err(e) = self.follow_focus(&apps)
-        {
-            self.warning = Some(e);
-        }
         if !self.mock {
             self.muted = self
                 .bus
@@ -405,10 +537,12 @@ impl Control {
         while let Some(s) = self.bus.frames.pop() {
             if s.id != self.id || matches!(s.time, SampleTime::Stale) {
                 self.polling = LatencyHistogram::default();
+                self.stationary.clear();
                 self.id = s.id;
             }
             if let SampleTime::Frame(time) = s.time {
                 self.polling.record(time);
+                self.gyro_sample(s.raw);
             }
             self.raw = s.raw;
             self.diag = s.diag;
@@ -416,8 +550,11 @@ impl Control {
                 self.record(log.to_ipc());
                 let _ = self.logs.send(log);
             }
+            if s.epoch != self.epoch {
+                continue;
+            }
             if let Some(w) = s.wheel {
-                self.radial.open = w.open;
+                self.set_radial_open(w.open);
                 self.radial.highlighted_sector = w.sector;
                 self.radial.right_stick_angle_deg = w.angle;
                 self.radial.right_stick_magnitude = w.magnitude;
@@ -427,14 +564,15 @@ impl Control {
                 self.radial.slider_value = w.value;
                 self.radial.battery = self.battery();
             } else {
-                self.radial.open = false;
+                self.set_radial_open(false);
                 self.radial.battery = None;
             }
+        }
+        while let Some(s) = self.bus.actions.pop() {
             if s.tap && self.mock {
                 self.muted = !self.muted;
-                self.audio.mute(&self.target, self.muted);
             }
-            let a = s.actions;
+            let a = s.changes;
             self.paused ^= a.toggle_pause;
             self.hide ^= a.toggle_hide;
             if a.toggle_pause {
@@ -443,8 +581,15 @@ impl Control {
             if a.toggle_hide {
                 self.action(format!("hide_physical: {}", self.hide));
             }
+            if a.quick_remap {
+                self.quick_remap();
+            }
+            if s.epoch != self.epoch {
+                continue;
+            }
             if let Some(mode) = a.confirm {
-                self.profile.set_mode(self.link(), mode);
+                self.profile.set_mode(s.transport, mode);
+                self.slider_dirty = true;
                 self.action(format!("mode: {mode:?}"));
             }
             if let Some((target, value)) = a.slider {
@@ -453,18 +598,43 @@ impl Control {
                     SliderTarget::SpeakerVol => self.profile.speaker_volume = value.round() as i8,
                     SliderTarget::A2hGain => self.profile.audio_to_haptics.gain = value,
                 }
-                self.audio
-                    .configure(&self.profile.audio_to_haptics, self.profile.speaker_volume);
+                self.slider_dirty = true;
+                if target != SliderTarget::Rumble {
+                    self.audio
+                        .configure(&self.profile.audio_to_haptics, self.profile.speaker_volume);
+                }
             }
             if a.save_foreground
-                && let Err(e) = self.save_foreground("Foreground".into())
+                && let Err(e) = self.save_radial(s.sector, s.transport)
             {
                 self.warning = Some(e);
             }
-            if a.quick_remap {
-                self.warning = Some("Quick remap requested".into());
+        }
+        // Commit a slider drag once on close, not at the HID report rate.
+        if self.slider_dirty
+            && !self.radial.open
+            && let Err(e) = self.flush_slider()
+        {
+            self.warning = Some(e);
+        }
+        if let Some(apps) = self.foreground.changes() {
+            self.residents = apps;
+            if let Err(e) = self.follow_focus() {
+                self.warning = Some(e);
             }
         }
+    }
+
+    fn flush_slider(&mut self) -> Result<()> {
+        if !self.slider_dirty {
+            return Ok(());
+        }
+        self.slider_dirty = false;
+        let mut next = self.store.clone();
+        if let Some(stored) = next.profiles.iter_mut().find(|p| p.id == self.profile.id) {
+            *stored = self.profile.clone();
+        }
+        self.commit(next, None)
     }
 
     fn link(&self) -> Link {
@@ -533,7 +703,7 @@ impl Control {
             }),
             battery: self.battery(),
             active_profile_id: Some(p.id.clone()),
-            editing_profile_id: Some(p.id.clone()),
+            editing_profile_id: Some(self.editing.clone()),
             wired_mode: p.wired_mode,
             bt_mode: p.bt_mode,
             effective_mode: if self.mock {
@@ -546,7 +716,7 @@ impl Control {
             polling,
             muted: self.muted,
             mute_target: self.target.clone(),
-            foreground: self.foreground.current(),
+            foreground: self.focused_app().map(FocusedApp::display),
             audio_to_haptics: p.audio_to_haptics,
             health_warnings: warnings,
         }
@@ -659,10 +829,13 @@ impl Control {
     }
 
     fn save_settings(&mut self, settings: AppSettings) -> Result<Value> {
-        let update = !self.override_radial
-            || settings.radial_trigger != self.settings.radial_trigger
-            || settings.radial_anchor != self.settings.radial_anchor
-            || settings.slider_target != self.settings.slider_target;
+        let override_radial = settings.override_radial.unwrap_or(true);
+        let update = override_radial
+            && (!self.override_radial
+                || settings.radial_trigger != self.settings.radial_trigger
+                || settings.radial_anchor != self.settings.radial_anchor
+                || settings.slider_target != self.settings.slider_target);
+        let reselect = settings.auto_switch && !self.settings.auto_switch;
         if update {
             self.check_capacity()?;
         }
@@ -670,7 +843,8 @@ impl Control {
             settings.save(dir).map_err(|e| e.to_string())?;
         }
         self.settings = settings;
-        self.override_radial = true;
+        self.override_radial = override_radial;
+        self.state_revision += 1;
         self.configure_audio();
         if update {
             self.send(Update::Radial(
@@ -680,24 +854,39 @@ impl Control {
             ))?;
             self.sync_radial();
         }
+        if reselect {
+            self.follow_focus()?;
+        }
         self.action("app settings updated");
         Ok(json!(self.settings))
     }
 
     fn apply(&mut self, profile: Profile) -> Result<()> {
-        self.send(Update::Profile(Box::new(self.effective(&profile))))?;
+        let mut live = self.profile.clone();
+        live.set_live_params(profile.live_params());
+        if live == profile {
+            self.send(Update::LiveParams(profile.live_params()))?;
+        } else {
+            self.send(Update::Profile(Box::new(self.effective(&profile))))?;
+            self.epoch += 1;
+            self.set_radial_open(false);
+            self.radial.highlighted_sector = RadialSector::None;
+            self.radial_app = None;
+        }
+        if self.profile.audio_to_haptics != profile.audio_to_haptics
+            || self.profile.speaker_volume != profile.speaker_volume
+        {
+            self.audio
+                .configure(&profile.audio_to_haptics, profile.speaker_volume);
+        }
         self.profile = profile;
-        self.radial.open = false;
-        self.radial.highlighted_sector = RadialSector::None;
         self.sync_radial();
-        self.audio
-            .configure(&self.profile.audio_to_haptics, self.profile.speaker_volume);
         Ok(())
     }
 
     fn lookup(&self, id: Option<&str>) -> Result<&Profile> {
-        match id {
-            Some(id) if id != self.profile.id => self
+        match id.unwrap_or(&self.editing) {
+            id if id != self.profile.id => self
                 .store
                 .profiles
                 .iter()
@@ -708,12 +897,9 @@ impl Control {
     }
 
     fn select(&mut self, profile: Profile) -> Result<()> {
-        let previous = self.profile.clone();
+        self.flush_slider()?;
         self.apply(profile)?;
-        // Preserve unsaved mode/slider changes across manual and automatic switches.
-        if let Some(last) = self.store.profiles.iter_mut().find(|p| p.id == previous.id) {
-            *last = previous;
-        }
+        self.state_revision += 1;
         self.action(format!(
             "profile selected: {:?}",
             self.profile.mode(self.link())
@@ -732,13 +918,25 @@ impl Control {
         }
         if let Some(profile) = active {
             self.apply(profile)?;
+            self.slider_dirty = false;
         }
         self.store = next;
+        self.state_revision += 1;
         Ok(())
     }
 
     fn persist(&mut self, profile: Profile) -> Result<()> {
         let mut next = self.store.clone();
+        let reselect = next
+            .profiles
+            .iter()
+            .find(|p| p.id == profile.id)
+            .is_none_or(|old| {
+                old.foreground_only != profile.foreground_only
+                    || old.steam_app_ids != profile.steam_app_ids
+                    || old.niri_app_ids != profile.niri_app_ids
+                    || old.process_names != profile.process_names
+            });
         if let Some(existing) = next.profiles.iter_mut().find(|p| p.id == profile.id) {
             if existing.is_global != profile.is_global {
                 return Err("cannot change global role".into());
@@ -751,6 +949,9 @@ impl Control {
             next.profiles.push(profile.clone());
         }
         self.commit(next, (profile.id == self.profile.id).then_some(profile))?;
+        if reselect {
+            self.follow_focus()?;
+        }
         self.action("profile saved");
         Ok(())
     }
@@ -771,6 +972,10 @@ impl Control {
             None
         };
         self.commit(next, fallback)?;
+        if self.editing == id {
+            self.editing = self.profile.id.clone();
+        }
+        self.follow_focus()?;
         self.action("profile deleted");
         Ok(())
     }
@@ -791,29 +996,66 @@ impl Control {
         if name.trim().is_empty() || name.len() > 256 {
             return Err("invalid profile name".into());
         }
+        let app = self.focused_app().ok_or("no foreground application")?;
+        self.save_for_app(app, name, self.profile.clone())
+    }
+
+    fn save_radial(&mut self, sector: RadialSector, transport: Link) -> Result<()> {
         let app = self
-            .foreground
-            .current()
-            .ok_or("no foreground application")?;
+            .radial_app
+            .clone()
+            .ok_or("no foreground application when radial opened")?;
         let mut p = self.profile.clone();
+        if let Some(mode) = sector_mode(sector) {
+            p.set_mode(transport, mode);
+        }
+        self.save_for_app(app, "Foreground".into(), p)
+    }
+
+    fn save_for_app(&mut self, app: FocusedApp, name: String, mut p: Profile) -> Result<()> {
+        if let Some(existing) = self
+            .store
+            .profiles
+            .iter()
+            .find(|p| !p.is_global && p.matches(&app.identity()))
+        {
+            return self.persist(existing.with_parameters_from(&p));
+        }
+        let ids = app.identity();
         p.name = name;
-        p.id = format!("fg:{}", app.app_id);
+        p.id = match ids.steam_app_id {
+            Some(id) => format!("fg:steam:{id}"),
+            None => format!("fg:{}", app.window.app_id),
+        };
+        if self.store.profiles.iter().any(|other| other.id == p.id) {
+            return Err("foreground profile id already in use".into());
+        }
         p.is_global = false;
         p.foreground_only = true;
-        p.steam_app_ids.clear();
-        p.niri_app_ids.clear();
-        p.process_names.clear();
-        match app.source {
-            ForegroundSource::Niri => p.niri_app_ids.push(app.app_id),
-            ForegroundSource::Steam => p.steam_app_ids.push(
-                app.app_id
-                    .trim_start_matches("steam:")
-                    .parse()
-                    .map_err(|_| "invalid Steam id")?,
-            ),
-            ForegroundSource::Proc => p.process_names.push(app.app_id),
-        }
+        p.steam_app_ids = ids.steam_app_id.into_iter().collect();
+        p.niri_app_ids = ids.niri_app_id.into_iter().map(str::to_owned).collect();
+        p.process_names = ids.process_name.into_iter().map(str::to_owned).collect();
         self.persist(p)
+    }
+
+    fn set_mic(&mut self, target: MuteTarget, desired: Option<bool>) -> Result<()> {
+        if let MuteTarget::NamedTarget(name) = &target
+            && (name.is_empty()
+                || name.starts_with('@')
+                || name.len() >= 512
+                || name.contains('\0'))
+        {
+            return Err("invalid PipeWire node name".into());
+        }
+        self.check_capacity()?;
+        let muted = self.audio.mic(&target, desired)?;
+        if desired.is_some_and(|requested| requested != muted) {
+            return Err("microphone mute readback mismatch".into());
+        }
+        self.send(Update::Mute(muted))?;
+        self.target = target;
+        self.muted = muted;
+        Ok(())
     }
 
     fn test(&mut self, kind: Option<TestKind>, duration: u32) -> Result<()> {
@@ -935,9 +1177,50 @@ impl Control {
     fn extra(&mut self, id: u64, extra: Extra) -> Result<Value> {
         let ok = |data: Value| json!({"id":id, "status":"ok", "data":data});
         let inject = match extra {
+            Extra::GetControlMeta => {
+                let mut meta = json!({});
+                self.add_control_meta(&mut meta);
+                return Ok(ok(meta));
+            }
+            Extra::ProfileExport { profile_id } => {
+                let profile = self.lookup(profile_id.as_deref())?;
+                let json = serde_json::to_string_pretty(profile).map_err(|e| e.to_string())?;
+                let response = ok(json!({"json":json}));
+                encode_line(&response).map_err(|e| e.to_string())?;
+                return Ok(response);
+            }
+            Extra::ProfileImport {
+                json,
+                target_profile_id,
+            } => {
+                let document: Value = serde_json::from_str(&json).map_err(|e| e.to_string())?;
+                if ![
+                    "id",
+                    "name",
+                    "is_global",
+                    "button_map",
+                    "keyboard_preset",
+                    "audio_to_haptics",
+                ]
+                .iter()
+                .all(|k| document.get(k).is_some())
+                {
+                    return Err("expected an exported profile".into());
+                }
+                let mut p: Profile = serde_json::from_value(document).map_err(|e| e.to_string())?;
+                if let Some(id) = target_profile_id {
+                    p = self.lookup(Some(&id))?.with_parameters_from(&p);
+                }
+                self.persist(p.clone())?;
+                return Ok(ok(json!(p)));
+            }
             Extra::GetAppSettings => return Ok(ok(json!(self.settings))),
             Extra::SetAppSettings { patch } => {
-                let settings = patched(&self.settings, patch)?;
+                let radial = ["radial_trigger", "radial_anchor", "slider_target"]
+                    .iter()
+                    .any(|key| patch.get(key).is_some());
+                let mut settings: AppSettings = patched(&self.settings, patch)?;
+                settings.override_radial = Some(self.override_radial || radial);
                 return self.save_settings(settings).map(ok);
             }
             Extra::ResetAppSettings => return self.save_settings(AppSettings::default()).map(ok),
@@ -946,6 +1229,7 @@ impl Control {
             }
             Extra::ProfileSelect { profile_id } => {
                 self.select(self.lookup(Some(&profile_id))?.clone())?;
+                self.editing = profile_id;
                 return Ok(ok(json!(self.profile)));
             }
             Extra::ProfileDelete { profile_id } => {
@@ -998,12 +1282,15 @@ impl Control {
             Extra::CalibrateGyro { reset } => {
                 let bias = if reset == Some(true) {
                     [0.0; 3]
-                } else if self.id.is_some() && !self.raw.is_basic_bt {
-                    self.raw.gyro.map(f32::from)
+                } else if self.stationary.len() >= 32 || (self.mock && !self.stationary.is_empty())
+                {
+                    let mut cal = GyroCalibration::default();
+                    for &v in &self.stationary {
+                        cal.push(v);
+                    }
+                    cal.bias().unwrap()
                 } else {
-                    return Err(
-                        "no full gyro sample; connect a controller and hold it still".into(),
-                    );
+                    return Err("hold controller still for 32 full gyro samples".into());
                 };
                 let mut p = self.profile.clone();
                 p.gyro.bias = bias;
@@ -1045,6 +1332,7 @@ impl Control {
             Extra::ClearGlobalTriggers => {
                 self.send(Update::Global(None))?;
                 self.global = None;
+                self.state_revision += 1;
                 return Ok(ok(Value::Null));
             }
             Extra::GetBtDebug => {
@@ -1054,17 +1342,8 @@ impl Control {
                 return Ok(json!({"id":id,"status":"ok","data":data}));
             }
             Extra::MuteTarget { target } => {
-                if let MuteTarget::NamedTarget(name) = &target
-                    && (name.is_empty()
-                        || name.starts_with('@')
-                        || name.len() >= 512
-                        || name.contains('\0'))
-                {
-                    return Err("invalid PipeWire node name".into());
-                }
-                self.audio.bind(&target);
-                self.target = target;
-                return Ok(json!(IpcResponse::Ok { id }));
+                self.set_mic(target, None)?;
+                return Ok(ok(json!({"muted":self.muted})));
             }
             Extra::AudioRoute { headset } => {
                 self.bus
@@ -1083,7 +1362,9 @@ impl Control {
                         "steam_app_ids": p.steam_app_ids, "niri_app_ids": p.niri_app_ids, "process_names": p.process_names
                     })
                 }).collect();
-                return Ok(json!({"id":id,"status":"ok","profiles":profiles,"data":profiles}));
+                let response = json!({"id":id,"status":"ok","profiles":profiles,"data":profiles});
+                encode_line(&response).map_err(|e| e.to_string())?;
+                return Ok(response);
             }
             Extra::SpeakerTest { duration_ms } => {
                 self.test(None, duration_ms)?;
@@ -1132,6 +1413,7 @@ impl Control {
                     data: self.state()
                 });
                 // Optional fields for the CLI, ignored by older v1 readers.
+                self.add_control_meta(&mut result["data"]);
                 result["data"]["poll_info"] = self.poll_info();
                 result["data"]["global_triggers"] = json!(self.global);
                 result["data"]["rumble_percent"] = p.rumble_percent.into();
@@ -1147,8 +1429,8 @@ impl Control {
                     ModeTransport::Usb => Link::Usb,
                     ModeTransport::Bluetooth => Link::Bluetooth,
                 };
-                self.send(Update::Mode(t, mode))?;
-                self.profile.set_mode(t, mode);
+                p.set_mode(t, mode);
+                self.persist(p)?;
                 self.action(format!("mode {t:?}: {mode:?}"));
             }
             IpcRequest::SetPaused { paused } => {
@@ -1166,33 +1448,20 @@ impl Control {
                     return Err("invalid rumble percentage".into());
                 }
                 p.rumble_percent = percent;
-                self.apply(p)?;
+                self.persist(p)?;
             }
             IpcRequest::SetSpeakerVolume { percent } => {
                 if percent > 100 {
                     return Err("invalid speaker percentage".into());
                 }
                 p.speaker_volume = percent as i8;
-                self.apply(p)?;
+                self.persist(p)?;
             }
-            IpcRequest::SetMicMute { muted, target } => {
-                if let MuteTarget::NamedTarget(name) = &target
-                    && (name.is_empty()
-                        || name.starts_with('@')
-                        || name.len() >= 512
-                        || name.contains('\0'))
-                {
-                    return Err("invalid PipeWire node name".into());
-                }
-                self.send(Update::Mute(muted))?;
-                self.muted = muted;
-                self.target = target;
-                self.audio.mute(&self.target, muted);
-            }
+            IpcRequest::SetMicMute { muted, target } => self.set_mic(target, Some(muted))?,
             IpcRequest::SetAudioToHaptics { config } => {
                 validate_audio(&config)?;
                 p.audio_to_haptics = config;
-                self.apply(p)?;
+                self.persist(p)?;
             }
             IpcRequest::SetTriggers {
                 scope,
@@ -1209,10 +1478,12 @@ impl Control {
                     TriggerScope::Global => {
                         self.send(Update::Global(Some(triggers)))?;
                         self.global = Some(triggers);
+                        self.state_revision += 1;
                     }
                     TriggerScope::Profile => {
-                        p.adaptive_triggers = triggers;
-                        self.apply(p)?;
+                        let mut editing = self.lookup(None)?.clone();
+                        editing.adaptive_triggers = triggers;
+                        self.persist(editing)?;
                     }
                 }
                 self.action(format!("trigger preset: {scope:?}, sync={sync}"));
@@ -1271,20 +1542,16 @@ impl Control {
                     self.hide = !self.hide;
                     self.action(format!("hide_physical: {}", self.hide));
                 }
-                RadialAction::SaveForForeground => self.save_foreground("Foreground".into())?,
-                RadialAction::QuickRemap => self.warning = Some("Quick remap requested".into()),
+                RadialAction::SaveForForeground => {
+                    self.save_radial(self.radial.highlighted_sector, self.link())?
+                }
+                RadialAction::QuickRemap => self.quick_remap(),
                 RadialAction::Confirm => {
-                    let mode = match self.radial.highlighted_sector {
-                        RadialSector::Xbox360 => OutputMode::Xbox360,
-                        RadialSector::Direct => OutputMode::Direct,
-                        RadialSector::Ds4 => OutputMode::Ds4,
-                        RadialSector::Keyboard => OutputMode::Keyboard,
-                        RadialSector::VirtualDs5 => OutputMode::VirtualDs5,
-                        RadialSector::None => return Err("no selected sector".into()),
-                    };
+                    let mode =
+                        sector_mode(self.radial.highlighted_sector).ok_or("no selected sector")?;
                     let t = self.link();
-                    self.send(Update::Mode(t, mode))?;
-                    self.profile.set_mode(t, mode);
+                    p.set_mode(t, mode);
+                    self.persist(p)?;
                     self.action(format!("mode {t:?}: {mode:?}"));
                     self.send(Update::Inject(Injection::Radial(false)))?;
                 }
@@ -1300,7 +1567,7 @@ mod tests {
     use crate::traits::{NoAudio, NoForeground};
 
     #[test]
-    fn steam_focus_switches_profile_and_restores_unsaved_global_mode() {
+    fn steam_focus_switches_profile_and_restores_persisted_global_mode() {
         struct Focus(Option<ForegroundAppInfo>);
         impl ForegroundMonitor for Focus {
             fn current(&self) -> Option<ForegroundAppInfo> {
@@ -1330,19 +1597,22 @@ mod tests {
             }))),
         )
         .unwrap();
-        hub.profile.wired_mode = OutputMode::Keyboard;
+        hub.request(
+            1,
+            json!({"id":1,"op":"set_mode","mode":"keyboard","transport":"usb"}),
+        )
+        .unwrap();
         hub.save_settings(AppSettings {
             auto_switch: false,
             ..AppSettings::default()
         })
         .unwrap();
-        hub.follow_focus(&[]).unwrap();
+        hub.follow_focus().unwrap();
         assert_eq!(hub.state().wired_mode, OutputMode::Keyboard);
         hub.save_settings(AppSettings::default()).unwrap();
-        hub.follow_focus(&[]).unwrap();
         assert_eq!(hub.state().wired_mode, OutputMode::Xbox360);
         hub.foreground = Box::new(NoForeground);
-        hub.follow_focus(&[]).unwrap();
+        hub.follow_focus().unwrap();
         assert_eq!(hub.state().wired_mode, OutputMode::Keyboard);
     }
 
@@ -1438,6 +1708,11 @@ mod tests {
         hub.raw.is_basic_bt = true;
         assert!(hub.request(1, sample.clone()).is_err());
         hub.raw.is_basic_bt = false;
+        assert!(hub.request(1, sample.clone()).is_err());
+        for i in 0..32 {
+            hub.raw.gyro = [-18, if i % 2 == 0 { 26 } else { 28 }, 9];
+            hub.gyro_sample(hub.raw);
+        }
         hub.request(1, sample).unwrap();
         let Some(Update::Profile(active)) = hub.bus.commands.pop() else {
             panic!("missing calibration")
@@ -1447,6 +1722,222 @@ mod tests {
         hub.request(1, json!({"op":"calibrate_gyro","reset":true}))
             .unwrap();
         assert_eq!(hub.profile.gyro.bias, [0.0; 3]);
+    }
+
+    #[test]
+    fn focus_mru_editing_and_radial_save_preserve_identity() {
+        struct Focus(ForegroundAppInfo);
+        impl ForegroundMonitor for Focus {
+            fn current(&self) -> Option<ForegroundAppInfo> {
+                Some(self.0.clone())
+            }
+        }
+        let app = |name: &str| ForegroundAppInfo {
+            source: ForegroundSource::Niri,
+            app_id: name.into(),
+            title: name.into(),
+            pid: None,
+        };
+        let mut hub = control();
+        hub.residents = vec![app("one"), app("two")];
+        for name in ["one", "two"] {
+            hub.foreground = Box::new(Focus(app(name)));
+            hub.persist(Profile {
+                id: name.into(),
+                name: name.into(),
+                is_global: false,
+                foreground_only: false,
+                niri_app_ids: vec![name.into(), format!("{name}.extra")],
+                process_names: vec!["game".into()],
+                ..Default::default()
+            })
+            .unwrap();
+            assert_eq!(hub.profile.id, name);
+        }
+        hub.foreground = Box::new(Focus(app("menu")));
+        hub.follow_focus().unwrap();
+        assert_eq!(hub.profile.id, "two");
+        assert_eq!(hub.state().editing_profile_id.as_deref(), Some("global"));
+        hub.request(
+            1,
+            json!({"op":"profile_patch","patch":{"rumble_percent":31}}),
+        )
+        .unwrap();
+        assert_eq!(hub.profile.rumble_percent, 100);
+        assert_eq!(hub.lookup(Some("global")).unwrap().rumble_percent, 31);
+        hub.radial_app = Some(FocusedApp {
+            window: app("one"),
+            steam_id: None,
+        });
+        hub.save_radial(RadialSector::Ds4, Link::Usb).unwrap();
+        let saved = hub.lookup(Some("one")).unwrap();
+        assert_eq!(saved.name, "one");
+        assert!(!saved.foreground_only);
+        assert_eq!(saved.niri_app_ids, ["one", "one.extra"]);
+        assert_eq!(saved.process_names, ["game"]);
+        assert_eq!(saved.wired_mode, OutputMode::Ds4);
+        hub.residents.pop();
+        hub.follow_focus().unwrap();
+        assert_eq!(hub.profile.id, "one");
+    }
+
+    #[test]
+    fn steam_and_niri_foreground_only_rules_match_the_same_window() {
+        struct Focus;
+        impl ForegroundMonitor for Focus {
+            fn current(&self) -> Option<ForegroundAppInfo> {
+                Some(ForegroundAppInfo {
+                    source: ForegroundSource::Niri,
+                    app_id: "game.window".into(),
+                    title: "Game".into(),
+                    pid: Some(42),
+                })
+            }
+        }
+        let mut hub = control();
+        hub.foreground = Box::new(Focus);
+        hub.residents.push(ForegroundAppInfo {
+            source: ForegroundSource::Steam,
+            app_id: "steam:123".into(),
+            title: "Steam".into(),
+            pid: Some(42),
+        });
+        let focused = hub.focused_app().unwrap();
+        assert_eq!(focused.identity().niri_app_id, Some("game.window"));
+        assert_eq!(focused.identity().steam_app_id, Some(123));
+        assert_eq!(hub.state().foreground.unwrap().app_id, "steam:123");
+        hub.store.profiles.push(Profile {
+            id: "game".into(),
+            is_global: false,
+            foreground_only: true,
+            niri_app_ids: vec!["game.window".into()],
+            ..Default::default()
+        });
+        hub.follow_focus().unwrap();
+        assert_eq!(hub.profile.id, "game");
+        hub.store.profiles[1].niri_app_ids.clear();
+        hub.store.profiles[1].steam_app_ids = vec![123];
+        hub.follow_focus().unwrap();
+        assert_eq!(hub.profile.id, "game");
+        hub.residents[0].pid = Some(43);
+        hub.follow_focus().unwrap();
+        assert_eq!(hub.profile.id, "global");
+    }
+
+    #[test]
+    fn appearance_only_settings_do_not_override_profile_radial() {
+        let mut hub = control();
+        hub.profile.radial_trigger = dualfusion_core::radial::RadialTrigger::Disabled;
+        hub.request(
+            1,
+            json!({"op":"set_app_settings","patch":{"language":"en"}}),
+        )
+        .unwrap();
+        assert!(!hub.override_radial);
+        assert!(hub.bus.commands.is_empty());
+        assert_eq!(
+            hub.worker_profile().radial_trigger,
+            hub.profile.radial_trigger
+        );
+    }
+
+    #[test]
+    fn profile_triggers_follow_editing_not_foreground_and_apply_when_active() {
+        let mut hub = control();
+        let request = json!({"id":1,"op":"set_triggers","scope":"profile","sync":false,
+            "left":{"mode":"feedback","position":3,"strength":5},"right":{"mode":"off"}});
+        let game = Profile {
+            id: "game".into(),
+            is_global: false,
+            ..Default::default()
+        };
+        hub.store.profiles.push(game.clone());
+        hub.select(game).unwrap();
+        assert!(matches!(hub.bus.commands.pop(), Some(Update::Profile(_))));
+        hub.request(1, request.clone()).unwrap();
+        let pair = hub.lookup(None).unwrap().adaptive_triggers;
+        assert_eq!(
+            pair.left,
+            Effect::Feedback {
+                start_pos: 3,
+                force: 5
+            }
+        );
+        assert_eq!(pair.right, Effect::Off);
+        assert_eq!(
+            hub.profile.adaptive_triggers,
+            AdaptiveTriggerProfile::default()
+        );
+        assert_eq!(
+            hub.store.profiles[1].adaptive_triggers,
+            AdaptiveTriggerProfile::default()
+        );
+        assert!(hub.bus.commands.is_empty());
+        hub.editing = "game".into();
+        hub.request(1, request).unwrap();
+        assert_eq!(hub.profile.adaptive_triggers, pair);
+        assert!(
+            matches!(hub.bus.commands.pop(),Some(Update::LiveParams(live)) if live.adaptive_triggers==pair)
+        );
+    }
+
+    #[test]
+    fn mic_binding_reads_and_explicit_writes_require_matching_readback() {
+        struct Mic;
+        impl AudioBridge for Mic {
+            fn configure(&mut self, _: &AudioToHapticsConfig, _: i8) {}
+            fn mic(&mut self, target: &MuteTarget, desired: Option<bool>) -> Result<bool> {
+                assert_eq!(*target, MuteTarget::DefaultSystemMic);
+                match desired {
+                    None => Ok(false),
+                    Some(true) => Ok(true),
+                    Some(false) => Ok(true), // node did not accept unmute
+                }
+            }
+            fn test(&mut self, _: Option<TestKind>, _: u32) -> bool {
+                false
+            }
+        }
+        let mut hub = control();
+        hub.audio = Box::new(Mic);
+        hub.bus.audio.muted.store(true, Ordering::Release);
+        let write = |muted: bool| json!({"id":1,"op":"set_mic_mute","target":"default_system_mic","muted":muted});
+        hub.request(1, write(true)).unwrap();
+        assert!(hub.muted);
+        assert_eq!(hub.target, MuteTarget::DefaultSystemMic);
+        assert!(matches!(hub.bus.commands.pop(), Some(Update::Mute(true))));
+        assert!(hub.request(1, write(false)).is_err());
+        assert!(hub.muted);
+        assert!(hub.bus.commands.is_empty());
+        let read = hub
+            .request(1, json!({"op":"mute_target","target":"default_system_mic"}))
+            .unwrap();
+        assert_eq!(read["data"]["muted"], false);
+        assert!(matches!(hub.bus.commands.pop(), Some(Update::Mute(false))));
+    }
+
+    #[test]
+    fn stale_actions_cannot_change_another_profile() {
+        let mut hub = control();
+        hub.select(Profile {
+            id: "new".into(),
+            ..Default::default()
+        })
+        .unwrap();
+        hub.bus.actions.force_push(crate::worker::Action {
+            epoch: 0,
+            transport: Link::Usb,
+            sector: RadialSector::None,
+            tap: false,
+            changes: dualfusion_core::radial::RadialChanges {
+                slider: Some((SliderTarget::Rumble, 0.0)),
+                confirm: Some(OutputMode::Keyboard),
+                ..Default::default()
+            },
+        });
+        hub.drain();
+        assert_eq!(hub.profile.rumble_percent, 100);
+        assert_eq!(hub.profile.wired_mode, OutputMode::Direct);
     }
 
     #[test]

@@ -269,7 +269,7 @@ impl BtPacer {
     fn tick(&mut self, w: &mut impl Write, mail: &Mailbox, audio: &Audio) {
         self.take_state(mail);
         let paused = audio.paused.load(Acquire);
-        let route = Route {
+        let mut route = Route {
             volume: audio.volume.load(Relaxed),
             headset: audio.headset.load(Relaxed),
             duplex: self.codecs.is_some() && audio.mic_enabled(),
@@ -296,6 +296,9 @@ impl BtPacer {
         }
         if paused {
             self.tone.remaining = 0;
+        }
+        if self.tone.remaining > 0 && self.tone.kind.is_none() {
+            route.volume = route.volume.max(25);
         }
         if let Some(until) = self.pulse_until {
             let mut state = OutputState47::default();

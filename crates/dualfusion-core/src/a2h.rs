@@ -42,6 +42,15 @@ impl AudioToHaptics {
         }
     }
 
+    /// Coefficients are prepared off the audio thread. Gain, threshold and
+    /// stereo changes do not interrupt an already-running filter.
+    pub fn reconfigure(&mut self, mut next: Self) {
+        if self.enabled == next.enabled && self.hp_coeff == next.hp_coeff && self.b0 == next.b0 {
+            next.channels = self.channels;
+        }
+        *self = next;
+    }
+
     pub fn set_gain(&mut self, gain: f32) {
         self.gain = f64::from(gain.max(0.0));
     }

@@ -71,16 +71,19 @@ impl Niri {
     }
 }
 
-async fn stream(socket: &Path, tx: &watch::Sender<Option<App>>) -> io::Result<()> {
+type Desktop = (Option<App>, Vec<App>);
+
+async fn stream(socket: &Path, tx: &watch::Sender<Desktop>) -> io::Result<()> {
     let mut client = UnixStream::connect(socket).await?;
     client.write_all(b"\"EventStream\"\n").await?;
     let mut reader = BufReader::new(client).lines();
     let mut state = Niri::default();
     while let Some(line) = reader.next_line().await? {
-        if let Some(focus) = state.event(&line)
-            && *tx.borrow() != focus
-        {
-            tx.send_replace(focus);
+        if let Some(focus) = state.event(&line) {
+            let desktop = (focus, state.windows.values().cloned().collect());
+            if *tx.borrow() != desktop {
+                tx.send_replace(desktop);
+            }
         }
     }
     Ok(())
@@ -351,17 +354,17 @@ async fn exit_event(pid: Option<u32>) {
 }
 
 pub struct Monitors {
-    niri: watch::Receiver<Option<App>>,
+    niri: watch::Receiver<Desktop>,
     processes: watch::Receiver<Vec<App>>,
 }
 impl Monitors {
     pub fn start() -> Self {
-        let (focus, niri) = watch::channel(None);
+        let (focus, niri) = watch::channel(Desktop::default());
         if let Some(path) = env::var_os("NIRI_SOCKET") {
             tokio::spawn(async move {
                 loop {
                     let _ = stream(Path::new(&path), &focus).await;
-                    focus.send_replace(None);
+                    focus.send_replace(Desktop::default());
                     if focus.is_closed() {
                         break;
                     }
@@ -405,20 +408,13 @@ impl Monitors {
 }
 impl ForegroundMonitor for Monitors {
     fn current(&self) -> Option<App> {
-        let apps = self.processes.borrow();
-        if let Some(focus) = self.niri.borrow().as_ref() {
-            if let Some(game) = apps
-                .iter()
-                .find(|app| app.pid == focus.pid && app.source == Source::Steam)
-            {
-                return Some(App {
-                    title: focus.title.clone(),
-                    ..game.clone()
-                });
-            }
-            return Some(focus.clone());
-        }
-        apps.first().cloned()
+        // Keep the actual focused window, even if multiple Niri windows
+        // share a Steam PID. Control joins it with the process snapshot.
+        self.niri
+            .borrow()
+            .0
+            .clone()
+            .or_else(|| self.processes.borrow().first().cloned())
     }
     fn changes(&mut self) -> Option<Vec<App>> {
         let changed = self.niri.has_changed().unwrap_or(false)
@@ -426,8 +422,9 @@ impl ForegroundMonitor for Monitors {
         if !changed {
             return None;
         }
-        self.niri.mark_unchanged();
-        Some(self.processes.borrow_and_update().clone())
+        let mut apps = self.processes.borrow_and_update().clone();
+        apps.extend_from_slice(&self.niri.borrow_and_update().1);
+        Some(apps)
     }
 }
 
@@ -438,7 +435,7 @@ mod tests {
     async fn real_socket_event_stream_handshake() {
         let path = env::temp_dir().join(format!("df-niri-{}.sock", std::process::id()));
         let listener = tokio::net::UnixListener::bind(&path).unwrap();
-        let (tx, mut rx) = watch::channel(None::<App>);
+        let (tx, mut rx) = watch::channel(Desktop::default());
         let peer = async {
             let (mut client, _) = listener.accept().await.unwrap();
             let mut line = String::new();
@@ -449,7 +446,7 @@ mod tests {
             assert_eq!(line, "\"EventStream\"\n");
             client.write_all(b"{\"Ok\":\"Handled\"}\n{\"WindowsChanged\":{\"windows\":[{\"id\":1,\"app_id\":\"demo\",\"is_focused\":true}]}}\n").await.unwrap();
             rx.changed().await.unwrap();
-            assert_eq!(rx.borrow().as_ref().unwrap().app_id, "demo");
+            assert_eq!(rx.borrow().0.as_ref().unwrap().app_id, "demo");
         };
         tokio::time::timeout(Duration::from_secs(3), async {
             let (_, result) = tokio::join!(peer, stream(&path, &tx));
@@ -487,6 +484,53 @@ mod tests {
         assert_eq!(n.event(r#"{"WindowClosed":{"id":7}}"#), Some(None));
         assert_eq!(n.event(r#"{"WindowFocusChanged":{"id":null}}"#), Some(None));
         assert_eq!(n.event(r#"{"WindowsChanged":{"windows":[]}}"#), Some(None));
+    }
+    #[test]
+    fn steam_process_does_not_replace_the_focused_niri_window() {
+        let window = App {
+            source: Source::Niri,
+            app_id: "game.window".into(),
+            title: "Play".into(),
+            pid: Some(42),
+        };
+        let sibling = App {
+            app_id: "launcher".into(),
+            ..window.clone()
+        };
+        let steam = App {
+            source: Source::Steam,
+            app_id: "steam:123".into(),
+            ..window.clone()
+        };
+        let (_desktop, niri) =
+            watch::channel((Some(window.clone()), vec![sibling, window.clone()]));
+        let (_processes, processes) = watch::channel(vec![steam]);
+        let monitor = Monitors { niri, processes };
+        assert_eq!(monitor.current(), Some(window));
+    }
+
+    #[test]
+    fn background_niri_windows_reach_resident_snapshot() {
+        let (tx, niri) = watch::channel(Desktop::default());
+        let (_processes, processes) = watch::channel(Vec::new());
+        let mut monitor = Monitors { niri, processes };
+        let app = |name: &str| App {
+            source: Source::Niri,
+            app_id: name.into(),
+            title: name.into(),
+            pid: None,
+        };
+        tx.send_replace((Some(app("menu")), vec![app("menu"), app("game")]));
+        assert_eq!(monitor.current().unwrap().app_id, "menu");
+        assert!(
+            monitor
+                .changes()
+                .unwrap()
+                .iter()
+                .any(|a| a.app_id == "game")
+        );
+        tx.send_replace((Some(app("menu")), vec![app("menu")]));
+        assert_eq!(monitor.changes().unwrap().len(), 1);
     }
     #[test]
     fn steam_proton_and_reaper_ids_are_exact() {

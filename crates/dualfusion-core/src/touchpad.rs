@@ -1,6 +1,7 @@
+pub use crate::mapping::SwipeAction;
 use crate::{
     axes::{Stick, angle_delta},
-    mapping::{Gesture, KeyboardMouseDelta, MouseButton},
+    mapping::{Gesture, KeyboardMouseDelta, MouseButton, TAP_US},
     seconds,
 };
 use dualfusion_proto::TouchPoint;
@@ -32,6 +33,9 @@ pub struct TouchpadConfig {
     pub dial_region: DialRegion,
     /// Emit one directional hook per two-finger swipe, never call a compositor here.
     pub gestures: bool,
+    /// Up, down, left, right.
+    pub swipe_targets: [SwipeAction; 4],
+    pub touch_split_click: bool,
 }
 impl Default for TouchpadConfig {
     fn default() -> Self {
@@ -44,6 +48,8 @@ impl Default for TouchpadConfig {
             two_finger_scroll: true,
             dial_region: DialRegion::Full,
             gestures: false,
+            swipe_targets: [SwipeAction::None; 4],
+            touch_split_click: false,
         }
     }
 }
@@ -65,6 +71,73 @@ impl Dial {
 }
 
 #[derive(Default)]
+pub(crate) struct Swipe {
+    start: Option<TouchPoint>,
+    fired: bool,
+    pulse: SwipeAction,
+    until: u64,
+}
+impl Swipe {
+    pub fn update(
+        &mut self,
+        cfg: &TouchpadConfig,
+        points: [TouchPoint; 2],
+        click: bool,
+        gesture: Option<Gesture>,
+        now: u64,
+    ) -> SwipeAction {
+        let mut direction = gesture;
+        let mut contacts = points.into_iter().filter(|p| p.active);
+        if cfg.mode != TouchpadMode::Mouse
+            && !click
+            && let Some(p) = contacts.next()
+            && contacts.next().is_none()
+        {
+            if let Some(start) = self.start.filter(|s| s.id == p.id) {
+                if !self.fired {
+                    let dx = i32::from(p.x) - i32::from(start.x);
+                    let dy = i32::from(p.y) - i32::from(start.y);
+                    if dx.abs() >= 280 && dx.abs() * 5 >= dy.abs() * 9 {
+                        direction = Some(if dx < 0 {
+                            Gesture::SwipeLeft
+                        } else {
+                            Gesture::SwipeRight
+                        });
+                    } else if dy.abs() >= 240 && dy.abs() * 5 >= dx.abs() * 9 {
+                        direction = Some(if dy < 0 {
+                            Gesture::SwipeUp
+                        } else {
+                            Gesture::SwipeDown
+                        });
+                    }
+                    self.fired = direction.is_some();
+                }
+            } else {
+                self.start = Some(p);
+                self.fired = false;
+            }
+        } else {
+            self.start = None;
+        }
+        if let Some(dir) = direction {
+            let index = match dir {
+                Gesture::SwipeUp => 0,
+                Gesture::SwipeDown => 1,
+                Gesture::SwipeLeft => 2,
+                Gesture::SwipeRight => 3,
+            };
+            self.pulse = cfg.swipe_targets[index];
+            self.until = now.saturating_add(TAP_US);
+        }
+        if now < self.until {
+            self.pulse
+        } else {
+            SwipeAction::None
+        }
+    }
+}
+
+#[derive(Default)]
 pub struct Touchpad {
     previous: [TouchPoint; 2],
     last_us: Option<u64>,
@@ -81,6 +154,9 @@ pub struct Touchpad {
 }
 
 impl Touchpad {
+    pub(crate) fn cancel_tap(&mut self) {
+        self.tap_start = None;
+    }
     pub fn reset(&mut self) {
         *self = Self::default();
     }

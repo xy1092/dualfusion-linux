@@ -199,14 +199,22 @@ impl Uinput {
 
     pub fn keyboard(&mut self, out: &KeyboardMouseDelta) -> io::Result<()> {
         let mut changed = false;
-        for (word, (&last, &next)) in self.pointer.keys.iter().zip(&out.keys).enumerate() {
-            let mut diff = last ^ next;
-            while diff != 0 {
-                let code = word as u16 * 64 + diff.trailing_zeros() as u16;
-                event(&mut self.file, EV_KEY, code, i32::from(out.key_down(code)))?;
-                diff &= diff - 1;
-                changed = true;
+        // Release old shortcuts before pressing new ones. Within a chord,
+        // modifiers go down first and come up last, regardless of keycode.
+        if self.pointer.keys != out.keys {
+            for (down, modifier) in [(false, false), (false, true), (true, true), (true, false)] {
+                for (word, (&last, &next)) in self.pointer.keys.iter().zip(&out.keys).enumerate() {
+                    let mut diff = if down { next & !last } else { last & !next };
+                    while diff != 0 {
+                        let code = word as u16 * 64 + diff.trailing_zeros() as u16;
+                        if matches!(code, 29 | 42 | 54 | 56 | 97 | 100 | 125 | 126) == modifier {
+                            event(&mut self.file, EV_KEY, code, i32::from(down))?;
+                        }
+                        diff &= diff - 1;
+                    }
+                }
             }
+            changed = true;
         }
         for (i, code) in MOUSE_KEYS.into_iter().enumerate() {
             if (self.pointer.buttons ^ out.mouse_buttons) & (1 << i) != 0 {
@@ -401,6 +409,36 @@ mod tests {
         assert!(pad.feedback(6, true).unwrap().is_none());
         assert!(pad.feedback(101, false).unwrap().is_none());
     }
+    #[test]
+    fn shortcuts_bracket_main_key_with_modifiers() {
+        use std::os::{fd::OwnedFd, unix::net::UnixDatagram};
+        let (tx, rx) = UnixDatagram::pair().unwrap();
+        rx.set_nonblocking(true).unwrap();
+        let mut pad = Uinput {
+            file: OwnedFd::from(tx).into(),
+            pointer: Pointer::default(),
+            effects: [Effect::default(); FF_CAPACITY],
+            playing: None,
+            motors: [0; 2],
+        };
+        let mut keys = KeyboardMouseDelta::default();
+        keys.action(dualfusion_core::mapping::KeyAction::Key {
+            key: 30,
+            modifiers: 2,
+        });
+        let info = allocation_counter::measure(|| {
+            pad.keyboard(&keys).unwrap();
+            pad.release_keys().unwrap();
+        });
+        assert_eq!(info.count_total, 0);
+        let mut buf = [0; size_of::<libc::input_event>()];
+        for (code, value) in [(42u16, 1i32), (30, 1), (0, 0), (30, 0), (42, 0), (0, 0)] {
+            let n = rx.recv(&mut buf).unwrap();
+            assert_eq!(buf[n - 6..n - 4], code.to_ne_bytes());
+            assert_eq!(buf[n - 4..], value.to_ne_bytes());
+        }
+    }
+
     #[test]
     fn stale_release_emits_key_mouse_and_sync_once() {
         use std::os::{fd::OwnedFd, unix::net::UnixDatagram};

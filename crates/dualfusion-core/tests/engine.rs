@@ -165,7 +165,7 @@ fn engine_applies_layer_axes_gyro_rapid_trigger_and_override_precedence() {
     f.r2 = 80;
     let out = e.process_frame(f, 1000, Usb);
     assert_eq!(ds5(&out).r2, 0);
-    assert_eq!(ds5(&out).rx, 192);
+    assert_eq!(ds5(&out).rx, 150);
     assert_eq!(out.state.0[10..32], [77; 22]);
 }
 
@@ -365,4 +365,234 @@ fn hot_paths_do_not_allocate_even_with_logging_and_menu_transitions() {
     });
     assert_eq!(info.count_total, 0);
     assert_eq!(info.bytes_total, 0);
+}
+
+#[test]
+fn hybrid_layers_chord_priority_latching_and_direct_shortcuts() {
+    use mapping::{ChordBinding, KeyAction::*, MouseButton};
+    let mut p = profile(VirtualDs5);
+    p.button_map.modifier = FN_L;
+    let b = &mut p.button_map.bindings[5];
+    b.hybrid_key = Some(Key {
+        key: 30,
+        modifiers: 15,
+    });
+    b.combo_hybrid = Some(Mouse(MouseButton::Right));
+    b.hold_hybrid = Some(Key {
+        key: 31,
+        modifiers: 0,
+    });
+    p.chords = vec![
+        ChordBinding {
+            key_a: 5,
+            key_b: 6,
+            target_button: R2,
+            target_key: None,
+        },
+        ChordBinding {
+            key_a: 6,
+            key_b: 7,
+            target_button: 0,
+            target_key: Some(Key {
+                key: 32,
+                modifiers: 0,
+            }),
+        },
+    ];
+    let mut e = FusionEngine::new(p);
+    let info = allocation_counter::measure(|| {
+        let out = e.process_frame(frame(CROSS | CIRCLE | TRIANGLE), 0, Usb);
+        assert_eq!(ds5(&out).buttons, R2 | TRIANGLE);
+        assert_eq!(ds5(&out).r2, 255);
+        assert!(!out.mapped.keyboard.key_down(32));
+        assert_eq!(ds5(&e.process_frame(frame(CIRCLE), 1000, Usb)).buttons, 0);
+        e.process_frame(frame(0), 2000, Usb);
+        e.set_mode(Usb, Direct);
+        assert!(
+            e.process_frame(frame(CIRCLE | TRIANGLE), 3000, Usb)
+                .mapped
+                .keyboard
+                .key_down(32)
+        );
+        e.process_frame(frame(CROSS), 4000, Usb);
+        let keys = e.process_frame(frame(0), 5000, Usb).mapped.keyboard;
+        for code in [29, 42, 56, 125, 30] {
+            assert!(keys.key_down(code));
+        }
+        e.process_frame(frame(FN_L | CROSS), 6000, Usb);
+        assert_eq!(
+            e.process_frame(frame(0), 7000, Usb)
+                .mapped
+                .keyboard
+                .mouse_buttons,
+            2
+        );
+        e.process_frame(frame(CROSS), 8000, Usb);
+        assert!(
+            e.process_frame(frame(CROSS), 408000, Usb)
+                .mapped
+                .keyboard
+                .key_down(31)
+        );
+    });
+    assert_eq!(info.count_total, 0);
+}
+
+#[test]
+fn split_touch_swipe_pulses_guide_and_mute_ownership() {
+    use mapping::{KeyAction, SwipeAction};
+    let mut p = profile(VirtualDs5);
+    p.radial_trigger = RadialTrigger::Disabled;
+    p.guide_method = profiles::GuideMethod::Disabled;
+    p.button_map.bindings[18].base = Some(CROSS);
+    p.button_map.bindings[24].base = Some(L1);
+    p.button_map.bindings[25].base = Some(R1);
+    p.touchpad.touch_split_click = true;
+    p.touchpad.swipe_targets = [
+        SwipeAction::Button(UP),
+        SwipeAction::Button(DOWN),
+        SwipeAction::Button(LEFT),
+        SwipeAction::Key(KeyAction::Key {
+            key: 30,
+            modifiers: 1,
+        }),
+    ];
+    let mut e = FusionEngine::new(p);
+    let mut f = frame(TOUCH_CLICK | MUTE | PS);
+    f.touch[1] = TouchPoint {
+        active: true,
+        x: 959,
+        y: 500,
+        ..Default::default()
+    };
+    let out = e.process_frame(f, 0, Usb);
+    assert!(!out.mute_toggled);
+    assert_eq!(ds5(&out).buttons, L1 | CROSS);
+    f.touch[1].x = 960;
+    f.buttons = TOUCH_CLICK;
+    assert_eq!(ds5(&e.process_frame(f, 1, Usb)).buttons, R1);
+    for (i, (x, y, mask)) in [
+        (960, 200, UP),
+        (960, 800, DOWN),
+        (600, 500, LEFT),
+        (1300, 500, 0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let t = 100000 * (i as u64 + 1);
+        e.process_frame(frame(0), t, Usb);
+        f.buttons = 0;
+        f.touch[1].x = 960;
+        f.touch[1].y = 500;
+        e.process_frame(f, t + 1, Usb);
+        f.touch[1].x = x;
+        f.touch[1].y = y;
+        let out = e.process_frame(f, t + 2, Usb);
+        assert_eq!(ds5(&out).buttons, mask);
+        assert_eq!(out.mapped.keyboard.key_down(30), mask == 0);
+        let out = e.process_frame(f, t + 45002, Usb);
+        assert_eq!(ds5(&out).buttons, 0);
+        assert!(!out.mapped.keyboard.key_down(30));
+    }
+}
+
+#[test]
+fn gyro_modes_rate_and_live_updates_preserve_input_state() {
+    use gyro::{Activation, GyroTriggerMode};
+    let mut p = profile(VirtualDs5);
+    p.gyro.activation = Activation::ToggleMute;
+    p.gyro.mode = GyroMode::RightStick;
+    p.gyro.smoothing_ms = 0.0;
+    p.radial_trigger = RadialTrigger::Disabled;
+    let mut e = FusionEngine::new(p.clone());
+    let mut f = frame(MUTE);
+    f.gyro[1] = 1000;
+    let out = e.process_frame(f, 1000, Usb);
+    assert!(!out.mute_toggled);
+    let first = ds5(&out).rx;
+    assert!(first > 128);
+    let mut params = p.live_params();
+    params.rumble_percent = 30;
+    e.set_live_params(params);
+    f.buttons = 0;
+    assert_eq!(ds5(&e.process_frame(f, 2000, Usb)).rx, first);
+    assert_eq!(ds5(&e.process_frame(f, 6000, Usb)).rx, first);
+    p.gyro.activation = Activation::HoldTouchRight;
+    p.gyro.trigger_mode = GyroTriggerMode::Suppress;
+    e.set_profile(p);
+    f.touch[1] = TouchPoint {
+        active: true,
+        x: 960,
+        ..Default::default()
+    };
+    assert_eq!(ds5(&e.process_frame(f, 7000, Usb)).rx, 128);
+    f.touch[1].x = 959;
+    assert_eq!(ds5(&e.process_frame(f, 8000, Usb)).rx, first);
+    e.set_paused(true);
+    assert!(!e.process_frame(frame(MUTE), 9000, Usb).mute_toggled);
+    e.set_paused(false);
+    e.open_radial(&frame(0), 10000);
+    e.set_live_params(params);
+    assert!(e.radial_snapshot().open);
+}
+
+#[test]
+fn trigger_hold_and_chords_require_half_travel_without_quantizing_normal_pressure() {
+    use mapping::{ChordBinding, KeyAction};
+    for (source, other) in [(L2, R2), (R2, L2)] {
+        let trigger = |pressure, buttons| RawFrame {
+            l2: if source == L2 { pressure } else { 0 },
+            r2: if source == R2 { pressure } else { 0 },
+            ..frame(buttons)
+        };
+        let mut p = profile(VirtualDs5);
+        let index = source.trailing_zeros() as usize;
+        p.button_map.bindings[index].hybrid_key = Some(KeyAction::Key {
+            key: 30,
+            modifiers: 0,
+        });
+        p.button_map.bindings[index].hold = Some(SQUARE);
+        let mut e = FusionEngine::new(p.clone());
+        for (t, pressure) in [(0, 1), (1000, 0), (2000, 127), (500_000, 127), (501_000, 0)] {
+            let out = e.process_frame(trigger(pressure, 0), t, Usb);
+            assert!(!out.mapped.keyboard.key_down(30));
+            assert_eq!(ds5(&out).buttons, 0);
+        }
+        e.process_frame(trigger(128, 0), 502_000, Usb);
+        assert!(
+            e.process_frame(trigger(127, 0), 503_000, Usb)
+                .mapped
+                .keyboard
+                .key_down(30)
+        );
+        assert!(
+            !e.process_frame(trigger(0, 0), 548_000, Usb)
+                .mapped
+                .keyboard
+                .key_down(30)
+        );
+        p.button_map.bindings[index] = mapping::ButtonBinding {
+            base: Some(other),
+            ..Default::default()
+        };
+        p.chords.push(ChordBinding {
+            key_a: index as u8,
+            key_b: CROSS.trailing_zeros() as u8,
+            target_button: TRIANGLE,
+            target_key: None,
+        });
+        e.set_profile(p);
+        for (i, pressure) in [1, 127, 128, 127].into_iter().enumerate() {
+            let pad =
+                ds5(&e.process_frame(trigger(pressure, CROSS), 600_000 + i as u64 * 1000, Usb));
+            let axis = if other == R2 { pad.r2 } else { pad.l2 };
+            if pressure == 128 {
+                assert_eq!((pad.buttons, axis), (TRIANGLE, 0));
+            } else {
+                assert_eq!(axis, pressure);
+                assert_eq!(pad.buttons, if i == 3 { other } else { other | CROSS });
+            }
+        }
+    }
 }

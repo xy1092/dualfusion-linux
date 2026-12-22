@@ -202,6 +202,9 @@ impl RadialSession {
     pub fn snapshot(&self) -> &RadialStateSnapshot {
         &self.snapshot
     }
+    pub(crate) fn set_slider_value(&mut self, value: f32) {
+        self.snapshot.slider_value = value.clamp(0.0, Self::maximum(self.snapshot.slider_target));
+    }
     pub(crate) fn set_controls(&mut self, anchor: ScreenAnchor, target: SliderTarget, value: f32) {
         self.snapshot.anchor = anchor;
         if self.snapshot.slider_target != target {
@@ -265,7 +268,7 @@ impl RadialSession {
         self.snapshot.right_stick_angle_deg = angle.to_degrees();
         self.snapshot.right_stick_magnitude = radius.min(1.0);
         let b = frame.battery;
-        self.snapshot.battery = (!frame.is_basic_bt).then_some(BatteryState {
+        self.snapshot.battery = (!frame.is_basic_bt && b.percent != 0).then_some(BatteryState {
             percent: b.percent,
             charging: b.charging,
             full: b.full,

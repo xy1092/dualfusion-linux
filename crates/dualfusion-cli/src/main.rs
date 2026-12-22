@@ -19,7 +19,7 @@ const HELP: &str = "dualfusionctl [--socket PATH] COMMAND
   test haptics-left|haptics-right|haptics-both|speaker|trigger
   settings show|reset | health | diag-report | ops-log [--clear]
   profile list | profile save-fg [NAME] | profile show|reset|desktop-preset [ID]
-  profile select|delete ID
+  profile select|delete ID | profile export [ID] | profile import FILE
   mock transport usb|bluetooth | mock button NAME down|up
   mock stick left|right X Y   (0..255; center 128)
   mock radial open|close | mock bt 0x31|0x32|0x36|0xd4";
@@ -133,6 +133,10 @@ fn command(args: &[&str]) -> Result<Value, &'static str> {
         ["diag-report"] => json!({"op":"get_diagnostics_report"}),
         ["ops-log"] => json!({"op":"get_ops_log"}),
         ["ops-log", "--clear"] => json!({"op":"clear_ops_log"}),
+        ["profile", "import", file] => {
+            let json = std::fs::read_to_string(file).map_err(|_| "cannot read profile file")?;
+            json!({"op":"profile_import","json":json})
+        }
         ["profile", "list"] => json!({"op":"profile_list"}),
         ["profile", action @ ("select" | "delete"), id] => {
             json!({"op":format!("profile_{action}"),"profile_id":id})
@@ -142,6 +146,7 @@ fn command(args: &[&str]) -> Result<Value, &'static str> {
         }
         ["profile", action, rest @ ..] if rest.len() <= 1 => {
             let op = match *action {
+                "export" => "profile_export",
                 "show" => "profile_get",
                 "reset" => "profile_reset",
                 "desktop-preset" => "profile_apply_desktop_preset",
@@ -213,6 +218,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 .unwrap_or("daemon error")
                 .to_owned()
                 .into());
+        }
+        if request["op"] == "profile_export" {
+            writeln!(
+                stdout,
+                "{}",
+                wire["data"]["json"]
+                    .as_str()
+                    .ok_or("missing profile JSON")?
+            )?;
+            return Ok(());
         }
         if request["op"] == "set_usb_polling" {
             if wire["data"]["pending"] == true {

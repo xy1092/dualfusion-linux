@@ -388,3 +388,19 @@ fn late_test_delivery_only_plays_the_unexpired_samples() {
     a.tests.push(test).unwrap();
     assert!(a.next_test(0, test.until).is_none());
 }
+
+#[test]
+fn zero_volume_speaker_test_temporarily_routes_audible_opus() {
+    let (mut p, a, m, mut w) = setup();
+    a.volume.store(0, Release);
+    a.queue_test(None, 1000);
+    p.tick(&mut w, &m, &a);
+    assert_eq!(w.0[0][0], 0x36);
+    assert!(w.0[0][13 + 5] > 0);
+    assert!(a.stats.peaks[1].load(Acquire) > 0);
+    assert_eq!(a.volume.load(Acquire), 0);
+    p.tone.until = Some(Instant::now());
+    p.tick(&mut w, &m, &a);
+    assert_eq!(w.0[1][0], 0x33);
+    assert_eq!(w.0[1][13 + 5], 0);
+}
