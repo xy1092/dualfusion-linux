@@ -38,11 +38,78 @@ export interface Snapshot {
   audio_to_haptics: Audio;
   health_warnings: string[];
 }
+export interface AppSettings {
+  auto_switch: boolean;
+  hud_enabled: boolean;
+  radial_trigger: "MuteHold" | "PsOptions" | "PsCreate" | "TouchOptions" | "L1R1Options" | "Disabled";
+  radial_anchor: "center" | "top_left" | "top_center" | "top_right" | "bottom_left" | "bottom_center" | "bottom_right";
+  slider_target: "rumble" | "speaker_vol" | "a2h_gain";
+  bt_audio_headset: boolean;
+  allow_bt_mic: boolean;
+}
+
+export interface ProfileSummary { id: string; name: string; is_global: boolean }
+interface Stick {
+  curve: "Linear" | "Precision" | "Dynamic" | "Aggressive" | { Custom: number };
+  deadzone: number;
+}
+interface Gyro {
+  mode: "Off" | "RightStick" | "Mouse" | "FlickStick";
+  activation: "Always" | "HoldL2" | "HoldR2" | "HoldTouch" | "ToggleMute";
+  bias: [number, number, number];
+}
+export interface Profile extends ProfileSummary {
+  left_stick: Stick;
+  right_stick: Stick;
+  l2_trigger: { rapid_trigger: number | null };
+  r2_trigger: { rapid_trigger: number | null };
+  gyro: Gyro;
+  touchpad: { mode: "Native" | "Mouse" | "DialScroll" };
+  lightbar_mode: "Off" | "Blue" | "Emerald" | "Purple" | "Red" | "BatteryGradient"
+    | { CustomRgb: [number, number, number] };
+  adaptive_triggers: { sync: boolean; left: StoredEffect; right: StoredEffect };
+}
+export interface ProfilePatch {
+  left_stick?: Partial<Stick>;
+  right_stick?: Partial<Stick>;
+  l2_trigger?: Profile["l2_trigger"];
+  r2_trigger?: Profile["r2_trigger"];
+  gyro?: Partial<Gyro>;
+  touchpad?: Profile["touchpad"];
+  lightbar_mode?: Profile["lightbar_mode"];
+}
+
+// profile_get serializes the core enum; set_triggers takes a tagged v1 DTO.
+export type StoredEffect =
+  | "Off"
+  | { Feedback: { start_pos: number; force: number } }
+  | { Weapon: { start_pos: number; end_pos: number; force: number } }
+  | { SlopeFeedback: { start_pos: number; end_pos: number; start_force: number; end_force: number } }
+  | { Vibration: { start_pos: number; amplitude: number; frequency_hz: number } }
+  | { MultiFeedback: { strengths: number[] } }
+  | { MultiVibration: { amplitudes: number[]; frequency_hz: number } }
+  | { Raw: number[] };
+export type Scope = "profile" | "global";
 export type Effect =
+  | { mode: "multi_feedback"; strengths: number[] }
+  | { mode: "multi_vibration"; amplitudes: number[]; frequency_hz: number }
+  | { mode: "raw"; bytes: number[] }
+  | { mode: "slope_feedback"; position: number; end_position: number; strength: number; end_strength: number }
   | { mode: "off" }
   | { mode: "feedback"; position: number; strength: number }
   | { mode: "weapon"; position: number; end_position: number; strength: number }
   | { mode: "vibration"; position: number; amplitude: number; frequency_hz: number };
+interface SystemHealth {
+  version: string;
+  uhid_accessible: boolean;
+  uinput_accessible: boolean;
+  hidraw_count: number;
+  jspoll_ready: boolean;
+  pipewire_online: boolean;
+  usb_sink_ready: boolean;
+  acl_helper_present: boolean;
+}
+interface OpsEntry { timestamp_us: number; raw_input: string; mapped_output: string }
 interface Debug {
   packets_31: number;
   packets_32: number;
@@ -53,6 +120,7 @@ interface Debug {
 }
 interface Failure { status: "error"; message: string; code: string; hint?: string }
 type Ok = { status: "ok" };
+type Data<T> = Ok & { data: T };
 type State = { status: "state"; data: Snapshot };
 function method<Args extends unknown[], Result = Ok>(name: string) {
   return callable<Args, Result | Failure>(name);
@@ -61,7 +129,23 @@ function method<Args extends unknown[], Result = Ok>(name: string) {
 export const api = {
   state: method<[], State>("get_state"),
   start: method<[], State>("start_daemon"),
-  profiles: method<[], Ok & { profiles: { id: string; name: string }[] }>("profile_list"),
+  profiles: method<[], Ok & { profiles: ProfileSummary[] }>("profile_list"),
+  getAppSettings: method<[], Data<AppSettings>>("get_app_settings"),
+  setAppSettings: method<[Partial<AppSettings>], Data<AppSettings>>("set_app_settings"),
+  resetAppSettings: method<[], Data<AppSettings>>("reset_app_settings"),
+  profileGet: method<[profileId?: string], Data<Profile>>("profile_get"),
+  profilePatch: method<[patch: ProfilePatch, profileId?: string], Data<Profile>>("profile_patch"),
+  profileSelect: method<[string], Data<Profile>>("profile_select"),
+  profileDelete: method<[string], Data<null>>("profile_delete"),
+  desktopPreset: method<[profileId?: string], Data<Profile>>("profile_apply_desktop_preset"),
+  clearKeyboardPreset: method<[profileId?: string], Data<Profile>>("profile_clear_keyboard_preset"),
+  profileReset: method<[profileId?: string], Data<Profile>>("profile_reset"),
+  calibrateGyro: method<[reset?: boolean], Data<Pick<Gyro, "bias">>>("calibrate_gyro"),
+  systemHealth: method<[], Data<SystemHealth>>("get_system_health"),
+  opsLog: method<[limit?: number], Data<OpsEntry[]>>("get_ops_log"),
+  clearOpsLog: method<[], Data<OpsEntry[]>>("clear_ops_log"),
+  diagnosticsReport: method<[], Data<{ report: string }>>("get_diagnostics_report"),
+  setAudioRoute: method<[headset: boolean]>("set_audio_route"),
   save: method<[string]>("profile_save_for_foreground"),
   mode: method<[Mode, Transport | "auto"]>("set_mode"),
   pause: method<[boolean]>("set_paused"),
@@ -70,7 +154,7 @@ export const api = {
   volume: method<[number]>("set_speaker_volume"),
   mute: method<[boolean, MuteTarget]>("set_mic_mute"),
   audio: method<[boolean, number, number, number, number?, number?]>("set_audio_to_haptics"),
-  triggers: method<["profile", boolean, Effect, Effect]>("set_triggers"),
+  triggers: method<[Scope, boolean, Effect, Effect]>("set_triggers"),
   test: method<["haptics_both" | "triggers"]>("trigger_test"),
   chime: method<[]>("speaker_test"),
   debug: method<[], Ok & { data: Debug }>("get_bt_debug"),

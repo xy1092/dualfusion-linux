@@ -102,7 +102,7 @@ class Plugin:
                 await writer.wait_closed()
 
     async def _rpc(self, op, *, topic=None, **args):
-        request = {"id": next(self._ids), "version": "v1", "op": op, **args}
+        request = {**args, "id": next(self._ids), "version": "v1", "op": op}
         try:
             return await asyncio.wait_for(self._exchange(request, topic), TIMEOUT)
         except (OSError, asyncio.TimeoutError) as exc:
@@ -177,3 +177,59 @@ class Plugin:
 
     async def profile_list(self):
         return await self._rpc("profile_list")
+
+    async def get_app_settings(self):
+        return await self._rpc("get_app_settings")
+
+    async def set_app_settings(self, patch):
+        return await self._rpc("set_app_settings", patch=patch)
+
+    async def reset_app_settings(self):
+        return await self._rpc("reset_app_settings")
+
+    async def _profile(self, op, profile_id, **args):
+        # Omitting the selector targets the active profile. The envelope id is numeric.
+        if profile_id is not None:
+            args["profile_id"] = profile_id
+        return await self._rpc(op, **args)
+
+    async def profile_get(self, profile_id=None):
+        return await self._profile("profile_get", profile_id)
+
+    async def profile_patch(self, patch, profile_id=None):
+        return await self._profile("profile_patch", profile_id, patch=patch)
+
+    async def profile_select(self, profile_id):
+        return await self._rpc("profile_select", profile_id=profile_id)
+
+    async def profile_delete(self, profile_id):
+        return await self._rpc("profile_delete", profile_id=profile_id)
+
+    async def profile_apply_desktop_preset(self, profile_id=None):
+        return await self._profile("profile_apply_desktop_preset", profile_id)
+
+    async def profile_clear_keyboard_preset(self, profile_id=None):
+        return await self._profile("profile_clear_keyboard_preset", profile_id)
+
+    async def profile_reset(self, profile_id=None):
+        return await self._profile("profile_reset", profile_id)
+
+    async def calibrate_gyro(self, reset=False):
+        return await self._rpc("calibrate_gyro", reset=reset)
+
+    async def get_system_health(self):
+        return await self._rpc("get_system_health")
+
+    async def get_ops_log(self, limit=None):
+        if limit is None:
+            return await self._rpc("get_ops_log")
+        return await self._rpc("get_ops_log", limit=limit)
+
+    async def clear_ops_log(self):
+        return await self._rpc("clear_ops_log")
+
+    async def get_diagnostics_report(self):
+        return await self._rpc("get_diagnostics_report")
+
+    async def set_audio_route(self, headset):
+        return await self._rpc("audio_route", headset=headset)

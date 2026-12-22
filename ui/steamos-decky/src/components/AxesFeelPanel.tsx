@@ -1,0 +1,79 @@
+import { ButtonItem, PanelSection, PanelSectionRow, SliderField, ToggleField } from "@decky/ui";
+import { useEffect, useRef, useState } from "react";
+import { api, type Change, type Profile, type ProfilePatch } from "../bridge";
+import { Choice } from "./Choice";
+
+interface Props {
+  profile: Profile;
+  change: Change;
+}
+
+function StickControls({ profile, change, side }: Props & { side: "left_stick" | "right_stick" }) {
+  const name = side === "left_stick" ? "Left" : "Right";
+  const { curve, deadzone } = profile[side];
+  const [draft, setDraft] = useState<number>();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  function adjust(percent: number) {
+    // Keep D-pad repeats local; commit only this stick, pinned to the displayed profile.
+    setDraft(percent);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(async () => {
+      await change(api.profilePatch({ [side]: { deadzone: percent / 100 } }, profile.id));
+      setDraft(current => current === percent ? undefined : current);
+    }, 160);
+  }
+
+  return <>
+    <Choice label={name + " stick curve"} value={typeof curve === "string" ? curve : undefined}
+      fallback={typeof curve === "object" ? `Custom · ${curve.Custom.toFixed(2)}` : undefined}
+      options={{ Linear: "Linear", Precision: "Precision", Dynamic: "Dynamic", Aggressive: "Aggressive" }}
+      onChange={value => void change(api.profilePatch({ [side]: { curve: value } }, profile.id))} />
+    <PanelSectionRow>
+      <SliderField label={name + " deadzone"} min={0} max={50} step={1} showValue valueSuffix="%"
+        value={draft ?? Math.round(deadzone * 100)} onChange={adjust} />
+    </PanelSectionRow>
+  </>;
+}
+
+export function AxesFeelPanel({ profile, change }: Props) {
+  const patch = (fields: ProfilePatch) => void change(api.profilePatch(fields, profile.id));
+  const light = profile.lightbar_mode;
+  return <>
+    <PanelSection title="Sticks & rapid trigger">
+      <StickControls profile={profile} change={change} side="left_stick" />
+      <StickControls profile={profile} change={change} side="right_stick" />
+      {(["l2_trigger", "r2_trigger"] as const).map(side => <PanelSectionRow key={side}>
+        <ToggleField label={side === "l2_trigger" ? "L2 Rapid Trigger" : "R2 Rapid Trigger"}
+          checked={profile[side].rapid_trigger !== null}
+          onChange={enabled => patch({ [side]: { rapid_trigger: enabled ? Math.round(255 * 0.05) : null } })} />
+      </PanelSectionRow>)}
+    </PanelSection>
+    <PanelSection title="Gyro & feel">
+      <Choice label="Gyro mode" value={profile.gyro.mode}
+        options={{ Off: "Off", RightStick: "Right stick", Mouse: "Mouse", FlickStick: "Flick Stick" }}
+        onChange={mode => patch({ gyro: { mode } })} />
+      <Choice label="Gyro activation" value={profile.gyro.activation}
+        options={{ Always: "Always", HoldL2: "Hold L2", HoldR2: "Hold R2", HoldTouch: "Hold touchpad",
+          ToggleMute: "Toggle with Mute" }}
+        onChange={activation => patch({ gyro: { activation } })} />
+      <PanelSectionRow>
+        <ButtonItem layout="below" description="Hold the controller still."
+          onClick={() => void change(api.calibrateGyro(false), "Gyro calibrated")}>Calibrate gyro</ButtonItem>
+      </PanelSectionRow>
+      <Choice label="Touchpad" value={profile.touchpad.mode}
+        options={{ Native: "Native", Mouse: "Mouse", DialScroll: "Dial scroll" }}
+        onChange={mode => patch({ touchpad: { mode } })} />
+      <Choice label="Lightbar" value={typeof light === "string" ? light : undefined} fallback="Custom RGB"
+        options={{ Off: "Off", Blue: "Blue", Emerald: "Emerald", Purple: "Purple", Red: "Red",
+          BatteryGradient: "Battery gradient" }}
+        onChange={lightbar_mode => patch({ lightbar_mode })} />
+      <PanelSectionRow>
+        <ButtonItem layout="below" description="Replace keyboard bindings and enable touchpad mouse."
+          onClick={() => void change(api.desktopPreset(profile.id), "Desktop preset applied")}>
+          Desktop keyboard & mouse
+        </ButtonItem>
+      </PanelSectionRow>
+    </PanelSection>
+  </>;
+}

@@ -1,7 +1,10 @@
 import { definePlugin } from "@decky/api";
 import { ButtonItem, PanelSection, PanelSectionRow, Router, showModal, useQuickAccessVisible } from "@decky/ui";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, notify, run, useLive, type Change } from "./bridge";
+import { AppSettingsPanel } from "./components/AppSettingsPanel";
+import { AxesFeelPanel } from "./components/AxesFeelPanel";
+import { Choice } from "./components/Choice";
 import { DiagnosticsModal } from "./components/DiagnosticsModal";
 import { DualOrbHeader, DualOrbIcon } from "./components/DualOrbHeader";
 import { HapticsAudioPanel } from "./components/HapticsAudioPanel";
@@ -22,12 +25,44 @@ function useSteamGame(visible: boolean) {
   return appid;
 }
 
+const sections = {
+  audio: "Haptics & audio",
+  axes: "Axes & feel",
+  triggers: "Adaptive triggers",
+  settings: "Profiles & settings",
+};
+
+function ProfileControls({ id, visible, triggers, change }: {
+  id: string; visible: boolean; triggers: boolean; change: Change;
+}) {
+  const read = useCallback(() => api.profileGet(id), [id]);
+  const profile = useLive(read, visible, 0);
+  const reply = profile.value;
+  const error = profile.error || (reply?.status === "error" && reply.message);
+  if (error) return <PanelSection>
+    <PanelSectionRow>
+      <ButtonItem layout="below" description={error} onClick={profile.reload}>Retry profile</ButtonItem>
+    </PanelSectionRow>
+  </PanelSection>;
+  if (reply?.status !== "ok") return <PanelSection title="Loading profile…" />;
+  const edit: Change = async (operation, success) => {
+    const ok = await change(operation, success);
+    profile.reload();
+    return ok;
+  };
+  return triggers
+    ? <TriggerPanel profile={reply.data} change={edit} />
+    : <AxesFeelPanel profile={reply.data} change={edit} />;
+}
+
 function QuickAccess() {
   const visible = useQuickAccessVisible();
   const appid = useSteamGame(visible);
   const state = useLive(api.state, visible);
   const snapshot = state.value?.status === "state" ? state.value.data : undefined;
-  const profiles = useLive(api.profiles, visible && !!snapshot, 0);
+  const [section, setSection] = useState<keyof typeof sections>("audio");
+  const activeId = snapshot?.active_profile_id;
+  const profiles = useLive(api.profiles, visible && !!snapshot, section === "settings" ? 5000 : 0);
   const [starting, setStarting] = useState(false);
 
   async function start() {
@@ -69,8 +104,9 @@ function QuickAccess() {
     return ok;
   };
   const foreground = snapshot.foreground;
-  const profile = profiles.value?.status === "ok"
-    ? profiles.value.profiles.find(p => p.id === snapshot.active_profile_id)?.name : undefined;
+  const list = profiles.value?.status === "ok" ? profiles.value.profiles : [];
+  const profile = list.find(p => p.id === activeId)?.name;
+  const listError = profiles.error || (profiles.value?.status === "error" && profiles.value.message);
   const save = async () => {
     if (foreground && await change(api.save(foreground.title || foreground.app_id), "Game profile saved"))
       profiles.reload();
@@ -96,8 +132,17 @@ function QuickAccess() {
       </PanelSectionRow>
       <ModeSelector state={snapshot} change={change} />
     </PanelSection>
-    <HapticsAudioPanel key={snapshot.active_profile_id} state={snapshot} change={change} />
-    <TriggerPanel change={change} />
+    <PanelSection>
+      <Choice label="Controls" value={section} options={sections} onChange={setSection} />
+      {section === "settings" && listError && <PanelSectionRow>
+        <ButtonItem layout="below" description={listError} onClick={profiles.reload}>Retry profiles</ButtonItem>
+      </PanelSectionRow>}
+    </PanelSection>
+    {section === "audio" && <HapticsAudioPanel key={activeId} state={snapshot} change={change} />}
+    {(section === "axes" || section === "triggers") && activeId &&
+      <ProfileControls key={activeId} id={activeId} visible={visible} triggers={section === "triggers"} change={change} />}
+    {section === "settings" && <AppSettingsPanel visible={visible} profiles={list}
+      activeId={snapshot.active_profile_id} change={change} reloadProfiles={profiles.reload} />}
   </>;
 }
 

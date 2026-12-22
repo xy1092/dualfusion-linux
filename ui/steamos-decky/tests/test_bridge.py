@@ -98,6 +98,23 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
             "speaker_test": dict(duration_ms=750),
             "profile_save_for_foreground": dict(name="游戏\n测试"),
             "profile_list": {},
+            "get_app_settings": {},
+            "set_app_settings": dict(patch={"auto_switch": False, "radial_trigger": "L1R1Options"}),
+            "reset_app_settings": {},
+            "profile_get": dict(profile_id="游戏"),
+            "profile_patch": dict(patch={"left_stick": {"curve": {"Custom": 1.5}},
+                                         "r2_trigger": {"rapid_trigger": None}}, profile_id="游戏"),
+            "profile_select": dict(profile_id="游戏"),
+            "profile_delete": dict(profile_id="游戏"),
+            "profile_apply_desktop_preset": dict(profile_id="游戏"),
+            "profile_clear_keyboard_preset": dict(profile_id="游戏"),
+            "profile_reset": dict(profile_id="游戏"),
+            "calibrate_gyro": dict(reset=True),
+            "get_system_health": {},
+            "get_ops_log": dict(limit=0),
+            "clear_ops_log": {},
+            "get_diagnostics_report": {},
+            "set_audio_route": dict(headset=True),
         }
         public = {name for name, fn in inspect.getmembers(main.Plugin, inspect.iscoroutinefunction)
                   if not name.startswith("_")}
@@ -105,7 +122,9 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         for serial, (op, args) in enumerate(calls.items(), start=1):
             with self.subTest(op=op):
                 reply = await getattr(self.plugin, op)(*args.values())
-                self.assertEqual(self.requests[-1], {"id": serial, "version": "v1", "op": op, **args})
+                wire_op = "audio_route" if op == "set_audio_route" else op
+                self.assertIs(type(self.requests[-1]["id"]), int)
+                self.assertEqual(self.requests[-1], {"id": serial, "version": "v1", "op": wire_op, **args})
                 self.assertEqual(reply["id"], serial)
                 self.assertEqual(reply["status"], "state" if op == "get_state" else "ok")
                 if op == "get_state":
@@ -125,6 +144,42 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.requests[-1]["duration_ms"], 600)
         await self.plugin.trigger_test("triggers")
         self.assertEqual(self.requests[-1]["duration_ms"], 600)
+
+    async def test_active_profile_defaults_and_nested_patch(self):
+        for op in ("profile_get", "profile_reset", "profile_apply_desktop_preset",
+                   "profile_clear_keyboard_preset"):
+            await getattr(self.plugin, op)()
+            self.assertNotIn("profile_id", self.requests[-1])
+        edits = {"id": "immutable", "gyro": {"mode": "RightStick"}}
+        await self.plugin.profile_patch(edits)
+        self.assertNotIn("profile_id", self.requests[-1])
+        self.assertEqual(self.requests[-1]["patch"], edits)
+        self.assertIs(type(self.requests[-1]["id"]), int)
+        await self.plugin.get_ops_log()
+        self.assertNotIn("limit", self.requests[-1])
+        await self.plugin.calibrate_gyro()
+        self.assertIs(self.requests[-1]["reset"], False)
+
+    async def test_t11_data_and_errors_round_trip(self):
+        for op, data in (
+            ("get_app_settings", {"radial_anchor": "top_left", "slider_target": "speaker_vol"}),
+            ("profile_get", {"id": "global", "gyro": {"activation": "Always"}}),
+            ("get_system_health", {"hidraw_count": 0, "pipewire_online": True}),
+            ("get_ops_log", [{"timestamp_us": 1000, "raw_input": "L2", "mapped_output": "按下"}]),
+            ("get_diagnostics_report", {"report": "DualFusion\nPrivate data omitted"}),
+        ):
+            self.reply = lambda req: line({"id": req["id"], "status": "ok", "data": data})
+            self.assertEqual((await getattr(self.plugin, op)())["data"], data)
+        self.reply = lambda req: line({"id": req["id"], "status": "error",
+                                       "code": "request", "message": "cannot delete global"})
+        self.assertEqual((await self.plugin.profile_delete("global"))["message"], "cannot delete global")
+
+    async def test_global_slope_and_independent_triggers(self):
+        left = dict(mode="slope_feedback", position=1, end_position=9, strength=2, end_strength=8)
+        right = dict(mode="vibration", position=2, amplitude=5, frequency_hz=24)
+        await self.plugin.set_triggers("global", False, left, right)
+        self.assertEqual(self.requests[-1], dict(id=1, version="v1", op="set_triggers",
+                                                 scope="global", sync=False, left=left, right=right))
 
     async def test_bt_subscription_both_orders_and_unrelated_events(self):
         for early in (False, True):
