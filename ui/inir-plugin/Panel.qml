@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls.Basic as Controls
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -14,6 +15,7 @@ Scope {
     property bool open: false
     property bool alive: false
     property var screen: null
+    readonly property var targetScreen: root.screen ?? GlobalStates.focusedScreen
     property string drawer: ""
     readonly property alias service: ipc
 
@@ -31,12 +33,18 @@ Scope {
 
     DualFusionService {
         id: ipc
+        axesActive: root.open && root.drawer === "axes"
         diagnostics: root.open && root.drawer === "diagnostics"
     }
 
     // Non-focusable in-game radial wheel lives independently of the flyout.
     RadialOverlay {
-        screen: root.screen ?? GlobalStates.focusedScreen
+        screen: root.targetScreen
+        service: ipc
+    }
+
+    StatusHud {
+        screen: root.targetScreen
         service: ipc
     }
 
@@ -45,7 +53,7 @@ Scope {
         required property string glyph
         property string hint: ""
         property bool active: false
-        property color accent: "#DDB898"
+        property color accent: ipc.accentColor
         signal triggered()
         width: 30
         height: 30
@@ -57,7 +65,7 @@ Scope {
             anchors.centerIn: parent
             text: btn.glyph
             color: btn.active ? btn.accent : ma.containsMouse ? "#F8FAFC" : "#B0B6C3"
-            font.pixelSize: 14
+            font.pixelSize: 14 + ipc.fontDelta
             font.bold: true
         }
         MouseArea {
@@ -72,7 +80,7 @@ Scope {
     component ToggleSwitch: Rectangle {
         id: sw
         required property bool checked
-        property color accent: "#DDB898"
+        property color accent: ipc.accentColor
         signal toggled()
         width: 42
         height: 22
@@ -101,28 +109,27 @@ Scope {
         id: nav
         required property string glyph
         required property string label
-        property bool active: false
         signal triggered()
-        implicitHeight: 38
+        implicitHeight: 34
         radius: 11
-        color: active ? "#333640" : navMa.containsMouse ? "#2E313A" : "#25272F"
+        color: navMa.containsMouse ? "#2E313A" : "#25272F"
         border.width: 1
-        border.color: active ? "#48DDB898" : "#18FFFFFF"
+        border.color: navMa.containsMouse ? Qt.alpha(ipc.accentColor, 0.5) : "#18FFFFFF"
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 12
             anchors.rightMargin: 10
             spacing: 7
-            Text { text: nav.glyph; color: "#C9CDD7"; font.pixelSize: 13 }
+            Text { text: nav.glyph; color: ipc.accentColor; font.pixelSize: 13 + ipc.fontDelta }
             Text {
                 Layout.fillWidth: true
                 text: nav.label
                 color: "#E5E7EB"
-                font.pixelSize: 13
+                font.pixelSize: 13 + ipc.fontDelta
                 font.weight: Font.Medium
                 elide: Text.ElideRight
             }
-            Text { text: "›"; color: "#8B92A4"; font.pixelSize: 15 }
+            Text { text: "›"; color: "#8B92A4"; font.pixelSize: 15 + ipc.fontDelta }
         }
         MouseArea {
             id: navMa
@@ -133,11 +140,12 @@ Scope {
         }
     }
 
-    PanelWindow {
+    // Quickshell creates PanelWindow via the active display backend at runtime.
+    PanelWindow { // qmllint disable uncreatable-type
         id: flyout
         readonly property var stateData: ipc.snapshot
         readonly property var polling: stateData?.polling
-        readonly property var pollInfo: stateData?.poll_info
+        readonly property var pollInfo: stateData?.poll_info ?? ipc.pollInfo
         readonly property var app: stateData?.foreground
         readonly property var audio: stateData?.audio_to_haptics
         readonly property var activeProto: Modes.find(stateData?.effective_mode ?? "direct")
@@ -151,11 +159,11 @@ Scope {
             }
             return usb1000Ready ? "USB · 1000 Hz ⚡ 就绪" : "USB · 1000 Hz 需重启"
         }
-        screen: root.screen ?? GlobalStates.focusedScreen
+        screen: root.targetScreen
         visible: root.open
         color: "transparent"
         implicitWidth: 422
-        implicitHeight: content.implicitHeight + 52
+        implicitHeight: Math.min(content.implicitHeight + 54, root.targetScreen?.height ?? 1080)
         anchors.top: true
         anchors.right: true
         WlrLayershell.layer: WlrLayer.Overlay
@@ -170,7 +178,7 @@ Scope {
             anchors.leftMargin: 6
             anchors.bottomMargin: 6
             radius: 22
-            color: "#F01E2025"
+            color: ipc.surfaceColor
             border.width: 1
             border.color: "#22FFFFFF"
             focus: true
@@ -186,25 +194,44 @@ Scope {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
+                    Pill {
+                        visible: root.drawer !== ""
+                        text: "← 返回主面板"
+                        active: true
+                        accent: ipc.accentColor
+                        onClicked: root.drawer = ""
+                    }
                     Rectangle {
+                        visible: root.drawer === ""
                         width: 9
                         height: 9
-                        radius: 4.5
+                        radius: 5
                         color: flyout.activeProto.color
                     }
                     Text {
+                        visible: root.drawer === ""
+                        Layout.maximumWidth: 132
                         text: flyout.stateData?.active_profile_id === "global" || !flyout.stateData
                               ? "全局默认" : flyout.stateData.active_profile_id
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
                         color: "#F3F4F6"
-                        font.pixelSize: 14
+                        font.pixelSize: 14 + ipc.fontDelta
                         font.bold: true
                     }
                     Text {
-                        text: root.drawer === "diagnostics" ? "· 硬件诊断"
-                            : root.drawer === "settings" ? "· 高级设置" : "自动"
+                        text: ({ mapping: "按键映射", axes: "摇杆与扳机", diagnostics: "硬件诊断",
+                                 settings: "高级设置" })[root.drawer] ?? (ipc.appSettings.auto_switch ? "自动" : "手动")
                         color: "#8B92A4"
-                        font.pixelSize: 13
+                        font.pixelSize: 13 + ipc.fontDelta
+                        elide: Text.ElideRight
                         Layout.fillWidth: true
+                    }
+                    IconBtn {
+                        visible: root.drawer === ""
+                        glyph: ipc.appSettings.compact_mode ? "▣" : "▢"
+                        active: ipc.appSettings.compact_mode
+                        onTriggered: ipc.setAppSettings({ compact_mode: !ipc.appSettings.compact_mode })
                     }
                     IconBtn {
                         glyph: flyout.stateData?.paused ? "▶" : "Ⅱ"
@@ -254,7 +281,7 @@ Scope {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: flyout.pollLabel
                                 color: "#D1D5DB"
-                                font.pixelSize: 13
+                                font.pixelSize: 13 + ipc.fontDelta
                             }
                         }
                         MouseArea {
@@ -267,7 +294,7 @@ Scope {
                     }
                     Pill {
                         solid: true
-                        accent: "#DDB898"
+                        accent: ipc.accentColor
                         active: flyout.stateData?.hide_physical ?? false
                         text: active ? "🛡 已隐藏实体手柄" : "🛡 隐藏实体手柄"
                         hint: "虚拟输出模式下隐藏物理手柄防止双输入"
@@ -278,10 +305,10 @@ Scope {
 
                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: "#1AFFFFFF" }
 
-                // Primary compact controls (when no drawer is expanded)
+                // Full-size controls and navigation
                 ColumnLayout {
                     Layout.fillWidth: true
-                    visible: root.drawer === ""
+                    visible: root.drawer === "" && !ipc.appSettings.compact_mode
                     enabled: ipc.online
                     spacing: 10
 
@@ -289,6 +316,7 @@ Scope {
                         Layout.fillWidth: true
                         spacing: 6
                         Level {
+                            accent: ipc.accentColor
                             Layout.fillWidth: true
                             label: "震动"
                             current: ipc.rumble
@@ -304,6 +332,7 @@ Scope {
                         Layout.fillWidth: true
                         spacing: 6
                         Level {
+                            accent: ipc.accentColor
                             Layout.fillWidth: true
                             label: "音量"
                             current: ipc.speaker
@@ -326,14 +355,14 @@ Scope {
                         Text {
                             text: "音频转触觉 (A2H)"
                             color: "#D4D7DF"
-                            font.pixelSize: 13
+                            font.pixelSize: 13 + ipc.fontDelta
                             Layout.fillWidth: true
                         }
                         Text {
                             visible: flyout.audio?.enabled ?? false
                             text: (flyout.audio?.gain ?? 1.0).toFixed(2) + "×"
-                            color: "#DDB898"
-                            font.pixelSize: 13
+                            color: ipc.accentColor
+                            font.pixelSize: 13 + ipc.fontDelta
                         }
                         ToggleSwitch {
                             checked: flyout.audio?.enabled ?? false
@@ -342,6 +371,7 @@ Scope {
                     }
 
                     Level {
+                        accent: ipc.accentColor
                         Layout.fillWidth: true
                         visible: flyout.audio?.enabled ?? false
                         label: "触觉增益"
@@ -352,39 +382,85 @@ Scope {
                         onCommit: amount => ipc.audio({ gain: amount })
                     }
 
-                    // Dual sleek navigation cards matching DualFusion
-                    RowLayout {
+                    GridLayout {
                         Layout.fillWidth: true
-                        spacing: 8
+                        columns: 2
+                        uniformCellWidths: true
+                        rowSpacing: 6
+                        columnSpacing: 8
+                        NavCard {
+                            Layout.fillWidth: true
+                            glyph: "⌨"
+                            label: "按键与键鼠映射"
+                            onTriggered: root.toggleDrawer("mapping")
+                        }
+                        NavCard {
+                            Layout.fillWidth: true
+                            glyph: "✛"
+                            label: "摇杆曲线与扳机"
+                            onTriggered: root.toggleDrawer("axes")
+                        }
                         NavCard {
                             Layout.fillWidth: true
                             glyph: "◈"
-                            label: "硬件测试与诊断"
+                            label: "硬件诊断与蓝牙"
                             onTriggered: root.toggleDrawer("diagnostics")
                         }
                         NavCard {
                             Layout.fillWidth: true
                             glyph: "⚙"
-                            label: "高级手感与设置"
+                            label: "手感、方案与设置"
                             onTriggered: root.toggleDrawer("settings")
                         }
                     }
                 }
 
-                DiagnosticsDrawer {
+                Flickable {
+                    id: scroll
                     Layout.fillWidth: true
-                    visible: ipc.diagnostics
-                    service: ipc
-                    deadzone: settings.deadzone
-                    mirrorTouch: settings.mirrorTouch
-                    showAccel: settings.showAccel
-                }
-                SettingsDrawer {
-                    id: settings
-                    Layout.fillWidth: true
-                    visible: root.drawer === "settings"
-                    service: ipc
-                    onInspect: root.drawer = "diagnostics"
+                    Layout.preferredHeight: Math.min(contentHeight, 440)
+                    Layout.fillHeight: true
+                    Layout.minimumHeight: 0
+                    visible: root.drawer !== ""
+                    clip: true
+                    contentWidth: width
+                    contentHeight: drawers.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
+                    flickableDirection: Flickable.VerticalFlick
+                    Controls.ScrollBar.vertical: Controls.ScrollBar {}
+                    Connections {
+                        target: root
+                        function onDrawerChanged(): void { scroll.contentY = 0 }
+                    }
+                    ColumnLayout {
+                        id: drawers
+                        width: scroll.width - 10
+                        MappingDrawer {
+                            Layout.fillWidth: true
+                            visible: root.drawer === "mapping"
+                            service: ipc
+                        }
+                        AxesDrawer {
+                            Layout.fillWidth: true
+                            visible: root.drawer === "axes"
+                            service: ipc
+                        }
+                        DiagnosticsDrawer {
+                            Layout.fillWidth: true
+                            visible: ipc.diagnostics
+                            service: ipc
+                            deadzone: settings.deadzone
+                            mirrorTouch: settings.mirrorTouch
+                            showAccel: settings.showAccel
+                        }
+                        SettingsDrawer {
+                            id: settings
+                            Layout.fillWidth: true
+                            visible: root.drawer === "settings"
+                            service: ipc
+                            onInspect: root.drawer = "diagnostics"
+                        }
+                    }
                 }
 
                 Text {
@@ -393,8 +469,8 @@ Scope {
                     visible: text !== ""
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    font.pixelSize: 12
-                    color: "#DDB898"
+                    font.pixelSize: 12 + ipc.fontDelta
+                    color: ipc.accentColor
                 }
 
                 // Clean footer bar
@@ -404,34 +480,38 @@ Scope {
                     Text {
                         text: ipc.online ? "✓ 已同步" : "○ 重连中"
                         color: ipc.online ? "#34D399" : "#F59E0B"
-                        font.pixelSize: 12
+                        font.pixelSize: 12 + ipc.fontDelta
                     }
                     Text {
                         Layout.fillWidth: true
                         text: flyout.app ? "· " + (flyout.app.title || flyout.app.app_id) : ""
                         color: "#7C8394"
-                        font.pixelSize: 12
+                        font.pixelSize: 12 + ipc.fontDelta
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                     }
                     Pill {
-                        visible: !!flyout.app && root.drawer === ""
+                        visible: !!flyout.app && root.drawer === "" && !ipc.appSettings.compact_mode
+                        accent: ipc.accentColor
                         implicitHeight: 26
                         horizontalPadding: 8
                         text: "存为方案"
                         onClicked: ipc.saveForeground()
                     }
                     IconBtn {
+                        visible: !ipc.appSettings.compact_mode || root.drawer !== ""
                         glyph: "◎"
                         active: ipc.radial !== null
                         onTriggered: ipc.send("radial_action", { action: ipc.radial ? "close" : "open" })
                     }
                     IconBtn {
+                        visible: !ipc.appSettings.compact_mode || root.drawer !== ""
                         glyph: "◈"
                         active: root.drawer === "diagnostics"
                         onTriggered: root.toggleDrawer("diagnostics")
                     }
                     IconBtn {
+                        visible: !ipc.appSettings.compact_mode || root.drawer !== ""
                         glyph: "⚙"
                         active: root.drawer === "settings"
                         onTriggered: root.toggleDrawer("settings")

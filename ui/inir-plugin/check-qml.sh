@@ -9,10 +9,11 @@ manifest = json.loads(Path("plugin.json").read_text())
 assert (manifest["id"], manifest["kind"], manifest["provides"]) == ("dualfusion", "component", "modules/dualfusion")
 assert manifest["parts"] == {"panel": "Panel.qml"} and Path("Panel.qml").is_file()
 assert manifest["permissions"] == ["process"]
-overlay = Path("components/RadialOverlay.qml").read_text()
-for rule in ("WlrLayershell.layer: WlrLayer.Overlay", "WlrLayershell.keyboardFocus: WlrKeyboardFocus.None",
-             "exclusionMode: ExclusionMode.Ignore", "mask: Region {}"):
-    assert rule in overlay, rule
+for name in ("RadialOverlay.qml", "StatusHud.qml"):
+    overlay = (Path("components") / name).read_text()
+    for rule in ("WlrLayershell.layer: WlrLayer.Overlay", "WlrLayershell.keyboardFocus: WlrKeyboardFocus.None",
+                 "exclusionMode: ExclusionMode.Ignore", "mask: Region {}"):
+        assert rule in overlay, (name, rule)
 # Qt6 QML rejects float literals on integer properties (e.g. font.pixelSize, border.width) at load time.
 import re
 for qml in sorted(Path(".").rglob("*.qml")):
@@ -40,8 +41,105 @@ if command -v qs >/dev/null; then
     if [[ -d $qsdir ]]; then imports+=(-I "$qsdir"); fi
 fi
 
+# The host provides the qs module at runtime. Model only its screen singleton for lint.
+stub=$(mktemp -d)
+trap 'rm -f "$stub/qs/GlobalStates.qml" "$stub/qs/qmldir"; rmdir "$stub/qs" "$stub"' EXIT
+mkdir "$stub/qs"
+printf 'module qs\nsingleton GlobalStates 1.0 GlobalStates.qml\n' > "$stub/qs/qmldir"
+printf 'pragma Singleton\nimport QtQuick\nQtObject { property var focusedScreen }\n' > "$stub/qs/GlobalStates.qml"
+imports+=(-I "$stub")
+
 # qmlformat parses independently, without requiring iNiR's qs import.
 mapfile -t files < <(find . -name '.check-*' -prune -o -type f -name '*.qml' -print | sort)
 for file in "${files[@]}"; do "$bin/qmlformat" "$file" >/dev/null; done
-"$lint" --ignore-settings "${imports[@]}" "${files[@]}"
+"$lint" --ignore-settings --max-warnings 0 "${imports[@]}" "${files[@]}"
 printf 'PASS Qt syntax: %s QML files\n' "${#files[@]}"
+
+# Optional: exercise the runtime-selected PanelWindow backend on a real Wayland
+# compositor. Only the host singleton is stubbed; all four drawers are loaded.
+if [[ ${1:-} == --full-load ]]; then
+    python3 - <<'PY'
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+binary = Path("../../target/debug/dualfusiond").resolve(strict=True)
+display = Path(os.environ["XDG_RUNTIME_DIR"]) / os.environ["WAYLAND_DISPLAY"]
+with tempfile.TemporaryDirectory() as tmp:
+    path = Path(tmp)
+    for source in Path(".").glob("*.qml"):
+        shutil.copy(source, path)
+    shutil.copytree("components", path / "components")
+    (path / "GlobalStates.qml").write_text("""pragma Singleton
+import Quickshell
+Singleton { readonly property var focusedScreen: Quickshell.screens[0] }
+""")
+    (path / "shell.qml").write_text("""
+import QtQuick
+import Quickshell
+ShellRoot {
+    Panel { id: panel; open: true }
+    Timer {
+        interval: 100
+        repeat: true
+        running: true
+        property int stage: 0
+        onTriggered: {
+            const ipc = panel.service
+            switch (stage) {
+            case 0:
+                if (!ipc.online || !ipc.editingProfile || !ipc.systemHealth || !ipc.profiles.length) return
+                panel.drawer = "mapping"
+                ipc.mode("keyboard")
+                ipc.applyDesktopPreset()
+                break
+            case 1:
+                if (!ipc.hudSeq || ipc.editingProfile.keyboard_preset.left !== "Wasd") return
+                panel.drawer = "axes"
+                ipc.patchProfile({ left_stick: { curve: { Custom: 1.5 } } })
+                break
+            case 2:
+                if (!ipc.telemetry || ipc.editingProfile.left_stick.curve.Custom !== 1.5) return
+                panel.drawer = "settings"
+                ipc.send("radial_action", { action: "open" })
+                break
+            case 3:
+                if (!ipc.radial?.open) return
+                panel.drawer = "diagnostics"
+                ipc.send("radial_action", { action: "close" })
+                ipc.setAppSettings({ compact_mode: true, accent_preset: "aurora" })
+                break
+            case 4:
+                if (!ipc.debugStats || ipc.radial || !ipc.appSettings.compact_mode) return
+                panel.drawer = ""
+                break
+            case 5:
+                if (ipc.telemetry || ipc.debugStats) return
+                console.log("PASS full Panel.qml + drawers + HUD + radial + compact")
+                Qt.quit()
+            }
+            stage++
+        }
+    }
+    Timer { running: true; interval: 8000; onTriggered: Qt.quit() }
+}
+""")
+    env = dict(os.environ, HOME=tmp, XDG_RUNTIME_DIR=tmp, XDG_CONFIG_HOME=tmp,
+               XDG_CACHE_HOME=tmp, XDG_DATA_HOME=tmp, XDG_STATE_HOME=tmp,
+               WAYLAND_DISPLAY=str(display), QT_QPA_PLATFORM="wayland", QML_DISABLE_DISK_CACHE="1")
+    daemon = subprocess.Popen([binary, "--mock", "--socket", path / "dualfusion.sock"], cwd=tmp, env=env)
+    try:
+        result = subprocess.run(["qs", "--no-color", "-p", tmp], cwd=tmp, env=env, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=12)
+        print(result.stdout)
+        result.check_returncode()
+        assert daemon.poll() is None and "PASS full Panel.qml" in result.stdout
+        assert not re.search(r"ERROR:|unavailable|Invalid property|ReferenceError|TypeError|WARN qml:", result.stdout)
+    finally:
+        daemon.terminate()
+        daemon.wait(timeout=5)
+PY
+fi

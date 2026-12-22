@@ -5,12 +5,13 @@ import Quickshell
 import Quickshell.Wayland
 import "Modes.js" as Modes
 
-PanelWindow {
+// Quickshell creates PanelWindow via the active display backend at runtime.
+PanelWindow { // qmllint disable uncreatable-type
     id: root
     required property var service
     readonly property var frame: service.radial
     readonly property var stateData: service.snapshot
-    readonly property string placement: frame?.anchor ?? "center"
+    readonly property string placement: frame?.anchor ?? service.appSettings.radial_anchor ?? "center"
     readonly property string sector: frame?.highlighted_sector ?? "none"
     readonly property string activeMode: stateData?.effective_mode ?? "direct"
     readonly property string focusMode: sector !== "none" ? sector : activeMode
@@ -18,8 +19,10 @@ PanelWindow {
     readonly property var battery: frame?.battery ?? stateData?.battery
     readonly property bool paused: stateData?.paused ?? false
     readonly property bool hidePhysical: stateData?.hide_physical ?? false
-    readonly property bool gain: frame?.slider_target === "a2h_gain"
-    readonly property real amount: frame?.slider_value ?? (service.rumble >= 0 ? service.rumble : 0)
+    readonly property string target: frame?.slider_target ?? service.appSettings.slider_target
+    readonly property bool gain: target === "a2h_gain"
+    readonly property real amount: frame?.slider_value ?? (gain ? stateData?.audio_to_haptics?.gain ?? 1
+                                          : target === "speaker_vol" ? service.speaker : Math.max(0, service.rumble))
     readonly property real sliderRatio: Math.max(0, Math.min(1, amount / (gain ? 4 : 100)))
     readonly property string profileLabel: {
         const fg = stateData?.foreground
@@ -101,7 +104,7 @@ PanelWindow {
                 id: sliderTitle
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: 0
-                text: root.gain ? "触觉" : root.frame?.slider_target === "speaker_vol" ? "音量" : "震动"
+                text: root.gain ? "A2H 增益" : root.target === "speaker_vol" ? "音量" : "震动"
                 color: "#CBD5E1"
                 font.pixelSize: 12
                 font.weight: Font.Medium
@@ -126,7 +129,7 @@ PanelWindow {
                         anchors.bottom: parent.bottom
                         width: parent.width
                         radius: 2
-                        color: root.gain ? "#38BDF8" : "#DDB898"
+                        color: root.service.accentColor
                         height: parent.height * root.sliderRatio
                         Behavior on height { NumberAnimation { duration: 75; easing.type: Easing.OutQuad } }
                     }
@@ -149,7 +152,7 @@ PanelWindow {
                         width: 10
                         height: 10
                         radius: 5
-                        color: root.gain ? "#38BDF8" : "#E6C2A3"
+                        color: root.service.accentColor
                     }
                 }
             }
@@ -157,7 +160,8 @@ PanelWindow {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
-                text: root.gain ? root.amount.toFixed(2) + "×" : Math.round(root.amount) + "%"
+                text: root.gain ? root.amount.toFixed(1) + "×"
+                      : root.target === "speaker_vol" && root.amount < 0 ? "跟随" : Math.round(root.amount) + "%"
                 color: "#F1F5F9"
                 font.pixelSize: 13
                 font.bold: true
