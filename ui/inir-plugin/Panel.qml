@@ -339,11 +339,13 @@ Scope {
                         accent: ipc.accentColor
                         active: flyout.stateData?.hide_physical ?? false
                         text: !active ? ipc.t("🛡 隐藏手柄", "🛡 Hide pad")
-                              : flyout.stateData?.effective_mode === "direct"
-                                ? ipc.t("🛡 隐藏待命（直连）", "🛡 Standby (Direct)")
-                                : flyout.stateData?.isolation_degraded
-                                  ? ipc.t("🛡 部分隐藏（仅 evdev）", "🛡 Partial (evdev)")
-                                  : ipc.t("🛡 已隐藏", "🛡 Hidden")
+                              : !ipc.present
+                                ? ipc.t("🛡 隐藏待命", "🛡 Standby")
+                                : flyout.stateData?.effective_mode === "direct"
+                                  ? ipc.t("🛡 隐藏待命（直连）", "🛡 Standby (Direct)")
+                                  : flyout.stateData?.isolation_degraded
+                                    ? ipc.t("🛡 部分隐藏（仅 evdev）", "🛡 Partial (evdev)")
+                                    : ipc.t("🛡 已隐藏", "🛡 Hidden")
                         hint: ipc.t("虚拟输出模式下隐藏物理手柄防止双输入", "Hide physical controller to prevent duplicate input")
                         enabled: ipc.online
                         onClicked: ipc.send("set_hide_physical", { enabled: !active })

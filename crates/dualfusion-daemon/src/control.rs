@@ -710,7 +710,9 @@ impl Control {
             effective_mode: if self.mock {
                 p.mode(self.link())
             } else {
-                self.diag.effective_mode.unwrap_or(OutputMode::Direct)
+                self.diag
+                    .effective_mode
+                    .unwrap_or_else(|| p.mode(self.link()))
             },
             paused: self.paused,
             hide_physical: self.hide,
@@ -1627,7 +1629,12 @@ mod tests {
     #[test]
     fn endpoint_status_tracks_real_mode_not_requested_profile() {
         let mut hub = control();
-        hub.profile.wired_mode = OutputMode::Xbox360;
+        hub.request(
+            1,
+            json!({"id":1,"op":"set_mode","mode":"xbox360","transport":"auto"}),
+        )
+        .unwrap();
+        assert_eq!(hub.state().effective_mode, OutputMode::Xbox360);
         hub.diag.virtual_failed = true;
         hub.diag.effective_mode = Some(OutputMode::Direct);
         assert_eq!(hub.state().effective_mode, OutputMode::Direct);
