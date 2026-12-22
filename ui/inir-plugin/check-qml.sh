@@ -56,7 +56,7 @@ for file in "${files[@]}"; do "$bin/qmlformat" "$file" >/dev/null; done
 printf 'PASS Qt syntax: %s QML files\n' "${#files[@]}"
 
 # Optional: exercise the runtime-selected PanelWindow backend on a real Wayland
-# compositor. Only the host singleton is stubbed; all four drawers are loaded.
+# compositor. Only the host singleton is stubbed; all six drawers are loaded.
 if [[ ${1:-} == --full-load ]]; then
     python3 - <<'PY'
 import os
@@ -87,44 +87,126 @@ ShellRoot {
         repeat: true
         running: true
         property int stage: 0
+        property string savedId: ""
+        function visit(name) {
+            panel.drawer = name
+            if (!panel.currentPage?.item?.visible)
+                throw new Error("missing drawer " + name)
+            console.log("drawer", name)
+        }
         onTriggered: {
             const ipc = panel.service
+            const page = panel.currentPage?.item
+            const profile = ipc.editingProfile
+            if (page && (!(page.width > 0) || page.width > 386))
+                throw new Error("drawer width " + panel.drawer + ": " + page.width)
             switch (stage) {
             case 0:
-                if (!ipc.online || !ipc.editingProfile || !ipc.systemHealth || !ipc.profiles.length) return
-                panel.drawer = "mapping"
+                if (!ipc.online || !profile || !ipc.systemHealth || !ipc.profiles.length) return
+                visit("mapping")
                 ipc.mode("keyboard")
                 ipc.applyDesktopPreset()
                 break
             case 1:
-                if (!ipc.hudSeq || ipc.editingProfile.keyboard_preset.left !== "Wasd") return
-                panel.drawer = "axes"
-                ipc.patchProfile({ left_stick: { curve: { Custom: 1.5 } } })
+                if (!ipc.hudSeq || !page.keyboard || profile?.keyboard_preset.left !== "Wasd") return
+                visit("axes")
+                ipc.patchProfile({ left_stick: { curve: { Custom: 1.5 }, deadzone: 0.2 } })
                 break
             case 2:
-                if (!ipc.telemetry || ipc.editingProfile.left_stick.curve.Custom !== 1.5) return
-                panel.drawer = "settings"
-                ipc.send("radial_action", { action: "open" })
+                if (!ipc.telemetry || profile?.left_stick.curve.Custom !== 1.5) return
+                visit("feel")
+                panel.currentPage.item.patch("lightbar_mode", { CustomRgb: [20, 40, 60] })
                 break
             case 3:
-                if (!ipc.radial?.open) return
-                panel.drawer = "diagnostics"
-                ipc.send("radial_action", { action: "close" })
-                ipc.setAppSettings({ compact_mode: true, accent_preset: "aurora" })
+                if (page.rgb?.[2] !== 60 || ipc.telemetry) return
+                page.tab = 1
+                page.patch("touchpad", { mode: "DialScroll", dial_region: "Right" })
                 break
             case 4:
-                if (!ipc.debugStats || ipc.radial || !ipc.appSettings.compact_mode) return
-                panel.drawer = ""
+                if (page.touch?.dial_region !== "Right") return
+                page.tab = 2
+                page.patch("gyro", { mode: "FlickStick", activation: "HoldL2" })
                 break
             case 5:
-                if (ipc.telemetry || ipc.debugStats) return
-                console.log("PASS full Panel.qml + drawers + HUD + radial + compact")
+                if (page.gyro?.mode !== "FlickStick") return
+                page.tab = 3
+                page.applyEffect(page.presets[4], false)
+                break
+            case 6:
+                if (!page.slope || page.synced) return
+                page.editRight = true
+                page.applyEffect(page.presets[3], false)
+                break
+            case 7:
+                if (!page.vibration || page.leftEffect.mode !== "slope_feedback") return
+                visit("profiles")
+                ipc.saveForeground()
+                break
+            case 8:
+                if (ipc.profiles.length < 2) return
+                savedId = ipc.profiles.find(p => !p.is_global).id
+                ipc.selectProfile(savedId)
+                break
+            case 9:
+                if (profile?.id !== savedId || ipc.snapshot.active_profile_id !== savedId) return
+                ipc.patchProfile({ steam_app_ids: [123], process_names: ["mock-game"] }, savedId)
+                break
+            case 10:
+                if (profile?.steam_app_ids[0] !== 123) return
+                page.removeBinding("steam_app_ids", 123)
+                break
+            case 11:
+                if (profile?.steam_app_ids.length !== 0) return
+                ipc.deleteProfile(savedId)
+                break
+            case 12:
+                if (!profile?.is_global || ipc.profiles.length !== 1) return
+                visit("diagnostics")
+                break
+            case 13:
+                if (!ipc.telemetry || ipc.debugStats?.haptic_peak_pct === undefined
+                        || Math.round(page.leftDeadzone) !== 20) return
+                page.mirrorTouch = true
+                page.showAccel = false
+                visit("settings")
+                ipc.send("radial_action", { action: "open" })
+                break
+            case 14:
+                if (!ipc.radial?.open || !ipc.logsEnabled || !ipc.opsLog.length) return
+                page.tab = 1
+                ipc.send("radial_action", { action: "close" })
+                ipc.setAppSettings({ compact_mode: true, accent_preset: "aurora", ui_scale: "comfortable" })
+                break
+            case 15:
+                if (!ipc.appSettings.compact_mode || ipc.radial || ipc.fontDelta !== 1) return
+                page.tab = 2
+                ipc.refreshAll()
+                break
+            case 16:
+                if (!page.health?.version) return
+                page.tab = 3
+                ipc.fetchDiagReport()
+                break
+            case 17:
+                if (!ipc.diagReport || !page.entries.length || page.entries.length > 200) return
+                page.preview = true
+                break
+            case 18:
+                panel.drawer = ""
+                break
+            case 19:
+                if (ipc.telemetry || ipc.debugStats || ipc.logsEnabled) return
+                console.log("PASS full Panel.qml + six drawers + HUD + radial + logs + compact")
                 Qt.quit()
             }
             stage++
         }
     }
-    Timer { running: true; interval: 8000; onTriggered: Qt.quit() }
+    Timer {
+        running: true
+        interval: 8000
+        onTriggered: { console.error("timeout", panel.drawer, panel.service.notice); Qt.quit() }
+    }
 }
 """)
     env = dict(os.environ, HOME=tmp, XDG_RUNTIME_DIR=tmp, XDG_CONFIG_HOME=tmp,
@@ -137,7 +219,7 @@ ShellRoot {
         print(result.stdout)
         result.check_returncode()
         assert daemon.poll() is None and "PASS full Panel.qml" in result.stdout
-        assert not re.search(r"ERROR:|unavailable|Invalid property|ReferenceError|TypeError|WARN qml:", result.stdout)
+        assert not re.search(r"ERROR:|unavailable|Invalid property|ReferenceError|TypeError|(?:WARN|ERROR) qml:", result.stdout)
     finally:
         daemon.terminate()
         daemon.wait(timeout=5)

@@ -18,6 +18,15 @@ Scope {
     readonly property var targetScreen: root.screen ?? GlobalStates.focusedScreen
     property string drawer: ""
     readonly property alias service: ipc
+    readonly property var pages: [
+        { name: "mapping", glyph: "⌨", title: "按键与键鼠映射", item: mapping },
+        { name: "axes", glyph: "✛", title: "摇杆曲线与扳机", item: axes },
+        { name: "feel", glyph: "✦", title: "高级手感与扳机", item: feel },
+        { name: "profiles", glyph: "▤", title: "游戏方案管理", item: profiles },
+        { name: "diagnostics", glyph: "◈", title: "硬件诊断与蓝牙", item: diagnostics },
+        { name: "settings", glyph: "⚙", title: "软件全局设置", item: settings }
+    ]
+    readonly property var currentPage: pages.find(page => page.name === drawer)
 
     function show(): void { open = true }
     function hide(): void { open = false }
@@ -33,6 +42,7 @@ Scope {
 
     DualFusionService {
         id: ipc
+        logsEnabled: root.open && root.drawer === "settings"
         axesActive: root.open && root.drawer === "axes"
         diagnostics: root.open && root.drawer === "diagnostics"
     }
@@ -220,8 +230,7 @@ Scope {
                         font.bold: true
                     }
                     Text {
-                        text: ({ mapping: "按键映射", axes: "摇杆与扳机", diagnostics: "硬件诊断",
-                                 settings: "高级设置" })[root.drawer] ?? (ipc.appSettings.auto_switch ? "自动" : "手动")
+                        text: root.currentPage?.title ?? (ipc.appSettings.auto_switch ? "自动" : "手动")
                         color: "#8B92A4"
                         font.pixelSize: 13 + ipc.fontDelta
                         elide: Text.ElideRight
@@ -388,29 +397,15 @@ Scope {
                         uniformCellWidths: true
                         rowSpacing: 6
                         columnSpacing: 8
-                        NavCard {
-                            Layout.fillWidth: true
-                            glyph: "⌨"
-                            label: "按键与键鼠映射"
-                            onTriggered: root.toggleDrawer("mapping")
-                        }
-                        NavCard {
-                            Layout.fillWidth: true
-                            glyph: "✛"
-                            label: "摇杆曲线与扳机"
-                            onTriggered: root.toggleDrawer("axes")
-                        }
-                        NavCard {
-                            Layout.fillWidth: true
-                            glyph: "◈"
-                            label: "硬件诊断与蓝牙"
-                            onTriggered: root.toggleDrawer("diagnostics")
-                        }
-                        NavCard {
-                            Layout.fillWidth: true
-                            glyph: "⚙"
-                            label: "手感、方案与设置"
-                            onTriggered: root.toggleDrawer("settings")
+                        Repeater {
+                            model: root.pages
+                            delegate: NavCard {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                glyph: modelData.glyph
+                                label: modelData.title
+                                onTriggered: root.toggleDrawer(modelData.name)
+                            }
                         }
                     }
                 }
@@ -436,29 +431,42 @@ Scope {
                         id: drawers
                         width: scroll.width - 10
                         MappingDrawer {
+                            id: mapping
                             Layout.fillWidth: true
                             visible: root.drawer === "mapping"
                             service: ipc
                         }
                         AxesDrawer {
+                            id: axes
                             Layout.fillWidth: true
                             visible: root.drawer === "axes"
                             service: ipc
                         }
+                        FeelDrawer {
+                            id: feel
+                            Layout.fillWidth: true
+                            visible: root.drawer === "feel"
+                            service: ipc
+                            onTabChanged: scroll.contentY = 0
+                        }
+                        ProfilesDrawer {
+                            id: profiles
+                            Layout.fillWidth: true
+                            visible: root.drawer === "profiles"
+                            service: ipc
+                        }
                         DiagnosticsDrawer {
+                            id: diagnostics
                             Layout.fillWidth: true
                             visible: ipc.diagnostics
                             service: ipc
-                            deadzone: settings.deadzone
-                            mirrorTouch: settings.mirrorTouch
-                            showAccel: settings.showAccel
                         }
                         SettingsDrawer {
                             id: settings
                             Layout.fillWidth: true
                             visible: root.drawer === "settings"
                             service: ipc
-                            onInspect: root.drawer = "diagnostics"
+                            onTabChanged: scroll.contentY = 0
                         }
                     }
                 }

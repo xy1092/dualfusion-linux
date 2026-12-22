@@ -32,6 +32,11 @@ Scope {
     property var pollInfo: null
     property var systemHealth: null
     property var opsLog: []
+    property var logBatch: []
+    // The daemon doesn't include global trigger overrides in profile_get.
+    property var globalTriggers: null
+    property int lowpassLimit: 400
+    property int copyRequest: -1
     property string diagReport: ""
     property bool logsEnabled: false
     property bool axesActive: false
@@ -106,6 +111,24 @@ Scope {
     function clearOpsLog(): void { control("clear_ops_log") }
     function fetchDiagReport(): void { control("get_diagnostics_report") }
 
+    function copyDiagReport(): void {
+        if (!online || clipboard.running)
+            return
+        fetchDiagReport()
+        copyRequest = serial
+    }
+
+    // Keep report data out of the command line and confirm the process exit.
+    Process {
+        id: clipboard
+        command: ["sh", "-c", "exec wl-copy"]
+        onStarted: {
+            write(root.diagReport)
+            stdinEnabled = false
+        }
+        onExited: code => root.notify(code === 0 ? "诊断报告已复制到剪贴板" : "复制失败，请检查 wl-copy")
+    }
+
     function announce(next: var): void {
         const changes = []
         if (snapshot.effective_mode !== next.effective_mode) {
@@ -173,6 +196,13 @@ Scope {
             const request = pending[msg.id]
             delete pending[msg.id]
             if (msg.status === "error") {
+                // Older daemons validate A2H low-pass against a 300 Hz ceiling.
+                if (request?.op === "set_audio_to_haptics" && request.lowpass_hz > 300
+                        && msg.message === "invalid audio parameters") {
+                    lowpassLimit = 300
+                    notify("守护进程仅支持最高 300 Hz，已保留原低通频率")
+                    return
+                }
                 notify(msg.code + " · " + msg.message)
                 return
             }
@@ -218,11 +248,19 @@ Scope {
                     break
                 case "poll_info": pollInfo = msg.data; break
                 case "get_system_health": systemHealth = msg.data; break
-                case "get_ops_log": opsLog = msg.data.slice(-200); break
-                case "clear_ops_log": opsLog = []; break
+                case "get_ops_log":
+                case "clear_ops_log":
+                    logBatch = []
+                    opsLog = msg.data.slice(-200)
+                    break
                 case "get_diagnostics_report":
                     diagReport = msg.data.report
                     diagReportReady(diagReport)
+                    if (msg.id === copyRequest) {
+                        copyRequest = -1
+                        clipboard.stdinEnabled = true
+                        clipboard.running = true
+                    }
                     break
                 case "trigger_test": pulse(); break
                 case "speaker_test": notify("扬声器测试已发送"); break
@@ -233,6 +271,10 @@ Scope {
                     notify(headset ? "蓝牙音频已切至 3.5mm 耳机" : "蓝牙音频已切至手柄扬声器")
                     break
                 case "set_mode":
+                    control("profile_list")
+                    control("profile_get")
+                    send("get_state", {})
+                    break
                 case "set_paused":
                 case "set_hide_physical":
                 case "set_mic_mute":
@@ -240,7 +282,13 @@ Scope {
                     // Refresh on acknowledgement instead of waiting for the next state tick.
                     send("get_state", {})
                     break
-                case "set_triggers": notify("扳机预设已应用"); break
+                case "set_triggers":
+                    if (request.scope === "global")
+                        globalTriggers = { left: request.left, right: request.right, sync: request.sync }
+                    else
+                        control("profile_get")
+                    notify("扳机预设已应用")
+                    break
                 }
             }
         }
@@ -273,8 +321,11 @@ Scope {
                 speaker = Math.round(data.slider_value)
             break
         case "ops_log":
-            if (logsEnabled)
-                opsLog = opsLog.concat(data).slice(-200)
+            if (logsEnabled) {
+                if (logBatch.length >= 200)
+                    logBatch.shift()
+                logBatch.push(data)
+            }
             break
         case "telemetry":
             if (diagnostics || axesActive)
@@ -300,6 +351,21 @@ Scope {
         subscribe()
         if (logsEnabled)
             refreshOpsLog()
+        else
+            logBatch = []
+    }
+
+    // Raw operations can arrive at HID rate; publish a bounded batch to QML.
+    Timer {
+        interval: 80
+        repeat: true
+        running: root.logsEnabled
+        onTriggered: {
+            if (root.logBatch.length) {
+                root.opsLog = root.opsLog.concat(root.logBatch).slice(-200)
+                root.logBatch = []
+            }
+        }
     }
 
     Component.onCompleted: socket.connected = true
@@ -329,6 +395,9 @@ Scope {
                 root.systemHealth = null
                 root.pollInfo = null
                 root.opsLog = []
+                root.logBatch = []
+                root.globalTriggers = null
+                root.lowpassLimit = 400
                 root.diagReport = ""
                 root.rumble = -1
                 root.speaker = -1
