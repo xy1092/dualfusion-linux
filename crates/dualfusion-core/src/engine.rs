@@ -148,7 +148,9 @@ impl Pipeline {
         [frame.lx, frame.ly] = to_bytes(sticks[0]);
         [frame.rx, frame.ry] = to_bytes(sticks[1]);
         let click = frame.buttons & TOUCH_CLICK != 0;
-        let bound = p.binds(TOUCH_CLICK) || p.touchpad.touch_split_click;
+        let split_bound = p.touchpad.touch_split_click
+            && (p.binds_in(TOUCH_LEFT, mode) || p.binds_in(TOUCH_RIGHT, mode));
+        let bound = p.binds_in(TOUCH_CLICK, mode) || split_bound;
         let mut keyboard = self
             .touch
             .update(&p.touchpad, frame.touch, click && !bound, now);
@@ -168,7 +170,7 @@ impl Pipeline {
         let swipe = self
             .swipe
             .update(&p.touchpad, frame.touch, click, keyboard.gesture, now);
-        if click && p.touchpad.touch_split_click {
+        if click && split_bound {
             frame.buttons &= !TOUCH_CLICK;
             for point in frame.touch.iter().filter(|p| p.active) {
                 frame.buttons |= if point.x < 960 {
@@ -425,7 +427,8 @@ impl FusionEngine {
         let was_open = self.radial.snapshot().open;
         // Drop mute edges initiated while the wheel owns the input, including
         // a release arriving after the closing frame.
-        let bound_mute = self.profile.binds(MUTE);
+        let mode_before = self.profile.mode(transport);
+        let bound_mute = self.profile.binds_in(MUTE, mode_before);
         let gyro_mute = self.profile.gyro.mode != GyroMode::Off
             && self.profile.gyro.activation == Activation::ToggleMute;
         let mute = if self.paused || was_open {
@@ -453,9 +456,10 @@ impl FusionEngine {
             RadialChanges::default()
         };
         let mode = self.profile.mode(transport);
+        let bound_mute_now = self.profile.binds_in(MUTE, mode);
         let mut frame = raw;
         frame.buttons = guarded.buttons;
-        if trigger == RadialTrigger::MuteHold || !bound_mute {
+        if trigger == RadialTrigger::MuteHold || !bound_mute_now {
             frame.buttons &= !MUTE;
         }
         for (blocked, axis) in self

@@ -28,7 +28,8 @@ PanelWindow { // qmllint disable uncreatable-type
         const fg = stateData?.foreground
         if (fg && (fg.title || fg.app_id))
             return fg.title || fg.app_id
-        return stateData?.active_profile_id === "global" ? "全局默认" : (stateData?.active_profile_id ?? "全局默认")
+        const id = stateData?.active_profile_id
+        return id && id !== "global" ? id : service.t("全局默认", "Global")
     }
 
     visible: frame?.open ?? false
@@ -104,7 +105,9 @@ PanelWindow { // qmllint disable uncreatable-type
                 id: sliderTitle
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: 0
-                text: root.gain ? "A2H 增益" : root.target === "speaker_vol" ? "音量" : "震动"
+                text: root.gain ? root.service.t("A2H 增益", "A2H gain")
+                    : root.target !== "speaker_vol" ? root.service.t("震动", "Rumble")
+                    : root.service.speaker < 0 ? root.service.t("音量跟随", "Follow") : root.service.t("音量", "Volume")
                 color: "#CBD5E1"
                 font.pixelSize: 12
                 font.weight: Font.Medium
@@ -161,7 +164,7 @@ PanelWindow { // qmllint disable uncreatable-type
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
                 text: root.gain ? root.amount.toFixed(1) + "×"
-                      : root.target === "speaker_vol" && root.amount < 0 ? "跟随" : Math.round(root.amount) + "%"
+                      : root.target === "speaker_vol" && root.amount < 0 ? root.service.t("跟随", "Follow") : Math.round(root.amount) + "%"
                 color: "#F1F5F9"
                 font.pixelSize: 13
                 font.bold: true
@@ -285,7 +288,7 @@ PanelWindow { // qmllint disable uncreatable-type
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: root.focusInfo.name
+                        text: root.service.modeName(root.focusInfo.key)
                         color: root.focusInfo.color
                         font.pixelSize: 15
                         font.bold: true
@@ -326,7 +329,7 @@ PanelWindow { // qmllint disable uncreatable-type
                     anchors.centerIn: parent
                     spacing: 8
                     Text { text: "R1"; color: "#E6C2A3"; font.pixelSize: 13; font.bold: true }
-                    Text { text: "改键"; color: "#E2E8F0"; font.pixelSize: 13 }
+                    Text { text: root.service.t("改键", "Remap"); color: "#E2E8F0"; font.pixelSize: 13 }
                 }
             }
 
@@ -372,27 +375,27 @@ PanelWindow { // qmllint disable uncreatable-type
                 FaceBadge {
                     x: 46; y: 0
                     symbol: "△"
-                    caption: root.paused ? "继续" : "暂停"
+                    caption: root.paused ? root.service.t("继续", "Resume") : root.service.t("暂停", "Pause")
                     glyphColor: "#34D399"
                     active: root.paused
                 }
                 FaceBadge {
                     x: 0; y: 46
                     symbol: "□"
-                    caption: "隐藏"
+                    caption: root.service.t("隐藏", "Hide")
                     glyphColor: "#818CF8"
                     active: root.hidePhysical
                 }
                 FaceBadge {
                     x: 92; y: 46
                     symbol: "○"
-                    caption: "退出"
+                    caption: root.service.t("退出", "Exit")
                     glyphColor: "#FB7185"
                 }
                 FaceBadge {
                     x: 46; y: 92
                     symbol: "×"
-                    caption: "方案"
+                    caption: root.service.t("方案", "Profile")
                     glyphColor: "#60A5FA"
                 }
             }
@@ -420,7 +423,7 @@ PanelWindow { // qmllint disable uncreatable-type
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.battery ? root.battery.percent + "%" + (root.battery.charging ? " ⚡" : "") : "未连手柄"
+                    text: root.battery ? root.battery.percent + "%" + (root.battery.charging ? " ⚡" : "") : root.service.t("未连手柄", "No pad")
                     color: root.battery ? "#E2E8F0" : "#94A3B8"
                     font.pixelSize: 13
                     font.bold: true

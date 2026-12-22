@@ -17,6 +17,7 @@ ColumnLayout {
     enabled: service.online
     onEditingIdChanged: {
         entry.clear()
+        rename.clear()
         confirmAction = ""
     }
     onVisibleChanged: if (!visible) confirmAction = ""
@@ -69,6 +70,33 @@ ColumnLayout {
         elide: Text.ElideRight
     }
 
+    component Input: TextField {
+        id: inputField
+        Layout.fillWidth: true
+        implicitHeight: 32
+        placeholderTextColor: "#9098A8"
+        color: "#F1F5F9"
+        selectionColor: root.service.accentColor
+        selectedTextColor: "#17191F"
+        font.pixelSize: 13 + root.service.fontDelta
+        leftPadding: 10
+        maximumLength: 255
+        background: Rectangle {
+            radius: 9
+            color: "#252831"
+            border.width: 1
+            border.color: inputField.activeFocus ? root.service.accentColor : "#343843"
+        }
+    }
+
+    function renameProfile(): void {
+        const name = rename.text.trim()
+        if (name && profile) {
+            service.patchProfile({ name: name }, profile.id)
+            rename.clear()
+        }
+    }
+
     RowLayout {
         Chip {
             text: "自动按游戏切换"
@@ -88,6 +116,40 @@ ColumnLayout {
         wrapMode: Text.WrapAnywhere
     }
 
+    Caption {
+        text: "生效 · " + (root.service.snapshot?.active_profile_id ?? "—")
+        color: "#34D399"
+    }
+    Caption {
+        text: "编辑 · " + (root.service.snapshot?.editing_profile_id ?? root.editingId)
+        color: root.service.accentColor
+    }
+    RowLayout {
+        enabled: !!root.profile
+        Input {
+            id: rename
+            placeholderText: root.profile?.name ?? "方案名称"
+            onAccepted: root.renameProfile()
+        }
+        Chip {
+            Layout.fillWidth: false
+            text: "方案重命名"
+            enabled: !!rename.text.trim()
+            onClicked: root.renameProfile()
+        }
+    }
+    RowLayout {
+        enabled: !!root.profile
+        Chip {
+            text: "导出配置 JSON"
+            onClicked: root.service.control("profile_export", { profile_id: root.editingId })
+        }
+        Chip {
+            text: active ? "确认覆盖参数 · 保留绑定" : "从剪贴板导入 JSON"
+            active: root.confirmAction === "import"
+            onClicked: if (root.confirm("import")) root.service.importProfile(root.editingId)
+        }
+    }
     Repeater {
         model: root.service.profiles
         delegate: Rectangle {
@@ -119,7 +181,7 @@ ColumnLayout {
                     spacing: 4
                     RowLayout {
                         Caption {
-                            text: card.modelData.is_global ? "全局默认" : card.modelData.name || card.modelData.id
+                            text: (card.modelData.is_global ? "全局 · " : "") + card.modelData.name
                             color: "#F1F5F9"
                             font.bold: true
                             font.pixelSize: 14 + root.service.fontDelta
@@ -194,24 +256,9 @@ ColumnLayout {
                 }
             }
         }
-        TextField {
+        Input {
             id: entry
-            Layout.fillWidth: true
-            implicitHeight: 32
             placeholderText: "输入 Niri AppID、进程名或 Steam AppID"
-            placeholderTextColor: "#9098A8"
-            color: "#F1F5F9"
-            selectionColor: root.service.accentColor
-            selectedTextColor: "#17191F"
-            font.pixelSize: 13 + root.service.fontDelta
-            leftPadding: 10
-            maximumLength: 255
-            background: Rectangle {
-                radius: 9
-                color: "#252831"
-                border.width: 1
-                border.color: entry.activeFocus ? root.service.accentColor : "#343843"
-            }
         }
         RowLayout {
             enabled: entry.text.trim().length > 0

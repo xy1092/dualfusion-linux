@@ -1,7 +1,8 @@
 import { ButtonItem, PanelSection, PanelSectionRow, SliderField, ToggleField } from "@decky/ui";
-import { useEffect, useRef, useState } from "react";
 import { api, type Change, type Profile, type ProfilePatch } from "../bridge";
+import { useSliderPatch } from "../useSliderPatch";
 import { Choice } from "./Choice";
+import { NativeTriggerToggle } from "./NativeTriggerToggle";
 
 interface Props {
   profile: Profile;
@@ -11,18 +12,7 @@ interface Props {
 function StickControls({ profile, change, side }: Props & { side: "left_stick" | "right_stick" }) {
   const name = side === "left_stick" ? "Left" : "Right";
   const { curve, deadzone } = profile[side];
-  const [draft, setDraft] = useState<number>();
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  function adjust(percent: number) {
-    // Keep D-pad repeats local; commit only this stick, pinned to the displayed profile.
-    setDraft(percent);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(async () => {
-      await change(api.profilePatch({ [side]: { deadzone: percent / 100 } }, profile.id));
-      setDraft(current => current === percent ? undefined : current);
-    }, 160);
-  }
+  const { draft, adjust } = useSliderPatch(profile.id, change);
 
   return <>
     <Choice label={name + " stick curve"} value={typeof curve === "string" ? curve : undefined}
@@ -31,7 +21,8 @@ function StickControls({ profile, change, side }: Props & { side: "left_stick" |
       onChange={value => void change(api.profilePatch({ [side]: { curve: value } }, profile.id))} />
     <PanelSectionRow>
       <SliderField label={name + " deadzone"} min={0} max={50} step={1} showValue valueSuffix="%"
-        value={draft ?? Math.round(deadzone * 100)} onChange={adjust} />
+        value={Math.round((draft?.[side]?.deadzone ?? deadzone) * 100)}
+        onChange={percent => adjust({ [side]: { deadzone: percent / 100 } })} />
     </PanelSectionRow>
   </>;
 }
@@ -48,6 +39,7 @@ export function AxesFeelPanel({ profile, change }: Props) {
           checked={profile[side].rapid_trigger !== null}
           onChange={enabled => patch({ [side]: { rapid_trigger: enabled ? Math.round(255 * 0.05) : null } })} />
       </PanelSectionRow>)}
+      <NativeTriggerToggle profile={profile} change={change} />
     </PanelSection>
     <PanelSection title="Gyro & feel">
       <Choice label="Gyro mode" value={profile.gyro.mode}
@@ -55,8 +47,12 @@ export function AxesFeelPanel({ profile, change }: Props) {
         onChange={mode => patch({ gyro: { mode } })} />
       <Choice label="Gyro activation" value={profile.gyro.activation}
         options={{ Always: "Always", HoldL2: "Hold L2", HoldR2: "Hold R2", HoldTouch: "Hold touchpad",
+          HoldTouchLeft: "Hold left touchpad", HoldTouchRight: "Hold right touchpad",
           ToggleMute: "Toggle with Mute" }}
         onChange={activation => patch({ gyro: { activation } })} />
+      <Choice label="Gyro trigger mode" value={profile.gyro.trigger_mode}
+        options={{ Hold: "Hold", Suppress: "Suppress while held", Toggle: "Toggle", Always: "Always" }}
+        onChange={trigger_mode => patch({ gyro: { trigger_mode } })} />
       <PanelSectionRow>
         <ButtonItem layout="below" description="Hold the controller still."
           onClick={() => void change(api.calibrateGyro(false), "Gyro calibrated")}>Calibrate gyro</ButtonItem>
@@ -64,6 +60,13 @@ export function AxesFeelPanel({ profile, change }: Props) {
       <Choice label="Touchpad" value={profile.touchpad.mode}
         options={{ Native: "Native", Mouse: "Mouse", DialScroll: "Dial scroll" }}
         onChange={mode => patch({ touchpad: { mode } })} />
+      <PanelSectionRow>
+        <ToggleField label="Split touchpad click" checked={profile.touchpad.touch_split_click}
+          onChange={touch_split_click => patch({ touchpad: { touch_split_click } })} />
+      </PanelSectionRow>
+      <Choice label="Guide method" value={profile.guide_method}
+        options={{ Auto: "Auto", Native: "Native", Disabled: "Disabled" }}
+        onChange={guide_method => patch({ guide_method })} />
       <Choice label="Lightbar" value={typeof light === "string" ? light : undefined} fallback="Custom RGB"
         options={{ Off: "Off", Blue: "Blue", Emerald: "Emerald", Purple: "Purple", Red: "Red",
           BatteryGradient: "Battery gradient" }}

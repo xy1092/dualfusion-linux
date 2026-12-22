@@ -49,6 +49,7 @@ import QtQuick
 import Quickshell
 ShellRoot {
     DualFusionService { id: ipc }
+    DualFusionService { id: peer }
     Timer {
         interval: 20
         running: true
@@ -82,8 +83,34 @@ ShellRoot {
                 ipc.diagnostics = false
                 if (ipc.telemetry === null && ipc.debugStats === null) {
                     console.log("PASS radial close + diagnostics teardown")
-                    Qt.quit()
+                    ipc.setMuteTarget("default_system_mic")
+                    ipc.setUsbPolling(true)
+                    stage++
                 }
+            } else if (stage === 4 && !ipc.pollingBusy && ipc.pollInfo.active_module_jspoll === 1
+                       && ipc.snapshot.mute_target === "default_system_mic" && !ipc.snapshot.muted) {
+                ipc.setUsbPolling(false)
+                stage++
+            } else if (stage === 5 && !ipc.pollingBusy && ipc.pollInfo.active_module_jspoll === 0
+                       && peer.online) {
+                peer.patchProfile({name: "Edited externally", speaker_volume: -1}, "global")
+                peer.setAppSettings({language: "en", slider_target: "speaker_vol"})
+                stage++
+            } else if (stage === 6 && ipc.editingProfile?.name === "Edited externally"
+                       && ipc.speaker === -1 && ipc.t("中", "EN") === "EN") {
+                ipc.send("radial_action", {action: "open"})
+                stage++
+            } else if (stage === 7 && ipc.mirroredSpeaker >= 0) {
+                if (ipc.speaker !== -1) throw new Error("radial overwrote follow volume")
+                console.log("PASS mic rebind + mock USB on/off + external edits + language + follow volume")
+                // Mock toggles finish synchronously. Simulate pending and let the real retry clear it.
+                ipc.updatePoll(Object.assign({}, ipc.pollInfo, {pending: true}))
+                stage++
+            } else if (stage === 8 && !ipc.pollingBusy) {
+                ipc.updatePoll(Object.assign({}, ipc.pollInfo, {toggle_error: "test failure"}))
+                if (ipc.notice !== "test failure") throw new Error("missing toggle error")
+                console.log("PASS pending retry + failure notice")
+                Qt.quit()
             }
         }
     }
@@ -106,7 +133,8 @@ def mock_check(binary):
         (path / "shell.qml").write_text(HARNESS)
         env = dict(os.environ, HOME=tmp, XDG_RUNTIME_DIR=tmp, XDG_CONFIG_HOME=tmp,
                    XDG_STATE_HOME=tmp, XDG_CACHE_HOME=tmp, XDG_DATA_HOME=tmp,
-                   QT_QPA_PLATFORM="offscreen", QML_DISABLE_DISK_CACHE="1")
+                   QT_QPA_PLATFORM="offscreen", QT_QPA_PLATFORMTHEME="generic", QML_DISABLE_DISK_CACHE="1")
+        env.pop("WAYLAND_DISPLAY", None)
         daemon = subprocess.Popen([binary, "--mock", "--socket", path / "dualfusion.sock"],
                                   cwd=tmp, env=env)
         try:
@@ -116,6 +144,8 @@ def mock_check(binary):
             print(result.stdout)
             result.check_returncode()
             assert daemon.poll() is None and "PASS radial close" in result.stdout
+            assert "PASS mic rebind" in result.stdout and "PASS pending retry" in result.stdout
+            assert not re.search(r"\b(?:WARN|ERROR)[: ]", result.stdout)
         finally:
             daemon.terminate()
             daemon.wait(timeout=5)

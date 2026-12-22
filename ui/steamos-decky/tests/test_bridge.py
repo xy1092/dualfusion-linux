@@ -86,6 +86,13 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
                      highpass_hz=30, stereo_separation=0.75)
         calls = {
             "get_state": {},
+            "get_control_meta": {},
+            "poll_info": {},
+            "set_usb_polling": dict(enabled=False),
+            "mute_target": dict(target={"named_target": "OBS"}),
+            "clear_global_triggers": {},
+            "profile_export": dict(profile_id="游戏"),
+            "profile_import": dict(json='{"name":"游戏"}', target_profile_id="global"),
             "set_mode": dict(mode="virtual_ds5", transport="bluetooth"),
             "set_paused": dict(paused=True),
             "set_hide_physical": dict(enabled=False),
@@ -145,8 +152,8 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         await self.plugin.trigger_test("triggers")
         self.assertEqual(self.requests[-1]["duration_ms"], 600)
 
-    async def test_active_profile_defaults_and_nested_patch(self):
-        for op in ("profile_get", "profile_reset", "profile_apply_desktop_preset",
+    async def test_editing_profile_defaults_and_nested_patch(self):
+        for op in ("profile_get", "profile_export", "profile_reset", "profile_apply_desktop_preset",
                    "profile_clear_keyboard_preset"):
             await getattr(self.plugin, op)()
             self.assertNotIn("profile_id", self.requests[-1])
@@ -159,6 +166,39 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("limit", self.requests[-1])
         await self.plugin.calibrate_gyro()
         self.assertIs(self.requests[-1]["reset"], False)
+
+    async def test_control_data_and_profile_transfer(self):
+        profile = {"id": "游戏", "speaker_volume": -1, "override_native_triggers": False}
+        document = json.dumps(profile, ensure_ascii=False, indent=2)
+        poll = dict(requested_boot_jspoll=None, active_module_jspoll=0, measured_hz=None,
+                    wired=False, simulated=False, can_toggle=True, pending=False, toggle_error=None)
+        meta = dict(quick_remap_seq=1, radial_open=False, radial_close_seq=2, state_revision=3)
+        for op, args, data in (
+            ("get_control_meta", (), meta),
+            ("poll_info", (), dict(poll, toggle_error="rebind failed")),
+            ("set_usb_polling", (True,), dict(poll, pending=True)),
+            ("clear_global_triggers", (), None),
+            ("mute_target", ("default_system_mic",), {"muted": False}),
+            ("profile_export", (), {"json": document}),
+            ("profile_import", (document,), profile),
+        ):
+            with self.subTest(op=op):
+                self.reply = lambda req: line({"id": req["id"], "status": "ok", "data": data})
+                self.assertEqual((await getattr(self.plugin, op)(*args))["data"], data)
+        self.assertNotIn("target_profile_id", self.requests[-1])
+        self.assertEqual(self.requests[-1]["json"], document)
+
+    async def test_profile_controls_and_auto_volume(self):
+        bow = {"Bow": dict(start_zone=2, end_zone=6, force=6, snap=5)}
+        fields = dict(speaker_volume=-1, gyro={"trigger_mode": "Suppress"}, guide_method="Native",
+                      touchpad={"touch_split_click": True}, override_native_triggers=True,
+                      adaptive_triggers=dict(sync=True, left=bow, right=bow))
+        await self.plugin.profile_patch(fields, "steam")
+        self.assertEqual(self.requests[-1], dict(id=1, version="v1", op="profile_patch",
+                                                 patch=fields, profile_id="steam"))
+        settings = dict(hud_anchor="top_center", language="zh_cn")
+        await self.plugin.set_app_settings(settings)
+        self.assertEqual(self.requests[-1]["patch"], settings)
 
     async def test_t11_data_and_errors_round_trip(self):
         for op, data in (

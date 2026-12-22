@@ -29,21 +29,22 @@ ColumnLayout {
     // Patch just the changed field, preserving each side's other calibration.
     function patchStick(change: var): void {
         service.patchProfile(syncSticks ? { left_stick: change, right_stick: change }
-                             : rightStick ? { right_stick: change } : { left_stick: change })
+                             : rightStick ? { right_stick: change } : { left_stick: change }, profile.id)
     }
     function patchTrigger(change: var): void {
         service.patchProfile(syncTriggers ? { l2_trigger: change, r2_trigger: change }
-                             : r2 ? { r2_trigger: change } : { l2_trigger: change })
+                             : r2 ? { r2_trigger: change } : { l2_trigger: change }, profile.id)
     }
     function byte(percent: real): int { return Math.round(percent * 255 / 100) }
     function percent(value: int): int { return Math.round(value * 100 / 255) }
 
     // StickConfig::apply operates on radius, not independent X/Y components.
     function response(input: real): real {
-        const dead = inner.preview / 100
+        const dead = Math.max(0, Math.min(0.5, inner.preview / 100))
         if (input <= dead)
             return 0
-        const t = Math.min(1, (input - dead) / (1 - outer.preview / 100 - dead))
+        const end = 1 - Math.max(0, Math.min(0.49, outer.preview / 100))
+        const t = Math.min(1, (input - dead) / (end - dead))
         let shaped = t
         if (curve === "Precision")
             shaped = t * t
@@ -52,9 +53,9 @@ ColumnLayout {
         else if (curve === "Aggressive")
             shaped = Math.sqrt(t)
         else if (curve.Custom !== undefined)
-            shaped = Math.pow(t, exponent.preview)
-        const lift = anti.preview / 100
-        return lift + (1 - lift) * shaped
+            shaped = Math.pow(t, Math.max(0.1, Math.min(8, exponent.preview)))
+        const boost = Math.max(0, Math.min(1, anti.preview / 100)) * Math.min(1, t * 20)
+        return boost + (1 - boost) * shaped
     }
 
     component Chip: Pill {
@@ -135,7 +136,7 @@ ColumnLayout {
         Chip {
             text: "互换左右摇杆"
             active: root.profile?.swap_sticks ?? false
-            onClicked: root.service.patchProfile({ swap_sticks: !active })
+            onClicked: root.service.patchProfile({ swap_sticks: !active }, root.profile.id)
         }
     }
 

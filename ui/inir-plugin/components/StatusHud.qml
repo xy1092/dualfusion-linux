@@ -73,7 +73,7 @@ PanelWindow { // qmllint disable uncreatable-type
             }
             Text {
                 Layout.fillWidth: true
-                text: root.service.hudDetail
+                text: root.service.hudDetail === "global" ? root.service.t("全局默认", "Global") : root.service.hudDetail
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 color: "#B0B6C3"

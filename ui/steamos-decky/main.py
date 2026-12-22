@@ -116,6 +116,15 @@ class Plugin:
     async def get_state(self):
         return await self._rpc("get_state")
 
+    async def get_control_meta(self):
+        return await self._rpc("get_control_meta")
+
+    async def poll_info(self):
+        return await self._rpc("poll_info")
+
+    async def set_usb_polling(self, enabled):
+        return await self._rpc("set_usb_polling", enabled=enabled)
+
     async def get_daemon_health(self):
         reply = await self.get_state()
         if reply["status"] == "error":
@@ -151,6 +160,9 @@ class Plugin:
     async def set_speaker_volume(self, percent):
         return await self._rpc("set_speaker_volume", percent=percent)
 
+    async def mute_target(self, target):
+        return await self._rpc("mute_target", target=target)
+
     async def set_mic_mute(self, muted, target="controller"):
         return await self._rpc("set_mic_mute", muted=muted, target=target)
 
@@ -165,6 +177,9 @@ class Plugin:
 
     async def set_triggers(self, scope, sync, left, right):
         return await self._rpc("set_triggers", scope=scope, sync=sync, left=left, right=right)
+
+    async def clear_global_triggers(self):
+        return await self._rpc("clear_global_triggers")
 
     async def trigger_test(self, kind, duration_ms=600):
         return await self._rpc("trigger_test", kind=kind, duration_ms=duration_ms)
@@ -188,13 +203,21 @@ class Plugin:
         return await self._rpc("reset_app_settings")
 
     async def _profile(self, op, profile_id, **args):
-        # Omitting the selector targets the active profile. The envelope id is numeric.
+        # Omitting the selector targets the editing profile. The envelope id is numeric.
         if profile_id is not None:
             args["profile_id"] = profile_id
         return await self._rpc(op, **args)
 
     async def profile_get(self, profile_id=None):
         return await self._profile("profile_get", profile_id)
+
+    async def profile_export(self, profile_id=None):
+        return await self._profile("profile_export", profile_id)
+
+    async def profile_import(self, json, target_profile_id=None):
+        if target_profile_id is None:
+            return await self._rpc("profile_import", json=json)
+        return await self._rpc("profile_import", json=json, target_profile_id=target_profile_id)
 
     async def profile_patch(self, patch, profile_id=None):
         return await self._profile("profile_patch", profile_id, patch=patch)

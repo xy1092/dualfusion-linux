@@ -18,15 +18,14 @@ Scope {
     readonly property var targetScreen: root.screen ?? GlobalStates.focusedScreen
     property string drawer: ""
     readonly property alias service: ipc
-    readonly property string warningText: (ipc.snapshot?.health_warnings ?? [])
-        .filter(warning => warning !== ipc.quickRemapWarning).join(" · ")
+    readonly property string warningText: (ipc.snapshot?.health_warnings ?? []).join(" · ")
     readonly property var pages: [
-        { name: "mapping", glyph: "⌨", title: "按键与键鼠映射", item: mapping },
-        { name: "axes", glyph: "✛", title: "摇杆曲线与扳机", item: axes },
-        { name: "feel", glyph: "✦", title: "高级手感与扳机", item: feel },
-        { name: "profiles", glyph: "▤", title: "游戏方案管理", item: profiles },
-        { name: "diagnostics", glyph: "◈", title: "硬件诊断与蓝牙", item: diagnostics },
-        { name: "settings", glyph: "⚙", title: "软件全局设置", item: settings }
+        { name: "mapping", glyph: "⌨", title: ipc.t("按键与键鼠映射", "Button mapping"), item: mapping },
+        { name: "axes", glyph: "✛", title: ipc.t("摇杆曲线与扳机", "Sticks & triggers"), item: axes },
+        { name: "feel", glyph: "✦", title: ipc.t("高级手感与扳机", "Feel & effects"), item: feel },
+        { name: "profiles", glyph: "▤", title: ipc.t("游戏方案管理", "Game profiles"), item: profiles },
+        { name: "diagnostics", glyph: "◈", title: ipc.t("硬件诊断与蓝牙", "Diagnostics & BT"), item: diagnostics },
+        { name: "settings", glyph: "⚙", title: ipc.t("软件全局设置", "Settings"), item: settings }
     ]
     readonly property var currentPage: pages.find(page => page.name === drawer)
 
@@ -38,13 +37,15 @@ Scope {
     }
     onOpenChanged: {
         alive = open
+        if (open && ipc.online)
+            ipc.control("poll_info")
         if (!open)
             drawer = ""
     }
 
     DualFusionService {
         id: ipc
-        logsEnabled: root.open && root.drawer === "settings"
+        logsEnabled: root.open && root.drawer === "settings" && settings.tab === 3
         axesActive: root.open && root.drawer === "axes"
         diagnostics: root.open && root.drawer === "diagnostics"
         onQuickRemapRequested: {
@@ -161,20 +162,12 @@ Scope {
         id: flyout
         readonly property var stateData: ipc.snapshot
         readonly property var polling: stateData?.polling
-        readonly property var pollInfo: stateData?.poll_info ?? ipc.pollInfo
         readonly property var app: stateData?.foreground
         readonly property var audio: stateData?.audio_to_haptics
         readonly property var activeProto: Modes.find(stateData?.effective_mode ?? "direct")
-        readonly property bool usb1000Ready: (pollInfo?.module_jspoll === 1) || (pollInfo?.["usbhid.jspoll"] === 1)
-        readonly property string pollLabel: {
-            if (!ipc.online)
-                return "正在连接守护进程…"
-            if (ipc.present) {
-                const base = Modes.transport(stateData.transport) + " · " + polling.hz + " Hz"
-                return stateData.transport === "usb" ? base + " ⚡" : base
-            }
-            return usb1000Ready ? "USB · 1000 Hz ⚡ 就绪" : "USB · 1000 Hz 需重启"
-        }
+        readonly property string pollLabel: Modes.transport(stateData?.transport)
+            + (ipc.pollInfo?.simulated ? ipc.t(" · 模拟 ", " · Mock ") : " · ")
+            + (polling?.hz > 0 ? polling.hz + " Hz" : "—")
         screen: root.targetScreen
         visible: root.open
         color: "transparent"
@@ -212,7 +205,7 @@ Scope {
                     spacing: 8
                     Pill {
                         visible: root.drawer !== ""
-                        text: "← 返回主面板"
+                        text: ipc.t("← 返回主面板", "← Back")
                         active: true
                         accent: ipc.accentColor
                         onClicked: root.drawer = ""
@@ -228,7 +221,7 @@ Scope {
                         visible: root.drawer === ""
                         Layout.maximumWidth: 132
                         text: flyout.stateData?.active_profile_id === "global" || !flyout.stateData
-                              ? "全局默认" : flyout.stateData.active_profile_id
+                              ? ipc.t("全局默认", "Global") : flyout.stateData?.active_profile_id ?? ""
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: "#F3F4F6"
@@ -236,7 +229,7 @@ Scope {
                         font.bold: true
                     }
                     Text {
-                        text: root.currentPage?.title ?? (ipc.appSettings.auto_switch ? "自动" : "手动")
+                        text: root.currentPage?.title ?? (ipc.appSettings.auto_switch ? ipc.t("自动", "Auto") : ipc.t("手动", "Manual"))
                         color: "#8B92A4"
                         font.pixelSize: 13 + ipc.fontDelta
                         elide: Text.ElideRight
@@ -277,44 +270,20 @@ Scope {
                     visible: root.drawer === ""
                     Layout.fillWidth: true
                     spacing: 8
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: 32
-                        radius: 10
-                        color: pollMa.containsMouse ? "#282B33" : "transparent"
-                        Row {
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left
-                            anchors.leftMargin: 4
-                            spacing: 7
-                            Rectangle {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 7
-                                height: 7
-                                radius: 3.5
-                                color: ipc.present ? "#4285F4" : flyout.usb1000Ready ? "#2DD4BF" : "#F59E0B"
-                            }
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: flyout.pollLabel
-                                color: "#D1D5DB"
-                                font.pixelSize: 13 + ipc.fontDelta
-                            }
-                        }
-                        MouseArea {
-                            id: pollMa
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.toggleDrawer("diagnostics")
-                        }
+                    UsbPolling {
+                        service: ipc
+                        compact: true
+                        onInspect: root.toggleDrawer("diagnostics")
                     }
                     Pill {
                         solid: true
                         accent: ipc.accentColor
                         active: flyout.stateData?.hide_physical ?? false
-                        text: active ? "🛡 已隐藏实体手柄" : "🛡 隐藏实体手柄"
-                        hint: "虚拟输出模式下隐藏物理手柄防止双输入"
+                        text: !active ? ipc.t("🛡 隐藏手柄", "🛡 Hide pad")
+                              : flyout.stateData?.effective_mode === "direct"
+                                ? ipc.t("🛡 隐藏待命（直连）", "🛡 Standby (Direct)")
+                                : ipc.t("🛡 已隐藏", "🛡 Hidden")
+                        hint: ipc.t("虚拟输出模式下隐藏物理手柄防止双输入", "Hide physical controller to prevent duplicate input")
                         enabled: ipc.online
                         onClicked: ipc.send("set_hide_physical", { enabled: !active })
                     }
@@ -346,9 +315,9 @@ Scope {
                         }
                         Text {
                             Layout.fillWidth: true
-                            text: !ipc.online ? "正在连接守护进程…" : !ipc.present ? "未连接手柄"
-                                  : (flyout.stateData.model === "dualsense_edge" ? "DualSense Edge" : "DualSense")
-                                    + " → " + flyout.activeProto.name
+                            text: !ipc.online ? ipc.t("正在连接守护进程…", "Connecting…") : !ipc.present ? ipc.t("未连接手柄", "No controller")
+                                  : (flyout.stateData?.model === "dualsense_edge" ? "DualSense Edge" : "DualSense")
+                                    + " → " + ipc.modeName(flyout.activeProto.key)
                             elide: Text.ElideRight
                             color: "#E5E7EB"
                             font.pixelSize: 12 + ipc.fontDelta
@@ -377,7 +346,7 @@ Scope {
                         Level {
                             accent: ipc.accentColor
                             Layout.fillWidth: true
-                            label: "震动"
+                            label: ipc.t("震动", "Rumble")
                             current: ipc.rumble
                             onCommit: amount => ipc.send("set_rumble", { percent: amount })
                         }
@@ -393,9 +362,9 @@ Scope {
                         Level {
                             accent: ipc.accentColor
                             Layout.fillWidth: true
-                            label: "音量"
-                            current: ipc.speaker
-                            autoText: "跟随"
+                            label: ipc.speaker < 0 && ipc.mirroredSpeaker >= 0 ? ipc.t("跟随", "Follow") : ipc.t("音量", "Volume")
+                            current: ipc.mirroredSpeaker >= 0 ? ipc.mirroredSpeaker : ipc.speaker
+                            autoText: ipc.t("跟随", "Follow")
                             onCommit: amount => ipc.send("set_speaker_volume", { percent: amount })
                         }
                         IconBtn {
@@ -412,7 +381,7 @@ Scope {
                     RowLayout {
                         Layout.fillWidth: true
                         Text {
-                            text: "音频转触觉 (A2H)"
+                            text: ipc.t("音频转触觉 (A2H)", "Audio to haptics (A2H)")
                             color: "#D4D7DF"
                             font.pixelSize: 13 + ipc.fontDelta
                             Layout.fillWidth: true
@@ -433,7 +402,7 @@ Scope {
                         accent: ipc.accentColor
                         Layout.fillWidth: true
                         visible: flyout.audio?.enabled ?? false
-                        label: "触觉增益"
+                        label: ipc.t("触觉增益", "Gain")
                         current: flyout.audio?.gain ?? 1.0
                         maximum: 4
                         step: 0.05
@@ -544,7 +513,7 @@ Scope {
                     Layout.fillWidth: true
                     spacing: 6
                     Text {
-                        text: ipc.online ? "✓ 已同步" : "○ 重连中"
+                        text: ipc.online ? ipc.t("✓ 已同步", "✓ Synced") : ipc.t("○ 重连中", "○ Reconnecting")
                         color: ipc.online ? "#34D399" : "#F59E0B"
                         font.pixelSize: 12 + ipc.fontDelta
                     }
@@ -561,7 +530,7 @@ Scope {
                         accent: ipc.accentColor
                         implicitHeight: 26
                         horizontalPadding: 8
-                        text: "存为方案"
+                        text: ipc.t("存为方案", "Save profile")
                         onClicked: ipc.saveForeground()
                     }
                     IconBtn {

@@ -8,8 +8,13 @@ import "Modes.js" as Modes
 ColumnLayout {
     id: root
     required property var service
-    readonly property var pad: service.editingProfile?.button_map
-    readonly property var keys: service.editingProfile?.keyboard_preset
+    readonly property var profile: service.editingProfile
+    readonly property var pad: profile?.button_map
+    readonly property var keys: profile?.keyboard_preset
+    readonly property string hybridField: activeLayer === "base" ? "hybrid_key" : activeLayer + "_hybrid"
+    readonly property bool split: !!profile?.touchpad.touch_split_click
+    readonly property var chords: profile?.chords ?? []
+    readonly property var sources: split ? Modes.sources : Modes.sources.filter(s => s.value < 24)
     readonly property bool keyboardMode: service.snapshot?.effective_mode === "keyboard"
     property bool keyboard: false
     property string activeLayer: "base"
@@ -20,7 +25,7 @@ ColumnLayout {
     onVisibleChanged: if (visible) keyboard = keyboardMode
 
     function updatePad(patch: var): void {
-        service.patchProfile({ button_map: Object.assign({}, pad, patch) })
+        service.patchProfile({ button_map: patch }, profile.id)
     }
 
     function updateButton(bit: int, patch: var): void {
@@ -32,7 +37,7 @@ ColumnLayout {
     function assignKey(bit: int, value: var): void {
         const bindings = keys.bindings.slice()
         bindings[bit] = value
-        service.patchProfile({ keyboard_preset: { bindings: bindings } })
+        service.patchProfile({ keyboard_preset: { bindings: bindings } }, profile.id)
     }
 
     function resetMap(): void {
@@ -40,9 +45,26 @@ ColumnLayout {
                     bindings: pad.bindings.map(() => ({ base: null, combo: null, hold: null, turbo_hz: 0 })) })
     }
 
+    function addChord(a: int, b: int, target: var): void {
+        if (a === b || chords.length >= 6 || chords.some(c =>
+                (c.key_a === a && c.key_b === b) || (c.key_a === b && c.key_b === a))) {
+            service.notify("请选择两个不同的按键，且不要重复组合")
+            return
+        }
+        const chord = { key_a: a, key_b: b, target_button: target.Button ?? 0, target_key: target.Key ?? null }
+        service.patchProfile({ chords: chords.concat(chord) }, profile.id)
+    }
+
+    function removeChord(index: int): void {
+        service.patchProfile({ chords: chords.filter((_, i) => i !== index) }, profile.id)
+    }
+
     function showBit(bit: int): bool {
+        if (bit >= 24 && !split)
+            return false
         const binding = pad?.bindings[bit]
-        return keyboard || !changedOnly || (binding != null && (binding[activeLayer] != null || binding.turbo_hz > 0))
+        return keyboard || !changedOnly || (binding != null && (binding[activeLayer] != null
+                || binding[hybridField] != null || binding.turbo_hz > 0))
     }
 
     component Chip: Pill {
@@ -55,39 +77,7 @@ ColumnLayout {
         color: "#D4D7DF"
         font.pixelSize: 13 + root.service.fontDelta
     }
-    component Selector: ComboBox {
-        id: picker
-        required property var selection
-        signal picked(var value)
-        Layout.fillWidth: true
-        implicitHeight: 29
-        textRole: "label"
-        currentIndex: model.findIndex(item => JSON.stringify(item.value) === JSON.stringify(selection))
-        displayText: currentIndex < 0 ? "自定义" : currentText
-        onActivated: index => picked(model[index].value)
-        font.pixelSize: 13 + root.service.fontDelta
-        palette.button: "#30333C"
-        palette.window: "#25272F"
-        palette.base: "#25272F"
-        palette.buttonText: "#F3F4F6"
-        palette.text: "#F3F4F6"
-        palette.windowText: "#F3F4F6"
-        palette.highlight: root.service.accentColor
-        palette.highlightedText: "#17191F"
-        indicator: Text {
-            x: picker.width - width - 12
-            anchors.verticalCenter: parent.verticalCenter
-            text: "⌄"
-            color: "#BCC2D0"
-            font.pixelSize: 16
-        }
-        background: Rectangle {
-            radius: 8
-            color: picker.hovered ? "#383B45" : "#2B2E36"
-            border.width: 1
-            border.color: picker.popup.visible ? root.service.accentColor : "#1AFFFFFF"
-        }
-    }
+    component Selector: BindingPicker { service: root.service }
 
     RowLayout {
         Chip { text: "手柄映射"; active: !root.keyboard; onClicked: root.keyboard = false }
@@ -111,6 +101,21 @@ ColumnLayout {
             }
             Chip { text: "仅看已改"; active: root.changedOnly; onClicked: root.changedOnly = !root.changedOnly }
             Chip { text: "重置映射"; onClicked: root.resetMap() }
+        }
+        RowLayout {
+            Caption { text: "Guide 键策略" }
+            Selector {
+                Layout.preferredWidth: 88
+                model: [{ label: "自动", value: "Auto" }, { label: "原生", value: "Native" },
+                        { label: "禁用", value: "Disabled" }]
+                selection: root.profile?.guide_method
+                onPicked: value => root.service.patchProfile({ guide_method: value }, root.profile.id)
+            }
+            Chip {
+                text: "触控板左右分半点击"
+                active: root.split
+                onClicked: root.service.patchProfile({ touchpad: { touch_split_click: !active } }, root.profile.id)
+            }
         }
         RowLayout {
             Caption { text: "组合修饰键" }
@@ -159,6 +164,44 @@ ColumnLayout {
             }
             Caption { text: Math.round(hold.value) + " ms"; Layout.preferredWidth: 64 }
         }
+        Caption { text: "双键组合  ·  " + root.chords.length + "/6"; color: root.service.accentColor }
+        Repeater {
+            model: root.chords
+            delegate: RowLayout {
+                id: pair
+                required property int index
+                required property var modelData
+                readonly property var target: modelData.target_key ? { Key: modelData.target_key }
+                                                                    : { Button: modelData.target_button }
+                Caption {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: Modes.buttons[pair.modelData.key_a] + " + " + Modes.buttons[pair.modelData.key_b]
+                          + " → " + (Modes.actions.find(a => JSON.stringify(a.value) === JSON.stringify(pair.target))?.label ?? "自定义")
+                }
+                Chip { Layout.fillWidth: false; text: "删除"; onClicked: root.removeChord(pair.index) }
+            }
+        }
+        RowLayout {
+            visible: root.chords.length < 6
+            Selector { id: first; model: root.sources; selection: 8; onPicked: value => selection = value }
+            Caption { text: "+" }
+            Selector { id: second; model: root.sources; selection: 9; onPicked: value => selection = value }
+            Caption { text: "→" }
+            Selector {
+                id: targetPicker
+                model: Modes.actions
+                selection: Modes.actions[0].value
+                onPicked: value => selection = value
+            }
+            Chip {
+                Layout.fillWidth: false
+                text: "添加"
+                enabled: first.currentIndex >= 0 && second.currentIndex >= 0
+                onClicked: root.addChord(first.selection, second.selection, targetPicker.selection)
+            }
+        }
+        Caption { text: "快捷键优先输出；清除后恢复该层手柄映射。"; color: "#939BAB" }
         Caption {
             visible: root.changedOnly && !Modes.groups.some(group => group.bits.some(bit => root.showBit(bit)))
             text: "此层暂无修改"
@@ -189,7 +232,7 @@ ColumnLayout {
                             horizontalPadding: 4
                             text: ["关闭", "WASD", "方向键", "鼠标", "滚轮", "转盘滚轮"][index]
                             active: root.keys?.[stick.modelData] === modelData
-                            onClicked: root.service.patchProfile({ keyboard_preset: { [stick.modelData]: modelData } })
+                            onClicked: root.service.patchProfile({ keyboard_preset: { [stick.modelData]: modelData } }, root.profile.id)
                         }
                     }
                 }
@@ -235,10 +278,16 @@ ColumnLayout {
                                 root.updateButton(row.modelData, { [root.activeLayer]: value })
                         }
                     }
+                    Selector {
+                        visible: !root.keyboard
+                        model: Modes.hybrid
+                        selection: row.binding?.[root.hybridField] ?? null
+                        onPicked: value => root.updateButton(row.modelData, { [root.hybridField]: value })
+                    }
                     Chip {
                         visible: !root.keyboard
                         Layout.fillWidth: false
-                        Layout.preferredWidth: 90
+                        Layout.preferredWidth: 76
                         text: "连发 " + (row.rate ? row.rate + " Hz" : "关")
                         active: row.rate > 0
                         onClicked: root.updateButton(row.modelData, {

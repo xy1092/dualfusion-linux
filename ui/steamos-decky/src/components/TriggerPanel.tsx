@@ -1,19 +1,20 @@
 import { ButtonItem, DropdownItem, PanelSection, PanelSectionRow, SliderField, ToggleField } from "@decky/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type Change, type Effect, type Profile, type Scope, type StoredEffect } from "../bridge";
 import { Choice } from "./Choice";
+import { NativeTriggerToggle } from "./NativeTriggerToggle";
 
-const presets: Record<string, Effect> = {
-  "Off": { mode: "off" },
-  "Feedback": { mode: "feedback", position: 2, strength: 2 },
-  "Hair Trigger": { mode: "feedback", position: 0, strength: 8 },
-  "Weapon": { mode: "weapon", position: 2, end_position: 6, strength: 5 },
-  "Vibration": { mode: "vibration", position: 2, amplitude: 5, frequency_hz: 24 },
-  "Slope Feedback": { mode: "slope_feedback", position: 1, end_position: 8, strength: 2, end_strength: 8 },
+const presets: Record<string, StoredEffect> = {
+  Off: "Off",
+  Feedback: { Feedback: { start_pos: 2, force: 2 } },
+  "Hair Trigger": { Feedback: { start_pos: 0, force: 8 } },
+  Weapon: { Weapon: { start_pos: 2, end_pos: 6, force: 5 } },
+  Bow: { Bow: { start_zone: 2, end_zone: 6, force: 6, snap: 5 } },
+  Vibration: { Vibration: { start_pos: 2, amplitude: 5, frequency_hz: 24 } },
+  "Slope Feedback": { SlopeFeedback: { start_pos: 1, end_pos: 8, start_force: 2, end_force: 8 } },
 };
-const passthrough = "Game Passthrough";
 
-function fromProfile(stored: StoredEffect): Effect {
+function globalEffect(stored: StoredEffect): Effect {
   if (stored === "Off") return { mode: "off" };
   if ("Feedback" in stored) {
     const { start_pos, force } = stored.Feedback;
@@ -22,6 +23,14 @@ function fromProfile(stored: StoredEffect): Effect {
   if ("Weapon" in stored) {
     const { start_pos, end_pos, force } = stored.Weapon;
     return { mode: "weapon", position: start_pos, end_position: end_pos, strength: force };
+  }
+  if ("Bow" in stored) {
+    // set_triggers v1 has no Bow variant. Match AdaptiveTriggerEffect::encode.
+    const { start_zone, end_zone, force, snap } = stored.Bow;
+    if (start_zone >= end_zone || end_zone > 8) return { mode: "off" };
+    const mask = (1 << start_zone) | (1 << end_zone);
+    const strength = Math.min(force, 7) | (Math.min(snap, 7) << 3);
+    return { mode: "raw", bytes: [0x22, mask & 255, mask >> 8, strength, 0, 0, 0, 0, 0, 0, 0] };
   }
   if ("Vibration" in stored) {
     const { start_pos, amplitude, frequency_hz } = stored.Vibration;
@@ -38,72 +47,131 @@ function fromProfile(stored: StoredEffect): Effect {
   return { mode: "raw", bytes: stored.Raw };
 }
 
-function parameters(effect: Effect, update: (effect: Effect) => void) {
-  if (!("position" in effect)) return null;
+// Recognize only canonical Bow blocks on global readback. Leave other raw effects intact.
+function editable(effect: StoredEffect): StoredEffect {
+  if (effect === "Off" || !("Raw" in effect)) return effect;
+  const [mode, lo, hi, strength, ...rest] = effect.Raw;
+  if (mode !== 0x22 || hi > 1 || strength > 63 || rest.some(Boolean)) return effect;
+  const mask = lo | (hi << 8);
+  const zones = [];
+  for (let i = 0; i <= 8; i++) if (mask & (1 << i)) zones.push(i);
+  if (zones.length !== 2) return effect;
+  return { Bow: { start_zone: zones[0], end_zone: zones[1], force: strength & 7, snap: strength >> 3 } };
+}
+
+function presetName(effect: StoredEffect) {
+  if (effect === "Off") return "Off";
+  if ("Feedback" in effect && effect.Feedback.start_pos === 0 && effect.Feedback.force === 8)
+    return "Hair Trigger";
+  if ("SlopeFeedback" in effect) return "Slope Feedback";
+  return Object.keys(presets).find(name => name in effect);
+}
+
+function parameters(effect: StoredEffect, update: (effect: StoredEffect) => void) {
+  if (effect === "Off") return null;
   const slider = (label: string, value: number, min: number, max: number, onChange: (v: number) => void) =>
     <PanelSectionRow>
       {min >= max ? <span>{label} · {max}</span> :
         <SliderField label={label} value={value} min={min} max={max} step={1} showValue onChange={onChange} />}
     </PanelSectionRow>;
-  const weapon = effect.mode === "weapon";
-  return <>
-    {slider("Start position", effect.position, weapon ? 2 : 0, weapon ? 7 : effect.mode === "slope_feedback" ? 8 : 9,
-      position => update("end_position" in effect
-        ? { ...effect, position, end_position: Math.max(effect.end_position, position + 1) }
-        : { ...effect, position }))}
-    {"end_position" in effect && slider("End position", effect.end_position, effect.position + 1, weapon ? 8 : 9,
-      end_position => update({ ...effect, end_position }))}
-    {"strength" in effect && slider("Strength", effect.strength, 1, 8, strength => update({ ...effect, strength }))}
-    {effect.mode === "slope_feedback" && slider("End strength", effect.end_strength, 1, 8,
-      end_strength => update({ ...effect, end_strength }))}
-    {effect.mode === "vibration" && <>
-      {slider("Amplitude", effect.amplitude, 1, 8, amplitude => update({ ...effect, amplitude }))}
-      {slider("Frequency (Hz)", effect.frequency_hz, 1, 40, frequency_hz => update({ ...effect, frequency_hz }))}
-    </>}
+  const span = (start: number, end: number, min: number, max: number, set: (a: number, b: number) => void) => <>
+    {slider("Start position", start, min, max - 1, v => set(v, Math.max(end, v + 1)))}
+    {slider("End position", end, start + 1, max, v => set(start, v))}
   </>;
+  if ("Bow" in effect) {
+    const b = effect.Bow;
+    return <>
+      {span(b.start_zone, b.end_zone, 0, 8, (start_zone, end_zone) => update({ Bow: { ...b, start_zone, end_zone } }))}
+      {slider("Strength", b.force, 0, 7, force => update({ Bow: { ...b, force } }))}
+      {slider("Snap", b.snap, 0, 7, snap => update({ Bow: { ...b, snap } }))}
+    </>;
+  }
+  if ("Weapon" in effect) {
+    const w = effect.Weapon;
+    return <>
+      {span(w.start_pos, w.end_pos, 2, 8, (start_pos, end_pos) => update({ Weapon: { ...w, start_pos, end_pos } }))}
+      {slider("Strength", w.force, 0, 7, force => update({ Weapon: { ...w, force } }))}
+    </>;
+  }
+  if ("Feedback" in effect) {
+    const f = effect.Feedback;
+    return <>
+      {slider("Start position", f.start_pos, 0, 9, start_pos => update({ Feedback: { ...f, start_pos } }))}
+      {slider("Strength", f.force, 1, 8, force => update({ Feedback: { ...f, force } }))}
+    </>;
+  }
+  if ("SlopeFeedback" in effect) {
+    const s = effect.SlopeFeedback;
+    return <>
+      {span(s.start_pos, s.end_pos, 0, 9, (start_pos, end_pos) => update({ SlopeFeedback: { ...s, start_pos, end_pos } }))}
+      {slider("Strength", s.start_force, 1, 8, start_force => update({ SlopeFeedback: { ...s, start_force } }))}
+      {slider("End strength", s.end_force, 1, 8, end_force => update({ SlopeFeedback: { ...s, end_force } }))}
+    </>;
+  }
+  if ("Vibration" in effect) {
+    const v = effect.Vibration;
+    return <>
+      {slider("Start position", v.start_pos, 0, 9, start_pos => update({ Vibration: { ...v, start_pos } }))}
+      {slider("Amplitude", v.amplitude, 1, 8, amplitude => update({ Vibration: { ...v, amplitude } }))}
+      {slider("Frequency (Hz)", v.frequency_hz, 1, 40, frequency_hz => update({ Vibration: { ...v, frequency_hz } }))}
+    </>;
+  }
+  return null;
 }
 
-export function TriggerPanel({ profile, change }: { profile: Profile; change: Change }) {
-  const stored = profile.adaptive_triggers;
+type Triggers = Profile["adaptive_triggers"];
+
+export function TriggerPanel({ profile, global, change }: {
+  profile: Profile; global: Triggers | null; change: Change;
+}) {
   const [scope, setScope] = useState<Scope>("profile");
-  const [sync, setSync] = useState(stored.sync);
   const [side, setSide] = useState<"left" | "right">("left");
-  const [left, setLeft] = useState(() => fromProfile(stored.left));
-  const [right, setRight] = useState(() => fromProfile(stored.right));
-  const [direct, setDirect] = useState(false);
-  const editLeft = sync || side === "left";
-  const effect = editLeft ? left : right;
-  const update = editLeft ? setLeft : setRight;
-  const preset = effect.mode === "feedback" && effect.position === 0 && effect.strength === 8
-    ? "Hair Trigger" : Object.keys(presets).find(name => presets[name].mode === effect.mode);
+  const [draft, setDraft] = useState<Triggers>();
+  const saved = scope === "global" && global ? global : profile.adaptive_triggers;
+  // Unrelated revisions (e.g. native override) return fresh objects with identical effects.
+  const triggerKey = JSON.stringify(saved);
+  useEffect(() => setDraft(undefined), [profile.id, triggerKey]);
+  const current = draft ?? saved;
+  const { sync, left, right } = current;
+  const editing = sync ? "left" : side;
+  const effect = editable(current[editing]);
+  const update = (value: StoredEffect) => setDraft({ ...current, [editing]: value });
+
+  function apply() {
+    // set_triggers(profile) follows the daemon's editing ID, not necessarily this game.
+    const triggers = { sync, left, right: sync ? left : right };
+    const request = scope === "global"
+      ? api.triggers("global", sync, globalEffect(left), globalEffect(triggers.right))
+      : api.profilePatch({ adaptive_triggers: triggers }, profile.id);
+    void change(request, "Triggers applied");
+  }
+
   return <PanelSection title="Adaptive triggers">
-    {!direct && <>
-      <Choice label="Apply to" options={{ profile: "Current profile", global: "Global override" }}
-        value={scope} onChange={setScope} />
-      <PanelSectionRow>
-        <ToggleField label="Sync L2 and R2" checked={sync} onChange={setSync} />
-      </PanelSectionRow>
-      {!sync && <Choice label="Edit trigger" value={side} options={{ left: "L2", right: "R2" }}
-        onChange={setSide} />}
-    </>}
+    <NativeTriggerToggle profile={profile} change={change} />
     <PanelSectionRow>
-      <DropdownItem layout="below" label={direct || sync ? "L2 + R2 effect" : editLeft ? "L2 effect" : "R2 effect"}
-        selectedOption={direct ? passthrough : preset} strDefaultLabel="Custom effect"
-        rgOptions={[...Object.keys(presets), passthrough].map(data => ({ data, label: data }))}
-        onChange={({ data }) => {
-          setDirect(data === passthrough);
-          if (data !== passthrough) update(presets[data]);
-        }} />
+      <ButtonItem layout="below" disabled={!global} description={global ? "Global override active" : "No global override"}
+        onClick={() => void change(api.clearGlobalTriggers(), "Global override cleared")}>
+        Clear global triggers
+      </ButtonItem>
     </PanelSectionRow>
-    {!direct && parameters(effect, update)}
+    <Choice label="Apply to" options={{ profile: "Current profile", global: "Global override" }}
+      value={scope} onChange={setScope} />
     <PanelSectionRow>
-      <ButtonItem layout="below" description={direct
-        ? "Switch the whole controller to Direct. The game controls both triggers."
-        : scope === "global" ? "Overrides all profiles until daemon restart." : "Apply both triggers to this profile."}
-        onClick={() => direct
-          ? void change(api.mode("direct", "auto"), "Switched to Direct")
-          : void change(api.triggers(scope, sync, left, sync ? left : right), "Triggers applied")}>
-        {direct ? "Switch to Direct" : "Apply triggers"}
+      <ToggleField label="Sync L2 and R2" checked={sync} onChange={sync => setDraft({ ...current, sync })} />
+    </PanelSectionRow>
+    {!sync && <Choice label="Edit trigger" value={side} options={{ left: "L2", right: "R2" }}
+      onChange={setSide} />}
+    <PanelSectionRow>
+      <DropdownItem layout="below" label={sync ? "L2 + R2 effect" : side === "left" ? "L2 effect" : "R2 effect"}
+        selectedOption={presetName(effect)} strDefaultLabel="Custom effect"
+        rgOptions={Object.keys(presets).map(data => ({ data, label: data }))}
+        onChange={({ data }) => update(presets[data])} />
+    </PanelSectionRow>
+    {parameters(effect, update)}
+    <PanelSectionRow>
+      <ButtonItem layout="below" onClick={apply} description={scope === "global"
+        ? "Override all profiles until cleared or the daemon restarts." : "Save both triggers to this profile."}>
+        Apply triggers
       </ButtonItem>
     </PanelSectionRow>
   </PanelSection>;

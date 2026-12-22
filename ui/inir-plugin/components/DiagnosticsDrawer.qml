@@ -13,8 +13,7 @@ ColumnLayout {
     readonly property var sample: service.telemetry
     readonly property var stats: service.debugStats
     readonly property var polling: service.snapshot?.polling
-    readonly property var pollInfo: service.snapshot?.poll_info ?? service.pollInfo
-    readonly property bool usb1000Active: (pollInfo?.module_jspoll === 1) || (pollInfo?.["usbhid.jspoll"] === 1)
+    readonly property var pollInfo: service.pollInfo
     spacing: 6
 
     component Readout: Text {
@@ -198,12 +197,7 @@ ColumnLayout {
             }
         }
     }
-    Readout {
-        Layout.fillWidth: true
-        color: root.usb1000Active ? "#7DD3FC" : "#FDBA74"
-        text: "USB 1000Hz ⚡   " + (root.pollInfo?.simulated ? "模拟数据 · 非实测 USB 速率"
-              : root.usb1000Active ? "内核 usbhid.jspoll=1 已生效" : "未激活 usbhid.jspoll=1")
-    }
+    UsbPolling { service: root.service }
     Readout {
         Layout.fillWidth: true
         visible: !!root.pollInfo?.guidance

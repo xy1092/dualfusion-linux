@@ -83,6 +83,7 @@ import Quickshell
 ShellRoot {
     Panel { id: panel; open: true }
     Timer {
+        id: runner
         interval: 100
         repeat: true
         running: true
@@ -122,25 +123,14 @@ ShellRoot {
                     || page.controlLabel("unknown") !== "unknown")
                 throw new Error("operation log grouping or label mismatch")
         }
-        function checkRemap(ipc) {
-            const warning = "Quick remap requested"
-            function update(warnings) {
-                ipc.receive(JSON.stringify({ topic: "state",
-                    data: Object.assign({}, ipc.snapshot, { health_warnings: warnings }) }))
-            }
-            panel.hide()
-            update([warning, "test warning"])
-            if (!panel.open || panel.drawer !== "mapping" || panel.warningText !== "test warning")
+        function checkRemap(ipc, seq) {
+            if (ipc.snapshot.quick_remap_seq < seq)
+                return false
+            if (!panel.open || panel.drawer !== "mapping" || panel.warningText.includes("Quick remap"))
                 throw new Error("R1 did not open mapping or leaked into warnings")
+            ipc.control("mock_button", { button: "r1", down: false })
             panel.hide()
-            update([warning])
-            if (panel.open || panel.warningText)
-                throw new Error("R1 repeated while held")
-            update([])
-            update([warning])
-            if (!panel.open || panel.drawer !== "mapping")
-                throw new Error("R1 did not re-arm")
-            update([])
+            return true
         }
         onTriggered: {
             const ipc = panel.service
@@ -159,10 +149,12 @@ ShellRoot {
             case 1:
                 if (!ipc.hudSeq || !page.keyboard || profile?.keyboard_preset.left !== "Wasd") return
                 visit("axes")
-                ipc.patchProfile({ left_stick: { curve: { Custom: 1.5 }, deadzone: 0.2 } })
+                panel.currentPage.item.patchStick({ curve: { Custom: 1.5 }, deadzone: 0.2, anti_deadzone: 0.4 })
                 break
             case 2:
                 if (!ipc.telemetry || profile?.left_stick.curve.Custom !== 1.5) return
+                if (Math.abs(page.response(0.22) - (0.2 + 0.8 * Math.pow(0.025, 1.5))) > 0.0001)
+                    throw new Error("anti-deadzone ramp")
                 visit("feel")
                 panel.currentPage.item.patch("lightbar_mode", { CustomRgb: [20, 40, 60] })
                 break
@@ -226,7 +218,7 @@ ShellRoot {
                 ipc.send("radial_action", { action: "open" })
                 break
             case 14:
-                if (!ipc.radial?.open || !ipc.logsEnabled || !ipc.opsLog.length) return
+                if (!ipc.radial?.open || ipc.logsEnabled) return
                 page.tab = 1
                 ipc.send("radial_action", { action: "close" })
                 ipc.setAppSettings({ compact_mode: true, accent_preset: "aurora", ui_scale: "comfortable" })
@@ -243,7 +235,7 @@ ShellRoot {
                 ipc.fetchDiagReport()
                 break
             case 17:
-                if (!ipc.diagReport || !page.entries.length || page.entries.length > 200) return
+                if (!ipc.logsEnabled || !ipc.opsLog.length || !ipc.diagReport || !page.entries.length || page.entries.length > 200) return
                 checkLog(page)
                 page.preview = true
                 break
@@ -252,8 +244,72 @@ ShellRoot {
                 break
             case 19:
                 if (ipc.telemetry || ipc.debugStats || ipc.logsEnabled) return
-                checkRemap(ipc)
-                console.log("PASS full Panel.qml + six drawers + HUD + radial + grouped logs + compact + R1 remap")
+                panel.hide()
+                ipc.control("mock_radial", { open: true })
+                break
+            case 20:
+                if (!ipc.radial?.open) return
+                ipc.control("mock_button", { button: "r1", down: true })
+                break
+            case 21:
+                if (!checkRemap(ipc, 1)) return
+                break
+            case 22:
+                if (panel.open) throw new Error("R1 repeated without a new press")
+                ipc.control("mock_button", { button: "r1", down: true })
+                break
+            case 23:
+                if (!checkRemap(ipc, 2)) return
+                ipc.send("radial_action", { action: "close" })
+                panel.show()
+                visit("mapping")
+                page.keyboard = false
+                page.activeLayer = "combo"
+                page.updateButton(24, { [page.hybridField]: { Key: { key: 15, modifiers: 4 } } })
+                page.addChord(8, 9, { Key: { Mouse: "Left" } })
+                ipc.patchProfile({ guide_method: "Disabled", touchpad: { touch_split_click: true } }, profile.id)
+                break
+            case 24:
+                if (!page.showBit(24) || profile.guide_method !== "Disabled" || !page.chords.length
+                        || page.pad.bindings[24].combo_hybrid?.Key.modifiers !== 4) return
+                if (page.chords[0].target_key.Mouse !== "Left") throw new Error("chord target")
+                page.removeChord(0)
+                visit("feel")
+                panel.currentPage.item.bindSwipe(2, { Key: { Key: { key: 57, modifiers: 0 } } })
+                break
+            case 25:
+                if (profile.chords.length || page.touch.swipe_targets[2].Key?.Key.key !== 57) return
+                page.patch("gyro", { trigger_mode: "Suppress", activation: "HoldTouchLeft" })
+                page.patch("adaptive_triggers", { sync: false,
+                    left: { MultiFeedback: { strengths: [1,2,3,4,5,6,7,8,7,6] } } })
+                break
+            case 26:
+                if (page.leftEffect.mode !== "multi_feedback" || page.gyro.trigger_mode !== "Suppress") return
+                page.editRight = true
+                page.applyEffect(page.presets[5], false)
+                break
+            case 27:
+                if (!page.pair.right.Bow || page.leftEffect.strengths[3] !== 4) return
+                page.applyEffect(page.presets[1], false)
+                break
+            case 28:
+                if (page.rightEffect.mode !== "feedback" || page.leftEffect.strengths[3] !== 4) return
+                page.scope = "global"
+                page.applyEffect(page.presets[5], true)
+                break
+            case 29:
+                if (!ipc.globalTriggers) return
+                const bytes = [0x22,68,0,46,0,0,0,0,0,0,0]
+                const multi = { amplitudes: [1,2,3,4,5,6,7,8,7,6], frequency_hz: 20 }
+                if (JSON.stringify(page.leftEffect.bytes) !== JSON.stringify(bytes)
+                        || page.asWire({ MultiVibration: multi }).amplitudes[4] !== 5)
+                    throw new Error("raw Bow or multi-vibration conversion")
+                ipc.control("clear_global_triggers")
+                break
+            case 30:
+                if (ipc.globalTriggers) return
+                console.log("PASS hybrid + chord + split + swipe + gyro + Bow + opposite trigger + clear override")
+                console.log("PASS full Panel.qml + six drawers + HUD + radial + grouped logs + compact + repeated R1 remap")
                 Qt.quit()
             }
             stage++
@@ -261,22 +317,23 @@ ShellRoot {
     }
     Timer {
         running: true
-        interval: 8000
-        onTriggered: { console.error("timeout", panel.drawer, panel.service.notice); Qt.quit() }
+        interval: 10000
+        onTriggered: { console.error("timeout", runner.stage, panel.drawer, panel.service.notice); Qt.quit() }
     }
 }
 """)
     env = dict(os.environ, HOME=tmp, XDG_RUNTIME_DIR=tmp, XDG_CONFIG_HOME=tmp,
                XDG_CACHE_HOME=tmp, XDG_DATA_HOME=tmp, XDG_STATE_HOME=tmp,
-               WAYLAND_DISPLAY=str(display), QT_QPA_PLATFORM="wayland", QML_DISABLE_DISK_CACHE="1")
+               WAYLAND_DISPLAY=str(display), QT_QPA_PLATFORM="wayland",
+               QT_QPA_PLATFORMTHEME="generic", QML_DISABLE_DISK_CACHE="1")
     daemon = subprocess.Popen([binary, "--mock", "--socket", path / "dualfusion.sock"], cwd=tmp, env=env)
     try:
         result = subprocess.run(["qs", "--no-color", "-p", tmp], cwd=tmp, env=env, text=True,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=12)
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=15)
         print(result.stdout)
         result.check_returncode()
         assert daemon.poll() is None and "PASS full Panel.qml" in result.stdout
-        assert not re.search(r"ERROR:|unavailable|Invalid property|ReferenceError|TypeError|(?:WARN|ERROR) qml:", result.stdout)
+        assert not re.search(r"ERROR:|unavailable|Invalid property|ReferenceError|TypeError|\b(?:WARN|ERROR)[: ]", result.stdout)
     finally:
         daemon.terminate()
         daemon.wait(timeout=5)

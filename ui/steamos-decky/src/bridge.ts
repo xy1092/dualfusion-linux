@@ -19,7 +19,24 @@ export interface Audio {
   highpass_hz?: number;
   stereo_separation?: number;
 }
-export interface Snapshot {
+interface ControlMeta {
+  quick_remap_seq: number;
+  radial_open: boolean;
+  radial_close_seq: number;
+  state_revision: number;
+}
+interface PollInfo {
+  wired: boolean;
+  simulated: boolean;
+  requested_boot_jspoll: number | null;
+  active_module_jspoll: number | null;
+  measured_hz: number | null;
+  can_toggle: boolean;
+  pending: boolean;
+  toggle_error: string | null;
+}
+export interface Snapshot extends ControlMeta {
+  global_triggers: Profile["adaptive_triggers"] | null;
   model: "dualsense" | "dualsense_edge" | "none";
   transport: Transport | null;
   battery: { percent: number; charging: boolean; full: boolean } | null;
@@ -41,6 +58,8 @@ export interface Snapshot {
 export interface AppSettings {
   auto_switch: boolean;
   hud_enabled: boolean;
+  hud_anchor: AppSettings["radial_anchor"];
+  language: "zh_cn" | "en" | "system";
   radial_trigger: "MuteHold" | "PsOptions" | "PsCreate" | "TouchOptions" | "L1R1Options" | "Disabled";
   radial_anchor: "center" | "top_left" | "top_center" | "top_right" | "bottom_left" | "bottom_center" | "bottom_right";
   slider_target: "rumble" | "speaker_vol" | "a2h_gain";
@@ -55,7 +74,8 @@ interface Stick {
 }
 interface Gyro {
   mode: "Off" | "RightStick" | "Mouse" | "FlickStick";
-  activation: "Always" | "HoldL2" | "HoldR2" | "HoldTouch" | "ToggleMute";
+  activation: "Always" | "HoldL2" | "HoldR2" | "HoldTouch" | "HoldTouchLeft" | "HoldTouchRight" | "ToggleMute";
+  trigger_mode: "Hold" | "Suppress" | "Toggle" | "Always";
   bias: [number, number, number];
 }
 export interface Profile extends ProfileSummary {
@@ -64,7 +84,9 @@ export interface Profile extends ProfileSummary {
   l2_trigger: { rapid_trigger: number | null };
   r2_trigger: { rapid_trigger: number | null };
   gyro: Gyro;
-  touchpad: { mode: "Native" | "Mouse" | "DialScroll" };
+  touchpad: { mode: "Native" | "Mouse" | "DialScroll"; touch_split_click: boolean };
+  guide_method: "Auto" | "Native" | "Disabled";
+  override_native_triggers: boolean;
   lightbar_mode: "Off" | "Blue" | "Emerald" | "Purple" | "Red" | "BatteryGradient"
     | { CustomRgb: [number, number, number] };
   adaptive_triggers: { sync: boolean; left: StoredEffect; right: StoredEffect };
@@ -75,7 +97,13 @@ export interface ProfilePatch {
   l2_trigger?: Profile["l2_trigger"];
   r2_trigger?: Profile["r2_trigger"];
   gyro?: Partial<Gyro>;
-  touchpad?: Profile["touchpad"];
+  touchpad?: Partial<Profile["touchpad"]>;
+  guide_method?: Profile["guide_method"];
+  override_native_triggers?: boolean;
+  adaptive_triggers?: Profile["adaptive_triggers"];
+  rumble_percent?: number;
+  speaker_volume?: number;
+  audio_to_haptics?: Partial<Audio>;
   lightbar_mode?: Profile["lightbar_mode"];
 }
 
@@ -83,6 +111,7 @@ export interface ProfilePatch {
 export type StoredEffect =
   | "Off"
   | { Feedback: { start_pos: number; force: number } }
+  | { Bow: { start_zone: number; end_zone: number; force: number; snap: number } }
   | { Weapon: { start_pos: number; end_pos: number; force: number } }
   | { SlopeFeedback: { start_pos: number; end_pos: number; start_force: number; end_force: number } }
   | { Vibration: { start_pos: number; amplitude: number; frequency_hz: number } }
@@ -128,12 +157,17 @@ function method<Args extends unknown[], Result = Ok>(name: string) {
 
 export const api = {
   state: method<[], State>("get_state"),
+  getControlMeta: method<[], Data<ControlMeta>>("get_control_meta"),
+  pollInfo: method<[], Data<PollInfo>>("poll_info"),
+  setUsbPolling: method<[enabled: boolean], Data<PollInfo>>("set_usb_polling"),
   start: method<[], State>("start_daemon"),
   profiles: method<[], Ok & { profiles: ProfileSummary[] }>("profile_list"),
   getAppSettings: method<[], Data<AppSettings>>("get_app_settings"),
   setAppSettings: method<[Partial<AppSettings>], Data<AppSettings>>("set_app_settings"),
   resetAppSettings: method<[], Data<AppSettings>>("reset_app_settings"),
   profileGet: method<[profileId?: string], Data<Profile>>("profile_get"),
+  profileExport: method<[profileId?: string], Data<{ json: string }>>("profile_export"),
+  profileImport: method<[json: string, targetProfileId?: string], Data<Profile>>("profile_import"),
   profilePatch: method<[patch: ProfilePatch, profileId?: string], Data<Profile>>("profile_patch"),
   profileSelect: method<[string], Data<Profile>>("profile_select"),
   profileDelete: method<[string], Data<null>>("profile_delete"),
@@ -152,9 +186,11 @@ export const api = {
   hide: method<[boolean]>("set_hide_physical"),
   rumble: method<[number]>("set_rumble"),
   volume: method<[number]>("set_speaker_volume"),
+  muteTarget: method<[MuteTarget], Data<{ muted: boolean }>>("mute_target"),
   mute: method<[boolean, MuteTarget]>("set_mic_mute"),
   audio: method<[boolean, number, number, number, number?, number?]>("set_audio_to_haptics"),
   triggers: method<[Scope, boolean, Effect, Effect]>("set_triggers"),
+  clearGlobalTriggers: method<[], Data<null>>("clear_global_triggers"),
   test: method<["haptics_both" | "triggers"]>("trigger_test"),
   chime: method<[]>("speaker_test"),
   debug: method<[], Ok & { data: Debug }>("get_bt_debug"),
@@ -192,7 +228,7 @@ export function useLive<T>(read: () => Promise<T>, enabled = true, interval = 10
     void refresh();
     return () => { disposed = true; clearTimeout(timer); };
   }, [read, enabled, interval, revision]);
-  return { value, error, reload: () => setRevision(n => n + 1) };
+  return { value, setValue, error, reload: () => setRevision(n => n + 1) };
 }
 
 export async function run(operation: Promise<Ok | Failure>, success?: string) {

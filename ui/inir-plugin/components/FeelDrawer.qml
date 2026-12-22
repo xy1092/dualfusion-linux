@@ -24,18 +24,26 @@ ColumnLayout {
     readonly property bool weapon: effect.mode === "weapon"
     readonly property bool slope: effect.mode === "slope_feedback"
     readonly property bool vibration: effect.mode === "vibration"
+    readonly property var bowPreset: ({ Bow: { start_zone: 2, end_zone: 6, force: 6, snap: 5 } })
     readonly property var presets: [
         { mode: "off" },
         { mode: "feedback", position: 3, strength: 5 },
         { mode: "weapon", position: 2, end_position: 6, strength: 5 },
         { mode: "vibration", position: 2, amplitude: 4, frequency_hz: 20 },
-        { mode: "slope_feedback", position: 1, end_position: 8, strength: 2, end_strength: 7 }
+        { mode: "slope_feedback", position: 1, end_position: 8, strength: 2, end_strength: 7 },
+        asWire(bowPreset)
     ]
     enabled: service.online && !!profile
     spacing: 8
 
     function patch(section: string, changes: var): void {
         service.patchProfile({ [section]: changes }, profile.id)
+    }
+
+    function bindSwipe(index: int, value: var): void {
+        const targets = touch.swipe_targets.slice()
+        targets[index] = value
+        patch("touchpad", { swipe_targets: targets })
     }
 
     // profile_get returns serde variants, but set_triggers takes tagged DTOs.
@@ -50,6 +58,22 @@ ColumnLayout {
         if (value?.Vibration)
             return { mode: "vibration", position: value.Vibration.start_pos,
                      amplitude: value.Vibration.amplitude, frequency_hz: value.Vibration.frequency_hz }
+        if (value?.MultiFeedback)
+            return { mode: "multi_feedback", strengths: value.MultiFeedback.strengths }
+        if (value?.MultiVibration)
+            return { mode: "multi_vibration", amplitudes: value.MultiVibration.amplitudes,
+                     frequency_hz: value.MultiVibration.frequency_hz }
+        if (value?.Raw)
+            return { mode: "raw", bytes: value.Raw }
+        if (value?.Bow) {
+            // v1 has no Bow variant; use the same pair encoding as dualfusion-proto.
+            const b = value.Bow
+            if (b.start_zone >= b.end_zone || b.end_zone > 8)
+                return { mode: "off" }
+            const zones = (1 << b.start_zone) | (1 << b.end_zone)
+            const force = Math.min(7, b.force) | (Math.min(7, b.snap) << 3)
+            return { mode: "raw", bytes: [0x22, zones & 255, zones >> 8, force, 0, 0, 0, 0, 0, 0, 0] }
+        }
         if (value?.SlopeFeedback) {
             const s = value.SlopeFeedback
             return { mode: "slope_feedback", position: s.start_pos, end_position: s.end_pos,
@@ -59,6 +83,11 @@ ColumnLayout {
     }
 
     function applyEffect(next: var, sync: bool): void {
+        if (scope === "profile" && next === presets[5]) {
+            patch("adaptive_triggers", sync ? { sync: true, left: bowPreset, right: bowPreset }
+                                            : { sync: false, [editRight ? "right" : "left"]: bowPreset })
+            return
+        }
         service.send("set_triggers", {
             scope: scope, sync: sync,
             left: sync || !editRight ? next : leftEffect,
@@ -217,7 +246,7 @@ ColumnLayout {
         Choices {
             options: [["手柄麦克风", "controller"], ["系统默认麦克风", "default_system_mic"]]
             selected: root.service.snapshot?.mute_target
-            onPicked: value => root.service.send("set_mic_mute", { muted: root.service.snapshot.muted, target: value })
+            onPicked: value => root.service.setMuteTarget(value)
         }
         Caption { text: "蓝牙音频路由" }
         Choices {
@@ -281,6 +310,33 @@ ColumnLayout {
             selected: root.touch?.mode
             onPicked: value => root.patch("touchpad", { mode: value })
         }
+        Chip {
+            text: "触控板左右分半点击"
+            active: !!root.touch?.touch_split_click
+            onClicked: root.patch("touchpad", { touch_split_click: !active })
+        }
+        Caption { text: "四向划动绑定  ·  鼠标模式下请开启双指手势" }
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 2
+            uniformCellWidths: true
+            Repeater {
+                model: ["上", "下", "左", "右"]
+                delegate: RowLayout {
+                    id: swipe
+                    required property int index
+                    required property string modelData
+                    Layout.fillWidth: true
+                    Caption { Layout.fillWidth: false; text: swipe.modelData }
+                    BindingPicker {
+                        service: root.service
+                        model: Modes.swipes
+                        selection: root.touch?.swipe_targets[swipe.index] ?? "None"
+                        onPicked: value => root.bindSwipe(swipe.index, value)
+                    }
+                }
+            }
+        }
         ColumnLayout {
             Layout.fillWidth: true
             visible: root.touch?.mode !== "Native"
@@ -335,11 +391,18 @@ ColumnLayout {
         ColumnLayout {
             Layout.fillWidth: true
             visible: root.gyro?.mode !== "Off"
-            Caption { text: "激活方式" }
+            Caption { text: "触发方式" }
+            Choices {
+                options: [["按住", "Hold"], ["按住暂停", "Suppress"], ["切换", "Toggle"], ["常开", "Always"]]
+                selected: root.gyro?.trigger_mode
+                onPicked: value => root.patch("gyro", { trigger_mode: value })
+            }
+            Caption { text: "激活输入" }
             Choices {
                 columns: 3
-                options: [["常开", "Always"], ["按住 L2", "HoldL2"], ["按住 R2", "HoldR2"],
-                          ["触摸触控板", "HoldTouch"], ["静音键切换", "ToggleMute"]]
+                options: [["常开", "Always"], ["L2", "HoldL2"], ["R2", "HoldR2"],
+                          ["触摸触控板", "HoldTouch"], ["触控板左半", "HoldTouchLeft"],
+                          ["触控板右半", "HoldTouchRight"], ["静音键切换", "ToggleMute"]]
                 selected: root.gyro?.activation
                 onPicked: value => root.patch("gyro", { activation: value })
             }
@@ -386,8 +449,8 @@ ColumnLayout {
             }
             Caption { text: "当前零偏  ·  " + (root.gyro?.bias?.map(v => v.toFixed(2)).join("   /   ") ?? "—") }
             RowLayout {
-                Chip { text: "静止校准"; enabled: root.service.present; onClicked: root.service.calibrateGyro(false) }
-                Chip { text: "清除零偏"; onClicked: root.service.calibrateGyro(true) }
+                Chip { text: "静止校准"; enabled: root.service.present; onClicked: root.service.calibrateGyro(false, root.profile.id) }
+                Chip { text: "清除零偏"; onClicked: root.service.calibrateGyro(true, root.profile.id) }
             }
         }
     }
@@ -401,9 +464,19 @@ ColumnLayout {
             selected: root.scope
             onPicked: value => { root.editRight = false; root.scope = value }
         }
+        Chip {
+            text: "覆盖原生扳机"
+            active: !!root.profile?.override_native_triggers
+            onClicked: root.patch("override_native_triggers", !active)
+        }
+        Chip {
+            visible: !!root.service.globalTriggers
+            text: "清除全局覆写"
+            onClicked: root.service.control("clear_global_triggers")
+        }
         Caption {
             visible: root.scope === "global" && !root.pair
-            text: "全局覆写尚未在本次连接中设置，选择效果后应用。"
+            text: "无全局覆写，选择效果后应用。"
         }
         RowLayout {
             Chip {
@@ -415,12 +488,18 @@ ColumnLayout {
             Chip { visible: !root.synced; text: "R2"; active: root.editRight; onClicked: root.editRight = true }
         }
         Choices {
-            options: [["关闭", 0], ["恒定阻力", 1], ["武器扳机", 2], ["脉冲震动", 3], ["斜坡阻力", 4]]
-            selected: root.pair ? root.presets.findIndex(p => p.mode === root.effect.mode) : -1
+            columns: 3
+            options: [["关闭", 0], ["恒定阻力", 1], ["武器扳机", 2], ["脉冲震动", 3], ["斜坡阻力", 4], ["弓箭", 5]]
+            selected: !root.pair ? -1 : root.presets.findIndex(p => p.mode === root.effect.mode
+                      && (p.mode !== "raw" || JSON.stringify(p.bytes) === JSON.stringify(root.effect.bytes)))
             onPicked: value => root.applyEffect(root.presets[value], root.synced)
         }
+        Caption {
+            visible: root.effect.mode.startsWith("multi_") || root.effect.mode === "raw"
+            text: root.effect.mode === "raw" && root.effect.bytes[0] === 0x22 ? "弓箭 · Bow" : "自定义 · " + root.effect.mode
+        }
         RangeLevel {
-            visible: root.effect.mode !== "off"
+            visible: root.effect.position !== undefined
             label: "起始位置"
             minimum: root.weapon ? 2 : 0
             maximum: root.weapon ? 7 : root.slope ? 8 : 9
@@ -436,7 +515,7 @@ ColumnLayout {
             onCommit: amount => root.adjust("end_position", amount)
         }
         RangeLevel {
-            visible: root.effect.mode !== "off"
+            visible: root.effect.position !== undefined
             label: root.vibration ? "振幅" : "力度"
             minimum: 1
             maximum: 8

@@ -1,7 +1,7 @@
 import { definePlugin } from "@decky/api";
 import { ButtonItem, PanelSection, PanelSectionRow, Router, showModal, useQuickAccessVisible } from "@decky/ui";
 import { useCallback, useEffect, useState } from "react";
-import { api, notify, run, useLive, type Change } from "./bridge";
+import { api, notify, run, useLive, type Change, type Snapshot } from "./bridge";
 import { AppSettingsPanel } from "./components/AppSettingsPanel";
 import { AxesFeelPanel } from "./components/AxesFeelPanel";
 import { Choice } from "./components/Choice";
@@ -32,10 +32,10 @@ const sections = {
   settings: "Profiles & settings",
 };
 
-function ProfileControls({ id, visible, triggers, change }: {
-  id: string; visible: boolean; triggers: boolean; change: Change;
+function ProfileControls({ id, visible, triggers, change, state }: {
+  id: string; visible: boolean; triggers: boolean; change: Change; state: Snapshot;
 }) {
-  const read = useCallback(() => api.profileGet(id), [id]);
+  const read = useCallback(() => api.profileGet(id), [id, state.state_revision]);
   const profile = useLive(read, visible, 0);
   const reply = profile.value;
   const error = profile.error || (reply?.status === "error" && reply.message);
@@ -45,14 +45,9 @@ function ProfileControls({ id, visible, triggers, change }: {
     </PanelSectionRow>
   </PanelSection>;
   if (reply?.status !== "ok") return <PanelSection title="Loading profile…" />;
-  const edit: Change = async (operation, success) => {
-    const ok = await change(operation, success);
-    profile.reload();
-    return ok;
-  };
   return triggers
-    ? <TriggerPanel profile={reply.data} change={edit} />
-    : <AxesFeelPanel profile={reply.data} change={edit} />;
+    ? <TriggerPanel profile={reply.data} global={state.global_triggers} change={change} />
+    : <AxesFeelPanel profile={reply.data} change={change} />;
 }
 
 function QuickAccess() {
@@ -138,10 +133,12 @@ function QuickAccess() {
         <ButtonItem layout="below" description={listError} onClick={profiles.reload}>Retry profiles</ButtonItem>
       </PanelSectionRow>}
     </PanelSection>
-    {section === "audio" && <HapticsAudioPanel key={activeId} state={snapshot} change={change} />}
+    {section === "audio" && activeId &&
+      <HapticsAudioPanel key={activeId} profileId={activeId} state={snapshot} change={change} />}
     {(section === "axes" || section === "triggers") && activeId &&
-      <ProfileControls key={activeId} id={activeId} visible={visible} triggers={section === "triggers"} change={change} />}
-    {section === "settings" && <AppSettingsPanel visible={visible} profiles={list}
+      <ProfileControls key={activeId} id={activeId} state={snapshot} visible={visible}
+        triggers={section === "triggers"} change={change} />}
+    {section === "settings" && <AppSettingsPanel visible={visible} revision={snapshot.state_revision} profiles={list}
       activeId={snapshot.active_profile_id} change={change} reloadProfiles={profiles.reload} />}
   </>;
 }

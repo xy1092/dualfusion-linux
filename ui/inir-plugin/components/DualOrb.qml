@@ -128,7 +128,7 @@ Item {
                 cursorShape: Qt.PointingHandCursor
                 hoverEnabled: true
                 ToolTip.visible: containsMouse
-                ToolTip.text: "点击打开硬件测试与延迟直方图"
+                ToolTip.text: root.service.t("点击打开硬件测试与延迟直方图", "Hardware tests and latency histogram")
                 onClicked: root.inspect()
             }
         }
@@ -261,7 +261,7 @@ Item {
                 cursorShape: Qt.PointingHandCursor
                 hoverEnabled: true
                 ToolTip.visible: containsMouse
-                ToolTip.text: "单击或滚轮切换输出协议"
+                ToolTip.text: root.service.t("单击或滚轮切换输出协议", "Click or scroll to change output")
                 onClicked: root.service.mode(Modes.next(root.mode, 1).key)
                 onWheel: wheel => {
                     if (wheel.angleDelta.y !== 0) {
@@ -293,7 +293,7 @@ Item {
         y: 140
         spacing: 7
         Text {
-            text: !root.present ? "等待连接" : root.edge ? "DualSense Edge" : "DualSense"
+            text: !root.present ? root.service.t("等待连接", "Waiting") : root.edge ? "DualSense Edge" : "DualSense"
             color: root.present ? "#F3F4F6" : "#9CA3AF"
             font.pixelSize: 15
             font.bold: true
@@ -304,7 +304,7 @@ Item {
             font.pixelSize: 14
         }
         Text {
-            text: root.protocol.name
+            text: root.service.modeName(root.protocol.key)
             color: root.outputColor
             font.pixelSize: 15
             font.bold: true

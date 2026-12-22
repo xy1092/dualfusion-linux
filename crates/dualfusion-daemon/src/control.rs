@@ -70,6 +70,7 @@ enum Extra {
     },
     CalibrateGyro {
         reset: Option<bool>,
+        profile_id: Option<String>,
     },
     GetSystemHealth,
     GetOpsLog {
@@ -1097,10 +1098,8 @@ impl Control {
             // SAFETY: the path is NUL-terminated and lives through access(2).
             unsafe { libc::access(path.as_ptr(), mode) == 0 }
         }
-        let helper = env::split_paths(&env::var_os("PATH").unwrap_or_default())
-            .chain([PathBuf::from("/run/wrappers/bin")])
-            .map(|dir| dir.join("dualfusion-acl-helper"))
-            .any(|path| path.is_file() && accessible(&path, libc::X_OK));
+        let wrapper = Path::new("/run/wrappers/bin/dualfusion-acl-helper");
+        let helper = wrapper.is_file() && accessible(wrapper, libc::X_OK);
         let hidraw_count = fs::read_dir("/dev")
             .into_iter()
             .flatten()
@@ -1279,7 +1278,7 @@ impl Control {
                     })
                     .map(ok);
             }
-            Extra::CalibrateGyro { reset } => {
+            Extra::CalibrateGyro { reset, profile_id } => {
                 let bias = if reset == Some(true) {
                     [0.0; 3]
                 } else if self.stationary.len() >= 32 || (self.mock && !self.stationary.is_empty())
@@ -1292,9 +1291,10 @@ impl Control {
                 } else {
                     return Err("hold controller still for 32 full gyro samples".into());
                 };
-                let mut p = self.profile.clone();
-                p.gyro.bias = bias;
-                self.persist(p)?;
+                self.edit_profile(profile_id, |p| {
+                    p.gyro.bias = bias;
+                    Ok(())
+                })?;
                 self.action("gyro bias updated");
                 return Ok(ok(json!({"bias":bias})));
             }

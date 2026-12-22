@@ -1,9 +1,14 @@
 import { ButtonItem, ConfirmModal, DropdownItem, PanelSection, PanelSectionRow, showModal, ToggleField } from "@decky/ui";
+import { useCallback } from "react";
 import { api, useLive, type AppSettings, type Change, type ProfileSummary } from "../bridge";
 import { Choice } from "./Choice";
 
+const anchors = { center: "Center", top_left: "Top left", top_center: "Top center", top_right: "Top right",
+  bottom_left: "Bottom left", bottom_center: "Bottom center", bottom_right: "Bottom right" };
+
 interface Props {
   visible: boolean;
+  revision: number;
   profiles: ProfileSummary[];
   activeId: string | null;
   change: Change;
@@ -15,8 +20,9 @@ function confirm(title: string, message: string, action: () => void) {
     strOKButtonText="Confirm" strCancelButtonText="Cancel" onOK={action} />);
 }
 
-export function AppSettingsPanel({ visible, profiles, activeId, change, reloadProfiles }: Props) {
-  const settings = useLive(api.getAppSettings, visible, 0);
+export function AppSettingsPanel({ visible, revision, profiles, activeId, change, reloadProfiles }: Props) {
+  const read = useCallback(() => api.getAppSettings(), [revision]);
+  const settings = useLive(read, visible, 0);
   const current = profiles.find(p => p.id === activeId);
   const data = settings.value?.status === "ok" ? settings.value.data : undefined;
   const error = settings.error || (settings.value?.status === "error" && settings.value.message);
@@ -28,7 +34,7 @@ export function AppSettingsPanel({ visible, profiles, activeId, change, reloadPr
   };
   // Saving bt_audio_headset also applies the live route in the daemon.
   async function save(patch?: Partial<AppSettings>) {
-    if (await change(patch ? api.setAppSettings(patch) : api.resetAppSettings())) settings.reload();
+    await change(patch ? api.setAppSettings(patch) : api.resetAppSettings());
   }
 
   return <>
@@ -67,13 +73,17 @@ export function AppSettingsPanel({ visible, profiles, activeId, change, reloadPr
           <ToggleField label="Show HUD" checked={data.hud_enabled}
             onChange={hud_enabled => void save({ hud_enabled })} />
         </PanelSectionRow>
+        <Choice label="HUD anchor" value={data.hud_anchor} options={anchors}
+          onChange={hud_anchor => void save({ hud_anchor })} />
+        <Choice label="Language" value={data.language}
+          options={{ system: "System", zh_cn: "简体中文", en: "English" }}
+          onChange={language => void save({ language })} />
         <Choice label="Radial trigger" value={data.radial_trigger}
           options={{ MuteHold: "Hold Mute", PsOptions: "PS + Options", PsCreate: "PS + Create",
             TouchOptions: "Touchpad + Options", L1R1Options: "L1 + R1 + Options", Disabled: "Disabled" }}
           onChange={radial_trigger => void save({ radial_trigger })} />
         <Choice label="Radial position" value={data.radial_anchor}
-          options={{ center: "Center", top_left: "Top left", top_center: "Top center", top_right: "Top right",
-            bottom_left: "Bottom left", bottom_center: "Bottom center", bottom_right: "Bottom right" }}
+          options={anchors}
           onChange={radial_anchor => void save({ radial_anchor })} />
         <Choice label="Radial slider" value={data.slider_target}
           options={{ rumble: "Rumble", speaker_vol: "Speaker volume", a2h_gain: "Haptic gain" }}

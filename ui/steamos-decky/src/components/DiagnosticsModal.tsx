@@ -1,6 +1,6 @@
 import { DialogBody, DialogButton, DialogHeader, ModalRoot } from "@decky/ui";
 import { useState } from "react";
-import { api, run, useLive } from "../bridge";
+import { api, notify, run, useLive } from "../bridge";
 
 const row = { display: "flex", gap: 8, marginTop: 12 };
 
@@ -38,7 +38,6 @@ function Overview() {
         <Check label="uhid" ok={checks.uhid_accessible} />
         <Check label="uinput" ok={checks.uinput_accessible} />
         <Check label={`hidraw · ${checks.hidraw_count}`} ok={checks.hidraw_count > 0} />
-        <Check label="usbhid.jspoll=1" ok={checks.jspoll_ready} />
         <Check label="PipeWire" ok={checks.pipewire_online} />
         <Check label="acl-helper" ok={checks.acl_helper_present} />
         <Check label="USB audio sink" ok={checks.usb_sink_ready} />
@@ -49,6 +48,45 @@ function Overview() {
       <DialogButton onClick={() => void run(api.chime())}>Speaker Chime</DialogButton>
       <DialogButton onClick={() => void run(api.test("triggers"))}>Trigger Pulse</DialogButton>
     </div>
+  </>;
+}
+
+function UsbPolling() {
+  const [sending, setSending] = useState(false);
+  const poll = useLive(api.pollInfo, !sending);
+  const info = poll.value?.status === "ok" ? poll.value.data : undefined;
+  const error = poll.error || (poll.value?.status === "error" && poll.value.message);
+  if (!info) return <p>{error || "Reading USB polling settings…"}</p>;
+
+  const enabled = info.active_module_jspoll === 1;
+  const busy = sending || info.pending;
+  async function toggle() {
+    setSending(true);
+    try {
+      const reply = await api.setUsbPolling(!enabled);
+      if (reply.status === "error") notify(reply.message);
+      else poll.setValue(reply);
+    } catch (err) {
+      notify(String(err));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return <>
+    <h4>USB polling{info.simulated && " · simulated"}</h4>
+    <div>Boot · usbhid.jspoll = {info.requested_boot_jspoll ?? "not set"}</div>
+    <div>Active module · jspoll = {info.active_module_jspoll ?? "unknown"}</div>
+    <div>Measured USB rate · {!info.wired ? "not wired" :
+      info.measured_hz ? `${info.measured_hz} Hz` : "waiting for reports"}</div>
+    <p>{info.simulated ? "Synthetic reports only. No system changes." :
+      "Changes the runtime module setting, not boot options. USB controllers may briefly reconnect."}</p>
+    {!info.can_toggle && <p>Runtime polling control is unavailable.</p>}
+    {(error || info.toggle_error) && <p role="alert">{error || info.toggle_error}</p>}
+    <DialogButton disabled={busy || !info.can_toggle || !!error || info.active_module_jspoll == null}
+      onClick={() => void toggle()}>
+      {busy ? "Applying…" : enabled ? "Disable" : "Enable"} Runtime USB 1000 Hz ⚡
+    </DialogButton>
   </>;
 }
 
@@ -63,7 +101,7 @@ function OpsLog() {
   const entries = log.value?.status === "ok" ? log.value.data : undefined;
   const error = log.error || (log.value?.status === "error" && log.value.message);
   return <>
-    <h4>Live operations · newest first</h4>
+    <h4>Control + input log · polled, newest first</h4>
     {error && <p role="alert">{error}</p>}
     {entries?.length === 0 && <p>No operations yet.</p>}
     {entries?.slice().reverse().map((entry, index) =>
@@ -101,16 +139,18 @@ function Report() {
 }
 
 export function DiagnosticsModal({ closeModal }: { closeModal?: () => void }) {
-  const [view, setView] = useState<"health" | "log" | "report">("health");
+  const [view, setView] = useState<"health" | "usb" | "log" | "report">("health");
   return <ModalRoot closeModal={closeModal} onCancel={closeModal}>
     <DialogHeader>DualFusion · Diagnostics</DialogHeader>
     <DialogBody>
       <div style={row}>
         <DialogButton onClick={() => setView("health")}>Health & tests</DialogButton>
-        <DialogButton onClick={() => setView("log")}>Live OpsLog</DialogButton>
+        <DialogButton onClick={() => setView("usb")}>USB polling</DialogButton>
+        <DialogButton onClick={() => setView("log")}>Control + input</DialogButton>
         <DialogButton onClick={() => setView("report")}>Fetch report</DialogButton>
       </div>
       {view === "health" && <Overview />}
+      {view === "usb" && <UsbPolling />}
       {view === "log" && <OpsLog />}
       {view === "report" && <Report />}
       <DialogButton style={{ marginTop: 12 }} onClick={closeModal}>Close</DialogButton>

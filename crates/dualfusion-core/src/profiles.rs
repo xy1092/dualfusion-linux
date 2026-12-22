@@ -369,6 +369,16 @@ impl Profile {
                 .any(|c| [c.key_a, c.key_b].contains(&(source.trailing_zeros() as u8)))
     }
 
+    pub(crate) fn binds_in(&self, source: u32, mode: OutputMode) -> bool {
+        self.binds(source)
+            || (mode == OutputMode::Keyboard
+                && self
+                    .keyboard_preset
+                    .bindings
+                    .get(source.trailing_zeros() as usize)
+                    .is_some_and(Option::is_some))
+    }
+
     pub fn reset_parameters(&mut self) {
         *self = Self {
             id: std::mem::take(&mut self.id),
