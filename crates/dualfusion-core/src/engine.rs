@@ -4,12 +4,14 @@ use crate::{
     gyro::{GyroMode, GyroState},
     mapping::{ButtonMapper, KeyboardMapper, KeyboardMouseDelta},
     profiles::AdaptiveTriggerProfile,
-    radial::{MuteEvent, MuteTapDetector, PsChordGuard, RadialChanges, RadialSession},
+    radial::{
+        MuteEvent, MuteTapDetector, PsChordGuard, RadialChanges, RadialSession, RadialTrigger,
+    },
     seconds,
     telemetry::{LatencyHistogram, OpsFrame, OpsLog},
     touchpad::{Touchpad, TouchpadMode},
 };
-use dualfusion_ipc::{RadialStateSnapshot, SliderTarget};
+use dualfusion_ipc::{RadialStateSnapshot, ScreenAnchor, SliderTarget};
 use dualfusion_proto::{MicLed, OutputState47, buttons::*};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -262,15 +264,32 @@ impl FusionEngine {
         self.paused = paused;
     }
 
-    pub fn open_radial(&mut self, frame: &RawFrame, now: u64) {
+    fn slider_value(&self) -> f32 {
         let p = &self.profile;
-        let value = match p.slider_target {
+        match p.slider_target {
             SliderTarget::Rumble => f32::from(p.rumble_percent),
             SliderTarget::SpeakerVol => f32::from(p.speaker_volume.max(0)),
             SliderTarget::A2hGain => p.audio_to_haptics.gain,
-        };
+        }
+    }
+
+    pub fn set_radial_controls(
+        &mut self,
+        trigger: RadialTrigger,
+        anchor: ScreenAnchor,
+        target: SliderTarget,
+    ) {
+        self.profile.radial_trigger = trigger;
+        self.profile.anchor = anchor;
+        self.profile.slider_target = target;
         self.radial
-            .open(frame, now, p.anchor, p.slider_target, value);
+            .set_controls(anchor, target, self.slider_value());
+    }
+
+    pub fn open_radial(&mut self, frame: &RawFrame, now: u64) {
+        let p = &self.profile;
+        self.radial
+            .open(frame, now, p.anchor, p.slider_target, self.slider_value());
         self.pipeline = Pipeline::default();
         self.capture(frame);
     }

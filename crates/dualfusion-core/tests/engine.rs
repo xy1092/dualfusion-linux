@@ -36,6 +36,45 @@ fn ds5(out: &EngineStepOutput<'_>) -> RawFrame {
 }
 
 #[test]
+fn options_chords_capture_once_until_release_without_allocating() {
+    for (trigger, partners) in [
+        (RadialTrigger::TouchOptions, TOUCH_CLICK),
+        (RadialTrigger::L1R1Options, L1 | R1),
+    ] {
+        let mut engine = FusionEngine::new(Profile {
+            radial_trigger: trigger,
+            ..profile(VirtualDs5)
+        });
+        let chord = partners | OPTIONS;
+        let allocations = allocation_counter::measure(|| {
+            let partial = engine.process_frame(frame(partners), 0, Usb);
+            assert!(!partial.radial.open);
+            assert_eq!(ds5(&partial).buttons, partners);
+            let first = engine.process_frame(frame(chord), 1, Usb);
+            assert!(first.radial.open);
+            assert!(!first.changes.quick_remap);
+            assert_eq!(ds5(&first).buttons, 0);
+            engine.set_radial_controls(
+                trigger,
+                dualfusion_ipc::ScreenAnchor::TopRight,
+                SliderTarget::A2hGain,
+            );
+            assert!(engine.radial_snapshot().open);
+            assert_eq!(engine.radial_snapshot().slider_value, 1.0);
+            engine.close_radial();
+            for bits in [chord, partners] {
+                let held = engine.process_frame(frame(bits | CROSS), 2, Usb);
+                assert!(!held.radial.open);
+                assert_eq!(ds5(&held).buttons, CROSS);
+            }
+            engine.process_frame(frame(0), 3, Usb);
+            assert!(engine.process_frame(frame(chord), 4, Usb).radial.open);
+        });
+        assert_eq!(allocations.count_total, 0);
+    }
+}
+
+#[test]
 fn pipeline_selects_five_modes_and_remembers_each_transport() {
     let mut e = FusionEngine::new(profile(Direct));
     let input = RawFrame {

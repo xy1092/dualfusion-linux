@@ -85,7 +85,9 @@ async fn run(path: PathBuf, mock: bool, no_acl: bool) -> io::Result<()> {
     let mut terminate = signal(SignalKind::terminate())?;
     let socket = Socket::bind(path).await?;
     let directory = if mock {
-        None
+        // Never edit physical profiles from a simulated controller. An explicit
+        // XDG config root opts into persistence in a separate namespace.
+        env::var_os("XDG_CONFIG_HOME").map(|p| PathBuf::from(p).join("dualfusion-mock"))
     } else {
         env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)
@@ -97,7 +99,6 @@ async fn run(path: PathBuf, mock: bool, no_acl: bool) -> io::Result<()> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => ProfileStore::default(),
         Err(e) => return Err(e),
     };
-    let profile = store.resolve(None, &[]).cloned().unwrap_or_default();
     let bus = Arc::new(Bus::default());
     let foreground: Box<dyn ForegroundMonitor> = if mock {
         Box::new(MockForeground)
@@ -115,7 +116,8 @@ async fn run(path: PathBuf, mock: bool, no_acl: bool) -> io::Result<()> {
             Box::new(pipewire_bridge::NativeBridge::start(bus.audio.clone())?)
         },
         foreground,
-    );
+    )?;
+    let profile = control.worker_profile();
     let input = bus.clone();
     let worker = thread::Builder::new()
         .name("hid-input".into())

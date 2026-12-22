@@ -77,6 +77,8 @@ pub struct Audio {
     pub headset: AtomicBool,
     pub muted: AtomicBool,
     pub request_mute: AtomicBool,
+    // Separate permission from PipeWire's stream state and the system mute.
+    pub allow_bt_mic: AtomicBool,
     pub mic_streaming: AtomicBool,
     pub paused: AtomicBool,
     pub tapping: AtomicBool,
@@ -102,6 +104,7 @@ impl Default for Audio {
             headset: AtomicBool::new(false),
             muted: AtomicBool::new(false),
             request_mute: AtomicBool::new(false),
+            allow_bt_mic: AtomicBool::new(true),
             mic_streaming: AtomicBool::new(false),
             paused: AtomicBool::new(false),
             tapping: AtomicBool::new(false),
@@ -138,7 +141,10 @@ impl Audio {
         self.pw_wake.signal();
     }
     pub fn mic_enabled(&self) -> bool {
-        self.mic_streaming.load(Acquire) && !self.muted.load(Acquire) && !self.paused.load(Acquire)
+        self.allow_bt_mic.load(Acquire)
+            && self.mic_streaming.load(Acquire)
+            && !self.muted.load(Acquire)
+            && !self.paused.load(Acquire)
     }
     pub fn set_mute(&self, muted: bool, from_pw: bool) {
         if self.muted.swap(muted, AcqRel) != muted {

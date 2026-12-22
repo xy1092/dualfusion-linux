@@ -16,7 +16,9 @@ pub use dualfusion_ipc::OutputMode;
 pub use dualfusion_proto::{RawFrame, Transport};
 pub use engine::*;
 pub use mapping::KeyboardMouseDelta;
-pub use profiles::{Profile, ProfileStore};
+pub use profiles::{
+    AccentPreset, AppLanguage, AppSettings, Profile, ProfileStore, SurfaceStyle, UiScale,
+};
 
 pub(crate) fn seconds(us: u64) -> f32 {
     us as f32 * 1e-6

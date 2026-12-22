@@ -60,26 +60,42 @@ impl Server {
         let dir = std::env::temp_dir().join(format!("df-{}-{tag}", std::process::id()));
         fs::create_dir(&dir).unwrap();
         let socket = dir.join("mock.sock");
+        let child = Self::spawn(&dir, &socket);
+        Self { child, socket, dir }
+    }
+    fn spawn(dir: &Path, socket: &Path) -> Child {
         // Exercise stale socket handling at every startup.
-        drop(UnixListener::bind(&socket).unwrap());
-        let child = Command::new(DAEMON)
+        drop(UnixListener::bind(socket).unwrap());
+        let mut child = Command::new(DAEMON)
             .args(["--mock", "--socket"])
-            .arg(&socket)
-            .env_remove("XDG_CONFIG_HOME")
+            .arg(socket)
+            .env("XDG_CONFIG_HOME", dir)
             .stdin(Stdio::null())
             .spawn()
             .unwrap();
-        let mut server = Self { child, socket, dir };
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
-            if UnixStream::connect(&server.socket).is_ok() {
+            if UnixStream::connect(socket).is_ok() {
                 break;
             }
-            assert!(server.child.try_wait().unwrap().is_none());
+            assert!(child.try_wait().unwrap().is_none());
             assert!(Instant::now() < deadline, "mock did not start");
             thread::sleep(Duration::from_millis(5));
         }
-        server
+        child
+    }
+    fn request(&self, mut request: Value) -> Value {
+        let mut stream = self.connect();
+        request["id"] = json!(42);
+        send(&mut stream, request);
+        let response = receive(&mut stream);
+        assert_eq!(response["id"], 42);
+        response
+    }
+    fn data(&self, request: Value) -> Value {
+        let mut response = self.request(request);
+        assert_eq!(response["status"], "ok", "{response}");
+        response["data"].take()
     }
     fn connect(&self) -> BufReader<UnixStream> {
         let conn = UnixStream::connect(&self.socket).unwrap();
@@ -140,6 +156,7 @@ impl Drop for Server {
             let _ = self.child.wait();
         }
         let _ = fs::remove_file(&self.socket);
+        let _ = fs::remove_dir_all(self.dir.join("dualfusion-mock"));
         let _ = fs::remove_dir(&self.dir);
     }
 }
@@ -341,6 +358,8 @@ fn independent_clients_throttling_oversize_and_profile_operations() {
     wait_event(&mut logs, "ops_log", |d| {
         d["mapped_output"].as_str().unwrap().contains("Ds4")
     });
+    let recent = server.data(json!({"op":"get_ops_log","limit":1}));
+    assert!(recent[0]["mapped_output"].as_str().unwrap().contains("Ds4"));
     // The logs client deliberately stops reading.
     let mut oversized = server.connect();
     let _ = oversized
@@ -354,6 +373,198 @@ fn independent_clients_throttling_oversize_and_profile_operations() {
     send(&mut control, json!({"id":7,"op":"get_state"}));
     assert_eq!(receive(&mut control)["data"]["rumble_percent"], 92);
     server.stop(libc::SIGINT);
+}
+
+#[test]
+fn full_settings_profile_editing_and_diagnostics_survive_restart() {
+    let mut server = Server::start("settings");
+    let defaults = server.ctl(&["settings", "show"])["data"].take();
+    assert_eq!(defaults["language"], "zh_cn");
+    assert_eq!(defaults["auto_switch"], true);
+    assert_eq!(defaults["hud_anchor"], "bottom_center");
+    let saved = server.data(json!({"op":"set_app_settings","patch":{
+        "auto_switch":false, "language":"en", "accent_preset":"orchid",
+        "radial_trigger":"TouchOptions", "radial_anchor":"top_left",
+        "slider_target":"speaker_vol", "bt_audio_headset":true, "allow_bt_mic":false
+    }}));
+    assert_eq!(saved["hud_anchor"], defaults["hud_anchor"]);
+    assert_eq!(saved["auto_switch"], false);
+    for patch in [
+        json!(null),
+        json!({"language":"bad"}),
+        json!({"typo":false}),
+    ] {
+        assert_eq!(
+            server.request(json!({"op":"set_app_settings","patch":patch}))["status"],
+            "error"
+        );
+    }
+    let mut watch = server.connect();
+    send(
+        &mut watch,
+        json!({"id":2,"op":"subscribe","topics":["radial"],"telemetry_hz":60}),
+    );
+    assert_eq!(receive(&mut watch)["status"], "ok");
+    for key in ["touch", "options"] {
+        server.ctl(&["mock", "button", key, "down"]);
+    }
+    wait_event(&mut watch, "radial", |d| {
+        d["open"] == true && d["anchor"] == "top_left" && d["slider_target"] == "speaker_vol"
+    });
+    let saved = server.data(json!({"op":"set_app_settings","patch":{
+        "radial_anchor":"bottom_right", "slider_target":"rumble"
+    }}));
+    wait_event(&mut watch, "radial", |d| {
+        d["open"] == true
+            && d["anchor"] == "bottom_right"
+            && d["slider_target"] == "rumble"
+            && d["slider_value"] == 100.0
+    });
+    drop(watch);
+
+    server.ctl(&["profile", "save-fg", "private-game-name"]);
+    let list = server.ctl(&["profile", "list"]);
+    assert_eq!(list["profiles"], list["data"]);
+    let item = &list["data"][1];
+    let id = item["id"].as_str().unwrap();
+    assert_eq!(item["is_global"], false);
+    assert_eq!(item["niri_app_ids"], json!(["dualfusion.mock"]));
+    let original = server.ctl(&["profile", "show", id])["data"].take();
+    let mut bindings = original["button_map"]["bindings"].clone();
+    bindings[0]["base"] = json!(8);
+    let updated = server.data(json!({"op":"profile_patch","profile_id":id,"patch":{
+        "wired_mode":"ds4", "left_stick":{"deadzone":0.25,"curve":{"Custom":1.5}},
+        "right_stick":{"invert_y":true}, "l2_trigger":{"rapid_trigger":15},
+        "r2_trigger":{"hair_trigger":40}, "gyro":{"mode":"Mouse","bias":[1,2,3]},
+        "touchpad":{"sensitivity_percent":150,"tap_to_click":false},
+        "lightbar_mode":{"CustomRgb":[3,4,5]}, "button_map":{"bindings":bindings},
+        "keyboard_preset":{"left":"Arrows"}, "audio_to_haptics":{"gain":2.5},
+        "adaptive_triggers":{"left":{"Feedback":{"start_pos":1,"force":5}}}
+    }}));
+    assert_eq!(updated["left_stick"]["curve"]["Custom"], 1.5);
+    assert_eq!(updated["left_stick"]["deadzone"], 0.25);
+    assert_eq!(updated["right_stick"]["invert_y"], true);
+    assert_eq!(updated["l2_trigger"]["rapid_trigger"], 15);
+    assert_eq!(updated["r2_trigger"]["hair_trigger"], 40);
+    assert_eq!(updated["gyro"]["mode"], "Mouse");
+    assert_eq!(updated["touchpad"]["sensitivity_percent"], 150);
+    assert_eq!(updated["lightbar_mode"]["CustomRgb"], json!([3, 4, 5]));
+    assert_eq!(updated["button_map"]["bindings"], bindings);
+    assert_eq!(updated["keyboard_preset"]["left"], "Arrows");
+    assert_eq!(
+        updated["keyboard_preset"]["right"],
+        original["keyboard_preset"]["right"]
+    );
+    assert_eq!(updated["audio_to_haptics"]["gain"], 2.5);
+    assert_eq!(server.ctl(&["profile", "show"])["data"]["is_global"], true);
+    for patch in [
+        json!({"is_global":true}),
+        json!({"id":"new"}),
+        json!({"left_stick":{"deadzone":0.9}}),
+        json!({"rumble_percent":101}),
+        json!({"touchpad":{"mode":"unknown"}}),
+        json!([]),
+        json!({"audio_to_haptics":{"gain":-2.0}}),
+    ] {
+        assert_eq!(
+            server.request(json!({"op":"profile_patch","profile_id":id,"patch":patch}))["status"],
+            "error"
+        );
+    }
+    server.stop(libc::SIGTERM);
+    server.child = Server::spawn(&server.dir, &server.socket);
+    assert_eq!(server.ctl(&["settings", "show"])["data"], saved);
+    assert_eq!(server.ctl(&["profile", "select", id])["data"], updated);
+    server.until(|s| {
+        s["active_profile_id"] == id && s["effective_mode"] == "ds4" && s["model"] == "dualsense"
+    });
+    let changed = server.data(json!({"op":"profile_patch","patch":{
+        "left_stick":{"curve":"Precision"}, "lightbar_mode":"Emerald",
+        "adaptive_triggers":{"left":{"Weapon":{"start_pos":1,"end_pos":5,"force":3}}}
+    }}));
+    assert_eq!(changed["left_stick"]["curve"], "Precision");
+    assert_eq!(changed["left_stick"]["deadzone"], 0.25);
+    assert_eq!(changed["lightbar_mode"], "Emerald");
+    assert_eq!(changed["adaptive_triggers"]["left"]["Weapon"]["force"], 3);
+    assert_eq!(
+        server.data(json!({"op":"calibrate_gyro"}))["bias"],
+        json!([0.0, 0.0, 0.0])
+    );
+    assert_eq!(
+        server.data(json!({"op":"calibrate_gyro","reset":true}))["bias"],
+        json!([0.0, 0.0, 0.0])
+    );
+    let desktop = server.ctl(&["profile", "desktop-preset"])["data"].take();
+    assert_eq!(desktop["keyboard_preset"]["left"], "Wasd");
+    assert_eq!(desktop["touchpad"]["mode"], "Mouse");
+    assert_eq!(desktop["touchpad"]["tap_to_click"], true);
+    assert_eq!(desktop["touchpad"]["two_finger_scroll"], true);
+    let cleared = server.data(json!({"op":"profile_clear_keyboard_preset"}));
+    assert_eq!(cleared["keyboard_preset"]["left"], "Off");
+    assert_eq!(server.ctl(&["profile", "reset", id])["data"], original);
+    let health = server.ctl(&["health"])["data"].take();
+    assert_eq!(health["pipewire_online"], true);
+    assert_eq!(health["version"], env!("CARGO_PKG_VERSION"));
+    assert!(health["hidraw_count"].is_u64());
+    for field in [
+        "uhid_accessible",
+        "uinput_accessible",
+        "acl_helper_present",
+        "usb_sink_ready",
+        "jspoll_ready",
+    ] {
+        assert!(health[field].is_boolean(), "{field}");
+    }
+    let report = server.ctl(&["diag-report"])["data"]["report"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for label in [
+        "kernel",
+        "OS",
+        "system_health",
+        "poll_info",
+        "bt_debug",
+        "app_settings",
+        "active_profile",
+        "health_warnings",
+        "ops_log",
+    ] {
+        assert!(report.contains(label), "{report}");
+    }
+    assert!(!report.contains("private-game-name") && !report.contains(id));
+    assert!(!report.contains(server.dir.to_str().unwrap()));
+    assert_eq!(
+        server.request(json!({"op":"profile_delete","profile_id":"global"}))["status"],
+        "error"
+    );
+    server.ctl(&["profile", "delete", id]);
+    assert_eq!(
+        server.ctl(&["status"])["data"]["active_profile_id"],
+        "global"
+    );
+    assert_eq!(
+        server.request(json!({"op":"profile_get","profile_id":id}))["status"],
+        "error"
+    );
+    assert_eq!(server.ctl(&["settings", "reset"])["data"], defaults);
+    server.ctl(&["pause"]);
+    let log = server.data(json!({"op":"get_ops_log","limit":1}));
+    assert_eq!(log.as_array().unwrap().len(), 1);
+    assert_eq!(log[0]["mapped_output"], "pause");
+    server.ctl(&["ops-log", "--clear"]);
+    assert_eq!(server.ctl(&["ops-log"])["data"], json!([]));
+    server.stop(libc::SIGTERM);
+    server.child = Server::spawn(&server.dir, &server.socket);
+    assert_eq!(server.ctl(&["settings", "show"])["data"], defaults);
+    assert_eq!(
+        server.ctl(&["profile", "list"])["data"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    server.stop(libc::SIGTERM);
 }
 
 #[test]

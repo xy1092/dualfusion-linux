@@ -18,6 +18,98 @@ use std::{
     path::Path,
 };
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SurfaceStyle {
+    #[default]
+    Solid,
+    Frosted,
+    Ultra,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccentPreset {
+    #[default]
+    Champagne,
+    Aurora,
+    Cobalt,
+    Orchid,
+    Emerald,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UiScale {
+    Compact,
+    #[default]
+    Standard,
+    Comfortable,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AppLanguage {
+    #[default]
+    ZhCn,
+    En,
+    System,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppSettings {
+    pub auto_switch: bool,
+    pub hud_enabled: bool,
+    pub hud_anchor: ScreenAnchor,
+    pub radial_anchor: ScreenAnchor,
+    pub radial_trigger: RadialTrigger,
+    pub slider_target: SliderTarget,
+    pub allow_bt_mic: bool,
+    pub bt_audio_headset: bool,
+    pub compact_mode: bool,
+    pub surface_style: SurfaceStyle,
+    pub accent_preset: AccentPreset,
+    pub ui_scale: UiScale,
+    pub language: AppLanguage,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            auto_switch: true,
+            hud_enabled: true,
+            hud_anchor: ScreenAnchor::BottomCenter,
+            radial_anchor: ScreenAnchor::Center,
+            radial_trigger: RadialTrigger::MuteHold,
+            slider_target: SliderTarget::Rumble,
+            allow_bt_mic: true,
+            bt_audio_headset: false,
+            compact_mode: false,
+            surface_style: SurfaceStyle::default(),
+            accent_preset: AccentPreset::default(),
+            ui_scale: UiScale::default(),
+            language: AppLanguage::default(),
+        }
+    }
+}
+
+impl AppSettings {
+    fn read(path: &Path) -> io::Result<Self> {
+        Ok(serde_json::from_reader(fs::File::open(path)?)?)
+    }
+
+    pub fn load(dir: impl AsRef<Path>) -> io::Result<Self> {
+        let dir = dir.as_ref();
+        Self::read(&dir.join("settings.json"))
+            .or_else(|error| Self::read(&dir.join("settings.json.bak")).map_err(|_| error))
+    }
+
+    pub fn save(&self, dir: impl AsRef<Path>) -> io::Result<()> {
+        save_json(dir.as_ref(), "settings.json", self, Self::read)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LightbarMode {
     Off,
@@ -190,6 +282,19 @@ pub struct AppIdentity<'a> {
     pub process_name: Option<&'a str>,
 }
 impl Profile {
+    pub fn reset_parameters(&mut self) {
+        *self = Self {
+            id: std::mem::take(&mut self.id),
+            name: std::mem::take(&mut self.name),
+            is_global: self.is_global,
+            steam_app_ids: std::mem::take(&mut self.steam_app_ids),
+            niri_app_ids: std::mem::take(&mut self.niri_app_ids),
+            process_names: std::mem::take(&mut self.process_names),
+            foreground_only: self.foreground_only,
+            ..Self::default()
+        };
+    }
+
     pub fn mode(&self, transport: Transport) -> OutputMode {
         match transport {
             Transport::Usb => self.wired_mode,
@@ -243,7 +348,7 @@ impl ProfileStore {
             .or_else(|| self.profiles.iter().find(|p| p.is_global))
     }
 
-    fn validate(&self) -> io::Result<()> {
+    pub fn validate(&self) -> io::Result<()> {
         let bad = |msg| io::Error::new(io::ErrorKind::InvalidData, msg);
         if self.profiles.iter().filter(|p| p.is_global).count() != 1 {
             return Err(bad("exactly one global profile is required"));
@@ -279,28 +384,36 @@ impl ProfileStore {
 
     pub fn save(&self, dir: impl AsRef<Path>) -> io::Result<()> {
         self.validate()?;
-        let dir = dir.as_ref();
-        fs::create_dir_all(dir)?;
-        let path = dir.join("profiles.json");
-        let temp = dir.join("profiles.json.tmp");
-        // serde_json encodes non-finite floats as null. Reject lossy settings
-        // before touching disk, including Some(NaN) in optional DSP fields.
-        let mut json = serde_json::to_vec_pretty(self)?;
-        if serde_json::from_slice::<Self>(&json)? != *self {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "lossy profile serialization",
-            ));
-        }
-        json.push(b'\n');
-        let mut file = fs::File::create(&temp)?;
-        file.write_all(&json)?;
-        file.sync_all()?;
-        // Never replace a usable backup with a malformed primary after recovery.
-        if Self::read(&path).is_ok() {
-            fs::copy(&path, dir.join("profiles.json.bak"))?;
-        }
-        fs::rename(temp, path)?;
-        fs::File::open(dir)?.sync_all()
+        save_json(dir.as_ref(), "profiles.json", self, Self::read)
     }
+}
+
+fn save_json<T: Serialize + serde::de::DeserializeOwned + PartialEq>(
+    dir: &Path,
+    name: &str,
+    value: &T,
+    read: fn(&Path) -> io::Result<T>,
+) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let path = dir.join(name);
+    let temp = dir.join(format!("{name}.tmp"));
+    // serde_json encodes non-finite floats as null. Reject lossy settings
+    // before touching disk, including Some(NaN) in optional DSP fields.
+    let mut json = serde_json::to_vec_pretty(value)?;
+    if serde_json::from_slice::<T>(&json)? != *value {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "lossy JSON serialization",
+        ));
+    }
+    json.push(b'\n');
+    let mut file = fs::File::create(&temp)?;
+    file.write_all(&json)?;
+    file.sync_all()?;
+    // Never replace a usable backup with a malformed primary after recovery.
+    if read(&path).is_ok() {
+        fs::copy(&path, dir.join(format!("{name}.bak")))?;
+    }
+    fs::rename(temp, path)?;
+    fs::File::open(dir)?.sync_all()
 }

@@ -17,6 +17,8 @@ pub enum RadialTrigger {
     MuteHold,
     PsOptions,
     PsCreate,
+    TouchOptions,
+    L1R1Options,
     Disabled,
 }
 
@@ -47,12 +49,18 @@ impl PsChordGuard {
             RadialTrigger::PsCreate => CREATE,
             RadialTrigger::PsOptions => OPTIONS,
             _ => {
-                self.since = None;
-                self.reserved = false;
-                self.replay_until = 0;
+                // Only PS chords reserve or replay a solo press. Other chords
+                // consume the complete mask on the first matching report.
+                let mask = match trigger {
+                    RadialTrigger::TouchOptions => TOUCH_CLICK | OPTIONS,
+                    RadialTrigger::L1R1Options => L1 | R1 | OPTIONS,
+                    _ => 0,
+                };
+                let open = mask != 0 && buttons & mask == mask;
+                self.suppress_until_release(if open { mask } else { 0 });
                 return Guarded {
-                    buttons,
-                    open: false,
+                    buttons: buttons & !self.blocked,
+                    open,
                 };
             }
         };
@@ -194,6 +202,16 @@ impl RadialSession {
     pub fn snapshot(&self) -> &RadialStateSnapshot {
         &self.snapshot
     }
+    pub(crate) fn set_controls(&mut self, anchor: ScreenAnchor, target: SliderTarget, value: f32) {
+        self.snapshot.anchor = anchor;
+        if self.snapshot.slider_target != target {
+            // Require neutral before a held stick can adjust a different parameter.
+            self.slider_armed = false;
+            self.snapshot.slider_target = target;
+            self.snapshot.slider_value = value.clamp(0.0, Self::maximum(target));
+        }
+    }
+
     pub fn open(
         &mut self,
         frame: &RawFrame,

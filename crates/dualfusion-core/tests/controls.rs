@@ -7,6 +7,27 @@ fn near(actual: f32, expected: f32) {
 }
 
 #[test]
+fn settings_fill_defaults_and_recover_atomic_backup() {
+    let dir =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("settings-{}", std::process::id()));
+    let settings: AppSettings = serde_json::from_str(r#"{"language":"en"}"#).unwrap();
+    assert_eq!(
+        settings,
+        AppSettings {
+            language: AppLanguage::En,
+            ..Default::default()
+        }
+    );
+    settings.save(&dir).unwrap();
+    assert_eq!(AppSettings::load(&dir).unwrap(), settings);
+    AppSettings::default().save(&dir).unwrap();
+    assert!(!dir.join("settings.json.tmp").exists());
+    fs::write(dir.join("settings.json"), b"{truncated").unwrap();
+    assert_eq!(AppSettings::load(&dir).unwrap(), settings);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn profile_atomic_roundtrip_backup_and_invalid_store_recovery() {
     let dir =
         Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("profiles-{}", std::process::id()));

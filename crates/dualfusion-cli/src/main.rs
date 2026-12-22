@@ -17,7 +17,9 @@ const HELP: &str = "dualfusionctl [--socket PATH] COMMAND
   a2h on|off [--gain GAIN] [--lowpass-hz HZ] [--highpass-hz HZ]
              [--threshold 0..1] [--stereo-separation 0..1]
   test haptics-left|haptics-right|haptics-both|speaker|trigger
-  profile list | profile save-fg [NAME]
+  settings show|reset | health | diag-report | ops-log [--clear]
+  profile list | profile save-fg [NAME] | profile show|reset|desktop-preset [ID]
+  profile select|delete ID
   mock transport usb|bluetooth | mock button NAME down|up
   mock stick left|right X Y   (0..255; center 128)
   mock radial open|close | mock bt 0x31|0x32|0x36|0xd4";
@@ -124,9 +126,27 @@ fn command(args: &[&str]) -> Result<Value, &'static str> {
             };
             json!({"op":"trigger_test","kind":kind,"duration_ms":600})
         }
+        ["settings", "show"] => json!({"op":"get_app_settings"}),
+        ["settings", "reset"] => json!({"op":"reset_app_settings"}),
+        ["health"] => json!({"op":"get_system_health"}),
+        ["diag-report"] => json!({"op":"get_diagnostics_report"}),
+        ["ops-log"] => json!({"op":"get_ops_log"}),
+        ["ops-log", "--clear"] => json!({"op":"clear_ops_log"}),
         ["profile", "list"] => json!({"op":"profile_list"}),
+        ["profile", action @ ("select" | "delete"), id] => {
+            json!({"op":format!("profile_{action}"),"profile_id":id})
+        }
         ["profile", "save-fg", name @ ..] => {
             json!({"op":"profile_save_for_foreground","name":if name.is_empty(){"Foreground".into()}else{name.join(" ")}})
+        }
+        ["profile", action, rest @ ..] if rest.len() <= 1 => {
+            let op = match *action {
+                "show" => "profile_get",
+                "reset" => "profile_reset",
+                "desktop-preset" => "profile_apply_desktop_preset",
+                _ => return Err(HELP),
+            };
+            json!({"op":op,"profile_id":rest.first()})
         }
         ["mock", "transport", transport] => json!({"op":"mock_transport","transport":transport}),
         ["mock", "button", button, edge @ ("down" | "up")] => {
@@ -219,6 +239,33 @@ fn main() -> std::process::ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn settings_and_profile_targets_keep_the_request_id_numeric() {
+        assert_eq!(
+            command(&["profile", "select", "game"]).unwrap(),
+            json!({"id":1,"op":"profile_select","profile_id":"game"})
+        );
+        assert_eq!(
+            command(&["profile", "show"]).unwrap()["profile_id"],
+            Value::Null
+        );
+        assert_eq!(
+            command(&["profile", "desktop-preset", "game"]).unwrap()["op"],
+            "profile_apply_desktop_preset"
+        );
+        assert_eq!(
+            command(&["settings", "reset"]).unwrap()["op"],
+            "reset_app_settings"
+        );
+        assert_eq!(
+            command(&["ops-log", "--clear"]).unwrap()["op"],
+            "clear_ops_log"
+        );
+        assert!(command(&["profile", "delete"]).is_err());
+        assert!(command(&["profile", "reset", "a", "b"]).is_err());
+        assert!(command(&["ops-log", "--other"]).is_err());
+    }
+
     #[test]
     fn wire_names_and_ranges() {
         assert_eq!(

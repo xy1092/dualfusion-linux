@@ -7,11 +7,14 @@ use crate::{
 };
 use crossbeam_queue::ArrayQueue;
 use dualfusion_core::{
-    FusionEngine, OutputMode, Profile, RawFrame, Transport, gyro::GyroMode,
-    profiles::AdaptiveTriggerProfile, radial::RadialChanges, telemetry::OpsFrame,
+    FusionEngine, OutputMode, Profile, RawFrame, Transport,
+    gyro::GyroMode,
+    profiles::AdaptiveTriggerProfile,
+    radial::{RadialChanges, RadialTrigger},
+    telemetry::OpsFrame,
     touchpad::TouchpadMode,
 };
-use dualfusion_ipc::{RadialSector, SliderTarget, TestKind};
+use dualfusion_ipc::{RadialSector, ScreenAnchor, SliderTarget, TestKind};
 use dualfusion_proto::{AdaptiveTriggerEffect, OutputState47};
 use std::{
     sync::{
@@ -28,6 +31,7 @@ pub enum Update {
     Hide(bool),
     Mute(bool),
     Profile(Box<Profile>),
+    Radial(RadialTrigger, ScreenAnchor, SliderTarget),
     Global(AdaptiveTriggerProfile),
     Inject(Injection),
     Test(Option<TestKind>, u32),
@@ -145,6 +149,15 @@ impl Input {
             }
             Update::Hide(v) => self.engine.hide_physical = v,
             Update::Profile(p) => self.engine.set_profile(*p),
+            Update::Radial(trigger, anchor, target) => {
+                self.engine.set_radial_controls(trigger, anchor, target);
+                if self.mock.is_none()
+                    && self.device.is_none()
+                    && self.engine.radial_snapshot().open
+                {
+                    self.publish_wheel(bus, now);
+                }
+            }
             Update::Global(p) => self.engine.global_triggers = Some(p),
             Update::Inject(Injection::Radial(open)) => {
                 if open {
