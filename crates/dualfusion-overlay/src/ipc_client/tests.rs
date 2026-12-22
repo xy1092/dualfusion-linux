@@ -57,9 +57,48 @@ fn state() -> DaemonStateSnapshot {
     }
 }
 
+const ENABLED: &[u8] = br#"{"id":2,"status":"ok","data":{"hud_enabled":true,"hud_anchor":"top_left","radial_anchor":"center"}}
+"#;
+const DISABLED: &[u8] = br#"{"id":2,"status":"ok","data":{"other":{"hud_enabled":true},"label":"a, \"b","hud_anchor":"bottom_right","hud_enabled":false,"radial_anchor":"top_right"}}
+"#;
+
+#[test]
+fn disabling_cancels_notices_but_keeps_wheel_and_tracks_state() {
+    let mut model = Model::default();
+    let now = Instant::now();
+    model.settings(ENABLED).unwrap();
+    let mut state = state();
+    model.event(IpcEvent::State(state.clone()), now);
+    assert!(model.scene.toast.is_some());
+    model.settings(DISABLED).unwrap();
+    assert_eq!(model.scene.toast, None);
+    assert_eq!(model.scene.radial_anchor, ScreenAnchor::TopRight);
+    state.battery.as_mut().unwrap().percent = 10;
+    model.event(IpcEvent::State(state.clone()), now);
+    state.active_profile_id = None;
+    model.event(IpcEvent::State(state.clone()), now);
+    state.paused = true;
+    model.event(IpcEvent::State(state.clone()), now);
+    assert_eq!(model.scene.toast, None);
+    model.event(radial(), now);
+    assert_eq!(model.scene.frame.wheel_alpha, 1.0);
+    model.settings(ENABLED).unwrap();
+    model.event(IpcEvent::State(state), now);
+    assert_eq!(model.scene.toast, None);
+    let IpcEvent::Radial(mut closed) = radial() else {
+        unreachable!()
+    };
+    closed.open = false;
+    closed.anchor = ScreenAnchor::BottomLeft;
+    model.event(IpcEvent::Radial(closed), now);
+    assert_eq!(model.scene.hud_anchor, ScreenAnchor::TopLeft);
+    assert_eq!(model.scene.radial_anchor, ScreenAnchor::BottomRight);
+}
+
 #[test]
 fn notices_are_edge_triggered_not_restarted_by_polling() {
     let mut model = Model::default();
+    model.settings(ENABLED).unwrap();
     let start = Instant::now();
     let mut state = state();
     model.event(IpcEvent::State(state.clone()), start);
@@ -94,11 +133,19 @@ fn subscription_is_bounded_and_repeated_after_restart() {
     listener.set_nonblocking(true).unwrap();
     let client = connect(path.clone()).unwrap();
     let limit = Instant::now() + Duration::from_secs(5);
+    let settings_request = |reader: &mut BufReader<&UnixStream>| {
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        assert_eq!(line.trim(), r#"{"id":2,"op":"get_app_settings"}"#);
+    };
     let accept = || loop {
         if let Ok((mut conn, _)) = listener.accept() {
             conn.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
             let mut buf = String::new();
-            BufReader::new(&conn).read_line(&mut buf).unwrap();
+            let mut reader = BufReader::new(&conn);
+            settings_request(&mut reader);
+            reader.read_line(&mut buf).unwrap();
+            conn.write_all(ENABLED).unwrap();
             assert_eq!(
                 decode_line::<IpcEnvelope>(&buf).unwrap().request,
                 IpcRequest::Subscribe {
@@ -123,7 +170,15 @@ fn subscription_is_bounded_and_repeated_after_restart() {
     };
     let mut conn = accept();
     conn.write_all(&encode_line(&radial()).unwrap()).unwrap();
-    assert_eq!(wait(true).anchor, ScreenAnchor::BottomRight);
+    assert_eq!(wait(true).radial_anchor, ScreenAnchor::BottomRight);
+    assert!(client.latest().frame.hud_enabled);
+    settings_request(&mut BufReader::new(&conn));
+    conn.write_all(DISABLED).unwrap();
+    while client.latest().frame.hud_enabled {
+        assert!(Instant::now() < limit, "settings not refreshed");
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(client.latest().hud_anchor, ScreenAnchor::BottomRight);
     drop(conn);
     wait(false);
     let mut conn = accept();

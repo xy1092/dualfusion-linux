@@ -39,6 +39,11 @@ fn paused_edge_waiting_and_toast_states() {
     f.model = ControllerModel::DualSenseEdge;
     f.wheel_alpha = 0.0;
     assert_eq!(f.size(), Size::TOAST);
+    f.hud_enabled = false;
+    assert!(!f.visible());
+    let hidden = render(&f, f.size()).unwrap();
+    assert!(hidden.data().iter().all(|byte| *byte == 0));
+    f.hud_enabled = true;
     let normal = render(&f, f.size()).unwrap();
     check_rgba(&normal);
     assert!(contains(&normal, 0x9333ea) && contains(&normal, 0xc084fc));

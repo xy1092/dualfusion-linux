@@ -43,6 +43,10 @@ journalctl --user -u dualfusiond.service -u dualfusion-overlay.service -b -n 80
 
 持久规则 `/etc/udev/rules.d/70-dualfusion.rules` 使用 `0660` 与 logind 的 `uaccess`，仅匹配 uhid、uinput 及 Sony 054c:0ce6 / 054c:0df2 的 USB、蓝牙 HID 父设备。虚拟输入权限允许当前本地座席用户模拟输入，只在信任该用户的机器上安装。不要改成全局可写。规则不会创建设备节点；检查 `ls -l /dev/uhid /dev/uinput`、`loginctl session-status` 和所选设备的 `getfacl`。设备不存在时，应先核对系统内核支持。
 
+**Hide Physical 不保证 Steam Input 看不到实体手柄。** 在虚拟输出模式下，守护进程可尝试用 `EVIOCGRAB` 独占匹配的 evdev 事件节点。这不影响 hidraw。SteamOS 包不安装特权 ACL 助手，用户服务启用 `NoNewPrivileges`，普通用户通常不能更改 root 拥有的 hidraw ACL。即使 ACL 修改成功，也不能撤销已经打开的文件描述符。
+
+若出现双输入，先切回 Direct 验证；需要虚拟输出时尝试在该游戏的控制器设置中禁用 Steam Input，退出游戏或 Steam、重新连接设备后再测。请勿放宽全局设备权限或给用户可写程序提权。
+
 - 守护进程故障后服务自动重启；停止时先通知主进程，给 ACL 恢复进程留出处理管道 EOF 的机会。不要强删运行中的套接字。若控制器不可见，先切回 Direct、停止服务并重新连接设备，必要时重新登录。
 - 可选 `dualfusion-acl-helper` **不随本包安装**。若需管理员代理动态隔离，只应使用受信任、管理员拥有且用户不可修改的实现，校验请求者是当前座席用户，按设备号在 sysfs 核验 Sony 型号及 hidraw 节点，仅允许撤销或恢复该用户原有授权，并在断连或异常退出后恢复。不要给插件、用户可写的二进制或任意路径的 setfacl 设置免密 sudo、setuid 或宽泛 capabilities。
 - 可选 USB 1000 Hz 检查：直连数据线，运行 `~/.local/bin/dualfusionctl bench`，观察实际 Hz 和 p50/p99。约 1000 µs 的包间隔对应约 1000 Hz。普通 DualSense 和 Edge 的原生间隔可能不同。可只读检查 `cat /sys/module/usbhid/parameters/jspoll`（如果存在）；不要仅凭参数认定生效。本包不会写 sysfs、修改内核参数或绕过 Secure Boot。

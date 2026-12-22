@@ -69,6 +69,7 @@ pub struct Frame {
     pub paused: bool,
     pub hidden_pad: bool,
     pub wheel_alpha: f32,
+    pub hud_enabled: bool,
     pub toast_alpha: f32,
     pub iris: f32,
     pub notice: Notice,
@@ -97,6 +98,7 @@ impl Default for Frame {
             paused: false,
             hidden_pad: false,
             wheel_alpha: 0.0,
+            hud_enabled: false, // Wait for settings on every new connection.
             toast_alpha: 0.0,
             iris: 0.0,
             notice: Notice::Mode,
@@ -119,6 +121,7 @@ impl Frame {
             slider: 0.72,
             battery: Some(84),
             wheel_alpha: 1.0,
+            hud_enabled: true,
             toast_alpha: 1.0,
             iris: 0.86,
             ..Default::default()
@@ -132,7 +135,7 @@ impl Frame {
         }
     }
     pub fn visible(&self) -> bool {
-        self.wheel_alpha > 0.0 || self.toast_alpha > 0.0
+        self.wheel_alpha > 0.0 || (self.hud_enabled && self.toast_alpha > 0.0)
     }
 }
 
@@ -572,7 +575,7 @@ pub fn render(f: &Frame, size: Size) -> Result<Pixmap> {
         actions(&mut c, f);
         battery(&mut c, f);
     }
-    if f.toast_alpha > 0.0 {
+    if f.hud_enabled && f.toast_alpha > 0.0 {
         toast(
             &mut c,
             f,

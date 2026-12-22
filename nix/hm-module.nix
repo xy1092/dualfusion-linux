@@ -38,7 +38,7 @@ in
       type = lib.types.package;
       default = pkgs.dualfusion or (import ./package.nix { inherit pkgs; }).default;
       defaultText = lib.literalExpression "pkgs.dualfusion";
-      description = "DualFusion package with the selected frontends.";
+      description = "DualFusion package with the selected frontends. Privileged helpers are enabled separately by services.dualfusion on NixOS.";
     };
     enableInirPlugin = lib.mkOption {
       type = lib.types.bool;

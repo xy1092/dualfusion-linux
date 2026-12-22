@@ -1,4 +1,7 @@
-# DualFusion: logind grants access to the active local seat only.
+# DualFusion: uaccess requests a logind grant for the active local seat.
+# This does not give device ownership or permission to change hidraw ACLs.
+# EVIOCGRAB affects evdev only; Steam Input can still read hidraw, including
+# already-open descriptors. These rules do not guarantee exclusive input.
 # Must sort before 73-seat-late.rules. Do not grant access to arbitrary hidraw.
 ACTION=="remove", GOTO="dualfusion_end"
 

@@ -116,7 +116,7 @@ fn animate(old: &Frame, scene: Scene, dt: f32, now: Instant) -> (Frame, bool) {
         }
         moving |= f.slider != scene.frame.slider || f.pop != scene.frame.pop;
     }
-    if let Some(start) = scene.toast {
+    if let Some(start) = scene.toast.filter(|_| f.hud_enabled) {
         let age = now.saturating_duration_since(start).as_secs_f32();
         if age < 2.6 {
             f.toast_alpha = (age / 0.14).min((2.6 - age) / 0.32).clamp(0.0, 1.0);
@@ -161,6 +161,16 @@ pub fn run(kind: Kind, client: Client) -> Result<()> {
     }
 }
 
+// Use the animated geometry: a closing wheel keeps its position until
+// the compositor switches to the smaller, standalone toast surface.
+fn frame_anchor(frame: &Frame, scene: &Scene) -> ScreenAnchor {
+    if frame.wheel_alpha > 0.0 {
+        scene.radial_anchor
+    } else {
+        scene.hud_anchor
+    }
+}
+
 fn drive(mut display: impl Display, client: Client) -> Result<()> {
     let mut last = Instant::now();
     let mut frame = Scene::default().frame;
@@ -179,16 +189,17 @@ fn drive(mut display: impl Display, client: Client) -> Result<()> {
         let dt = now.duration_since(last).as_secs_f32().min(0.05);
         last = now;
         let (next, moving) = animate(&frame, scene, dt, now);
+        let next_anchor = frame_anchor(&next, &scene);
         if next.visible() {
-            if dirty || frame != next || anchor != scene.anchor {
-                display.show(&next, scene.anchor)?;
+            if dirty || frame != next || anchor != next_anchor {
+                display.show(&next, next_anchor)?;
                 earliest = now + Duration::from_secs_f64(1.0 / 120.0);
             }
         } else if frame.visible() {
             display.hide()?;
         }
         frame = next;
-        anchor = scene.anchor;
+        anchor = next_anchor;
         let timeout =
             moving.then(|| Duration::from_secs_f64(1.0 / 90.0).saturating_sub(now.elapsed()));
         dirty = display.wait(&client.wake, timeout)?;

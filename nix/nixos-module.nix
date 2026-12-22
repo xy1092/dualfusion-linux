@@ -24,7 +24,7 @@ in
       type = lib.types.package;
       default = pkgs.dualfusion or (import ./package.nix { inherit pkgs; }).default;
       defaultText = lib.literalExpression "pkgs.dualfusion";
-      description = "Package containing dualfusiond, dualfusionctl and the restricted ACL helper.";
+      description = "Package containing dualfusiond, dualfusionctl and the ACL and USB polling helpers.";
     };
     users = lib.mkOption {
       type = lib.types.listOf lib.types.str;
@@ -39,12 +39,21 @@ in
     enableHidHideAcl = lib.mkOption {
       type = lib.types.bool;
       default = true;
-      description = "Install Sony HID access rules and a group-restricted per-user ACL helper.";
+      description = "Allow the dualfusion group to use the restricted per-user ACL helper.";
+    };
+    enableRuntimeOverclockHelper = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Allow the dualfusion group to change the global usbhid joystick polling
+        interval at runtime and rebind connected DualSense and Edge interfaces.
+        Independent of the boot-time enableUsb1000Hz setting.
+      '';
     };
     enableRtkit = lib.mkOption {
       type = lib.types.bool;
       default = true;
-      description = "Enable RTKit and load the Linux controller and virtual input modules.";
+      description = "Enable RTKit for real-time scheduling.";
     };
   };
 
@@ -60,13 +69,20 @@ in
       ];
     });
     boot.kernelParams = lib.optional cfg.enableUsb1000Hz "usbhid.jspoll=1";
-    boot.kernelModules = lib.optionals cfg.enableRtkit [
+    boot.kernelModules = [
       "uhid"
       "uinput"
       "hid_playstation"
     ];
     security.rtkit.enable = lib.mkIf cfg.enableRtkit true;
-    services.udev.packages = lib.optional cfg.enableHidHideAcl rules;
+    services.udev.packages = [ rules ];
+    security.wrappers.dualfusion-poll-helper = lib.mkIf cfg.enableRuntimeOverclockHelper {
+      source = "${cfg.package}/libexec/dualfusion-poll-helper";
+      owner = "root";
+      group = "dualfusion";
+      permissions = "u+rx,g+x,o=";
+      capabilities = "cap_dac_override+ep";
+    };
     security.wrappers.dualfusion-acl-helper = lib.mkIf cfg.enableHidHideAcl {
       source = "${cfg.package}/bin/dualfusion-acl-helper";
       owner = "root";

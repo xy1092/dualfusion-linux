@@ -7,7 +7,8 @@ parse_home_options "$@"
 
 printf 'Uninstalling DualFusion from %s\n' "$prefix"
 remove_file() {
-    local path=$1 stamp=$receipts/${1##*/}
+    local path=$1 stamp
+    stamp=$(receipt "$path")
     if [[ -e $path || -L $path ]]; then
         if ! owned "$path"; then
             printf 'Preserving unmanaged or changed file: %s\n' "$path"
@@ -27,7 +28,15 @@ done
 if (( ${#managed[@]} )); then user_systemctl disable --now "${managed[@]}"; fi
 for name in "${units[@]}"; do remove_file "$prefix/.config/systemd/user/$name"; done
 if (( ${#managed[@]} )); then user_systemctl daemon-reload; fi
-for name in "${binaries[@]}"; do remove_file "$prefix/.local/bin/$name"; done
+for name in "${binaries[@]}"; do
+    binary=$prefix/.local/bin/$name
+    unit=$prefix/.config/systemd/user/$name.service
+    if owned "$binary" && [[ -e $unit || -L $unit ]] && ! owned "$unit"; then
+        printf 'WARNING: retaining modified unit %s but removing %s; disable or update the unit manually.\n' \
+            "$unit" "$binary" >&2
+    fi
+    remove_file "$binary"
+done
 if (( decky )); then
     had_plugin=0
     if [[ -f $receipts/plugin.json ]]; then had_plugin=1; fi
@@ -48,5 +57,6 @@ elif [[ -e $rule_path || -L $rule_path ]]; then
 else
     run rm -f -- "$receipts/$rule"
 fi
-run rmdir -- "$receipts" 2>/dev/null || :
+for name in "${script_files[@]}"; do remove_file "$scripts/$name"; done
+run rmdir -- "$scripts" "$receipts" 2>/dev/null || :
 echo 'Profiles and other user data are preserved. Reconnect the controller and reload Decky.'

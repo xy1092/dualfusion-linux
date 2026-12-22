@@ -29,6 +29,7 @@ init_paths() {
     plugin_files=(plugin.json package.json main.py dist/index.js)
     rule=70-dualfusion.rules
     rule_path=/etc/udev/rules.d/$rule
+    script_files=(common.sh uninstall-steamos.sh "$rule")
 }
 
 need_value() {
@@ -44,7 +45,9 @@ require_payload() {
     for name in "${units[@]}"; do
         [[ -s $base/systemd/$name ]] || die "Missing unit: $name"
     done
-    [[ -s $base/$rule ]] || die "Missing $rule"
+    for name in "${script_files[@]}"; do
+        [[ -f $base/$name && -s $base/$name ]] || die "Missing $name"
+    done
     if (( decky )); then
         for name in "${plugin_files[@]}"; do
             [[ -f $decky_dir/$name && -s $decky_dir/$name ]] ||
@@ -100,6 +103,8 @@ parse_home_options() {
 
     plugin=$prefix/homebrew/plugins/DualFusion
     receipts=$prefix/.local/share/dualfusion-steamos
+    scripts=$receipts/scripts
+    [[ ! -L $scripts ]] || die 'Invalid scripts directory'
     if [[ $decky == auto ]]; then
         decky=0
         if [[ -d $prefix/homebrew/plugins || -e $receipts/plugin.json ]]; then decky=1; fi
@@ -107,7 +112,7 @@ parse_home_options() {
     [[ ! -L $receipts && ! -L $receipts/$rule ]] || die 'Invalid receipt directory or rule receipt'
     if (( sandbox )); then
         local dir
-        for dir in "$prefix/.local/bin" "$prefix/.config/systemd/user" "$receipts" "$plugin/dist"; do
+        for dir in "$prefix/.local/bin" "$prefix/.config/systemd/user" "$receipts" "$scripts" "$plugin/dist"; do
             [[ $(realpath -m -- "$dir") == "$prefix/"* ]] || die "Path escapes prefix: $dir"
         done
     fi
@@ -116,18 +121,29 @@ parse_home_options() {
 # Receipts record hashes only. Never source a state file or take paths from it.
 digest() { sha256sum < "$1" | cut -d' ' -f1; }
 
-owned() {
-    local path=$1 stamp=$receipts/${1##*/}
-    [[ -f $stamp && ! -L $stamp && -f $path && ! -L $path ]] &&
-        [[ $(<"$stamp") == "$(digest "$path")" ]]
+receipt() {
+    local name=${1##*/}
+    # The saved rule and the system-wide rule are separate installations.
+    if [[ $1 == "$scripts/"* ]]; then name=script.$name; fi
+    printf '%s/%s\n' "$receipts" "$name"
 }
 
-record() {
-    local path=$1
-    if (( ! dry_run )); then
-        local stamp=$receipts/${path##*/}
-        digest "$path" > "$stamp"
+owned() {
+    local path=$1 stamp
+    stamp=$(receipt "$path")
+    [[ -f $path && ! -L $path && ! -L $stamp ]] || return 1
+    if [[ -f $stamp ]]; then
+        [[ $(<"$stamp") == "$(digest "$path")" ]]
+        return
     fi
+    # The previous bootstrap left these exact copies without receipts.
+    # Migrate only known, unmodified bytes, never arbitrary user scripts.
+    case "$path:$(digest "$path")" in
+        "$scripts/common.sh:ccb96251bbf387d34e446ec635ebf00f4f718e8902b6eb25ec47fa3ff6e3b16f" | \
+        "$scripts/uninstall-steamos.sh:83f273b1ecb9a37b8385c3b6a0568c540d95c7ca481cc77d9885885a4545f9a4" | \
+        "$scripts/$rule:10a0d7249ba0ec4c366643d0e8044c3164e9d6934902069ff0ecc745451b48a1") return 0 ;;
+        *) return 1 ;;
+    esac
 }
 
 # The only elevated operations are the rule and udev reload. A reconnect
@@ -137,11 +153,12 @@ udev_step() {
 }
 
 manual_rule_removal() {
-    printf '  cmp -s -- %q %q && sudo rm -f -- %q\n' "$base/$rule" "$rule_path" "$rule_path"
+    printf '  echo "%s  %s" | sha256sum -c - && sudo rm -f -- %q\n' \
+        "$(digest "$base/$rule")" "$rule_path" "$rule_path"
 }
 
 reload_rules() {
-    udev_step udevadm control --reload-rules
+    udev_step udevadm control --reload-rules || return 1
     udev_step udevadm trigger --action=change --subsystem-match=misc --sysname-match=uhid --sysname-match=uinput
 }
 

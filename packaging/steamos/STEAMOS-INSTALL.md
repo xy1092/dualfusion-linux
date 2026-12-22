@@ -1,0 +1,49 @@
+# DualFusion · SteamOS x86_64 安装与卸载
+
+在桌面模式用普通用户操作，不要用 sudo 运行安装器。无需解锁只读根分区，不安装内核模块。只从可信来源获取脚本、压缩包和同名的 `.sha256`。同源摘要可检查传输完整性，不能代替发布者签名。
+
+## 安装与更新
+
+将发布的 `bootstrap.sh`、压缩包和外部摘要放在同一目录：
+
+```bash
+bash bootstrap.sh --archive dualfusion-steamos-x86_64.tar.gz --dry-run
+bash bootstrap.sh --archive dualfusion-steamos-x86_64.tar.gz
+```
+
+也可用 `bash bootstrap.sh --version TAG` 下载指定版本。两种模式默认都要求外部摘要；只有显式 `--allow-unverified` 才允许缺失，错误摘要仍会中止。解压后还会检查包内 `SHA256SUMS`。手动安装请先运行 `sha256sum -c dualfusion-steamos-x86_64.tar.gz.sha256`，解压后在包内运行 `sha256sum -c SHA256SUMS && ./install-steamos.sh`。
+
+程序在 `~/.local/bin`，用户单元在 `~/.config/systemd/user`。安装器按收据保护已修改文件，先暂存再逐文件原子替换。升级会重启已运行的用户服务；请重新连接手柄并重载 Decky。系统更新后请复查设备权限、服务和 Decky 兼容性。
+
+- 默认检测 `~/homebrew/plugins`；可指定 `--with-decky` 或 `--without-decky`。本包不安装 Decky Loader。
+- 仅安装或移除 `/etc/udev/rules.d/70-dualfusion.rules` 和重载规则需要管理员权限。`--no-sudo` 只打印相关命令；若用 bootstrap，退出后临时目录会消失，规则副本在 `~/.local/share/dualfusion-steamos/scripts/`。
+- `--no-systemd` 只打印用户服务命令；`--prefix DIR` 使用替代 HOME，跳过所有实际系统和会话操作。
+
+## 设备权限与双重输入
+
+规则通过 logind 的 `uaccess` 请求本地活动用户访问 uhid、uinput 和匹配 Sony 手柄的 hidraw。虚拟输入权限允许模拟输入，仅在可信设备上安装。规则不创建设备节点，也不授予设备所有权。
+
+**Hide Physical 不保证 Steam Input 看不到实体手柄。** 在虚拟输出模式下，守护进程可尝试用 `EVIOCGRAB` 独占匹配的 evdev 事件节点。这不影响 hidraw。SteamOS 包不安装特权 ACL 助手，用户服务启用 `NoNewPrivileges`，普通用户通常不能更改 root 拥有的 hidraw ACL。即使 ACL 修改成功，也不能撤销已经打开的文件描述符。
+
+若出现双输入，先切回 Direct 验证；需要虚拟输出时尝试在该游戏的控制器设置中禁用 Steam Input，退出游戏或 Steam、重新连接设备后再测。请勿放宽全局设备权限或给用户可写程序提权。
+
+## 诊断与卸载
+
+在 Gaming Mode 中通过 Decky → DualFusion 查看状态。轮盘是独立服务，长按静音键打开；若切换会话后不显示，请在图形会话检查显示环境和日志：
+
+```bash
+systemctl --user status dualfusiond.service dualfusion-overlay.service
+journalctl --user -u dualfusiond.service -u dualfusion-overlay.service -b -n 80
+ls -l /dev/uhid /dev/uinput
+~/.local/bin/dualfusionctl status
+~/.local/bin/dualfusionctl bench
+```
+
+用实测轮询率判断 USB 表现。本包不修改内核启动参数，也不安装特权轮询助手。
+
+```bash
+~/.local/share/dualfusion-steamos/scripts/uninstall-steamos.sh --dry-run
+~/.local/share/dualfusion-steamos/scripts/uninstall-steamos.sh
+```
+
+卸载保留配置档和用户修改过的文件。如果保留了自定义服务而程序已移除，请手动停用或修改该单元。若自行安装过规则，按卸载器输出核对后再移除。最后重新连接设备并重载 Decky。

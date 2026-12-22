@@ -56,10 +56,14 @@ jobs:
           npm --prefix ui/steamos-decky run build
           npm --prefix ui/steamos-decky test
 
-      - name: ShellCheck & SteamOS release tarball verification
+      - name: SteamOS ShellCheck and isolated installer regression tests
         run: |
           for s in packaging/steamos/*.sh; do bash -n "$s"; done
           shellcheck packaging/steamos/*.sh
+          ./packaging/steamos/test-sandbox.sh
+
+      - name: SteamOS release tarball verification
+        run: |
           cargo build --release --bin dualfusiond --bin dualfusionctl --bin dualfusion-overlay
           packaging/steamos/build-release-tarball.sh
           sha256sum packaging/steamos/dist/dualfusion-steamos-x86_64.tar.gz > packaging/steamos/dist/dualfusion-steamos-x86_64.tar.gz.sha256

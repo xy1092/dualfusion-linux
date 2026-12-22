@@ -38,6 +38,42 @@ fn seven_anchors_on_deck_and_laptop() {
 }
 
 #[test]
+fn wheel_and_standalone_toast_use_independent_positions() {
+    let anchors = [
+        TopLeft,
+        TopCenter,
+        TopRight,
+        Center,
+        BottomLeft,
+        BottomCenter,
+        BottomRight,
+    ];
+    let screen = Size(1280, 800);
+    for hud_anchor in anchors {
+        for radial_anchor in anchors {
+            let scene = Scene {
+                hud_anchor,
+                radial_anchor,
+                ..Scene::default()
+            };
+            let mut f = Frame::demo(OutputMode::Direct);
+            for alpha in [1.0, 0.5, 0.0] {
+                f.wheel_alpha = alpha;
+                let expected = if alpha == 0.0 {
+                    hud_anchor
+                } else {
+                    radial_anchor
+                };
+                assert_eq!(
+                    position(screen, f.size(), frame_anchor(&f, &scene)),
+                    position(screen, f.size(), expected)
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn auto_detection_prefers_gamescope_then_wayland_then_x11() {
     let detect = |keys: &[&str], atom| choose(|k| keys.contains(&k), || atom);
     for hint in ["GAMESCOPE_WAYLAND_DISPLAY", "STEAM_GAMEPADUI"] {
@@ -73,7 +109,7 @@ fn fades_interpolate_by_time_and_idle_needs_no_redraw() {
     let scene = Scene {
         frame: target,
         toast: Some(now),
-        anchor: Center,
+        ..idle
     };
     let time = now + Duration::from_millis(100);
     let (mid, active) = animate(&idle.frame, scene, 0.01, time);

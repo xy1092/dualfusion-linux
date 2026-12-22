@@ -165,6 +165,104 @@ let
     }
   '';
 
+  # Keep the unprivileged binary off PATH. Only the NixOS wrapper grants
+  # DAC override; neither the caller nor the environment supplies any path.
+  pollSource = pkgs.writeText "dualfusion-poll-helper.c" ''
+    #define _GNU_SOURCE
+    #include <dirent.h>
+    #include <errno.h>
+    #include <fcntl.h>
+    #include <stdio.h>
+    #include <stdlib.h>
+    #include <string.h>
+    #include <sys/vfs.h>
+    #include <unistd.h>
+
+    #define DEVICES "/sys/bus/usb/devices"
+    #define DRIVER "/sys/bus/usb/drivers/usbhid"
+    #define JSPOLL "/sys/module/usbhid/parameters/jspoll"
+
+    static int sysfs(int fd) {
+        struct statfs st;
+        return fd >= 0 && !fstatfs(fd, &st) && st.f_type == 0x62656572; /* SYSFS_MAGIC */
+    }
+
+    static int put(int dir, const char *file, const char *value) {
+        int fd = openat(dir, file, O_WRONLY | O_NOFOLLOW | O_CLOEXEC);
+        if (fd < 0) return -1;
+        size_t n = strlen(value);
+        int ok = sysfs(fd) && write(fd, value, n) == (ssize_t)n;
+        return close(fd) || !ok ? -1 : 0;
+    }
+
+    static int matches(int dir, const char *attr, const char *expected) {
+        char buf[8];
+        int fd = openat(dir, attr, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+        if (fd < 0) return 0;
+        ssize_t n = read(fd, buf, sizeof buf);
+        close(fd);
+        return n == (ssize_t)strlen(expected) && !memcmp(buf, expected, n);
+    }
+
+    static int sony(int iface) {
+        return sysfs(iface) && matches(iface, "bInterfaceClass", "03\n") &&
+            matches(iface, "../idVendor", "054c\n") &&
+            (matches(iface, "../idProduct", "0ce6\n") ||
+             matches(iface, "../idProduct", "0df2\n"));
+    }
+
+    static int rebind(int driver, int iface, const char *name) {
+        if (!sony(iface)) return 0;
+        if (faccessat(driver, name, F_OK, 0) == 0) {
+            if (put(driver, "unbind", name)) return -1;
+        } else if (faccessat(iface, "driver", F_OK, 0) == 0) {
+            return 0; /* Never take over another driver's interface. */
+        }
+        /* A previous bind may have failed. Recheck the pinned device. */
+        return !sony(iface) || put(driver, "bind", name);
+    }
+
+    int main(int argc, char **argv) {
+        if (argc != 2 || (strcmp(argv[1], "1") && strcmp(argv[1], "0"))) return 2;
+        int driver = open(DRIVER, O_DIRECTORY | O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+        if (!sysfs(driver)) return 1;
+
+        /* Unlike the driver directory, the USB bus also lists unbound interfaces. */
+        DIR *devices = opendir(DEVICES);
+        if (!devices || !sysfs(dirfd(devices)) || put(AT_FDCWD, JSPOLL, argv[1])) return 1;
+        int failed = 0;
+        struct dirent *entry;
+        while ((entry = readdir(devices))) {
+            const char *name = entry->d_name;
+            if (!strchr(name, ':') || strspn(name, "0123456789-.:") != strlen(name)) continue;
+            int iface = openat(dirfd(devices), name, O_DIRECTORY | O_RDONLY | O_CLOEXEC);
+            if (iface < 0) {
+                if (errno != ENOENT) failed = 1;
+                continue;
+            }
+            if (rebind(driver, iface, name) && !faccessat(dirfd(devices), name, F_OK, 0)) {
+                fputs("DualFusion: USB rebind failed; retry or reconnect the controller.\n", stderr);
+                failed = 1;
+            }
+            close(iface);
+        }
+        closedir(devices);
+        close(driver);
+        return failed;
+    }
+  '';
+  pollHelper = pkgs.pkgsStatic.stdenv.mkDerivation {
+    pname = "dualfusion-poll-helper";
+    inherit version;
+    dontUnpack = true;
+    buildPhase = ''
+      $CC -Os -static -Wall -Wextra -Werror ${pollSource} -o dualfusion-poll-helper
+    '';
+    installPhase = ''
+      install -Dm755 dualfusion-poll-helper "$out/libexec/dualfusion-poll-helper"
+    '';
+  };
+
   daemon = rustPackage "dualfusion-daemon" [ "dualfusion-daemon" "dualfusion-cli" ] {
     nativeBuildInputs = with pkgs; [
       pkg-config
@@ -177,17 +275,18 @@ let
     ];
     postInstall = ''
       $CC -O2 -Wall -Wextra -Werror ${aclSource} -lacl -o "$out/bin/dualfusion-acl-helper"
-      mkdir -p "$out/libexec"
-      cat > "$out/libexec/setfacl" <<'EOF'
+      mkdir -p "$out/libexec/acl"
+      cp ${pollHelper}/libexec/dualfusion-poll-helper "$out/libexec/"
+      cat > "$out/libexec/acl/setfacl" <<'EOF'
       #!${pkgs.runtimeShell}
       if [[ -x /run/wrappers/bin/dualfusion-acl-helper ]]; then
         exec /run/wrappers/bin/dualfusion-acl-helper "$@"
       fi
       exec ${lib.getExe' pkgs.acl "setfacl"} "$@"
       EOF
-      chmod +x "$out/libexec/setfacl"
+      chmod +x "$out/libexec/acl/setfacl"
       wrapProgram "$out/bin/dualfusiond" \
-        --prefix PATH : "$out/libexec:${lib.makeBinPath [ pkgs.acl ]}"
+        --prefix PATH : "$out/libexec/acl:${lib.makeBinPath [ pkgs.acl ]}"
     '';
   };
 
@@ -233,7 +332,7 @@ let
       for name in 70-dualfusion.rules common.sh install-steamos.sh uninstall-steamos.sh; do
         cp "${../packaging/steamos}/$name" "$dest/$name"
       done
-      cp ${../docs/STEAMOS-INSTALL.md} "$dest/STEAMOS-INSTALL.md"
+      cp ${../packaging/steamos/STEAMOS-INSTALL.md} "$dest/STEAMOS-INSTALL.md"
       runHook postInstall
     '';
   };

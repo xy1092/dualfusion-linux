@@ -12,6 +12,7 @@ export XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state"
 export XDG_CACHE_HOME="$HOME/.cache" XDG_DATA_HOME="$HOME/.local/share"
 mkdir -p -- "$work"/{tools,bin,decky/dist} "$XDG_RUNTIME_DIR"
 unset DBUS_SESSION_BUS_ADDRESS
+export LC_ALL=C
 export PATH="$work/tools:$PATH"
 
 # Any accidental host operation fails even if the caller ignores its exit code.
@@ -76,8 +77,34 @@ verify_home
 find "$HOME" -type f -printf '%m %P\n' | sort
 echo 'PASS extracted install: executable modes, payload bytes and service command'
 
+# Interrupt a commit after the first binary and receipt were replaced.
+# Both must roll back, and the next upgrade must still pass preflight.
+real_mv=$(command -v mv)
+export real_mv
+cat > "$work/tools/mv" <<'EOF'
+#!/usr/bin/env bash
+if [[ ${!#} == "$HOME/.local/bin/dualfusionctl" ]]; then exit 77; fi
+exec "$real_mv" "$@"
+EOF
+chmod +x "$work/tools/mv"
+printf 'different binary\n' > "$bundle/bin/dualfusiond"
+if "$install_cmd" --prefix "$HOME" > interrupted.log 2>&1; then die 'Ignored rename failure'; fi
+verify_home
+[[ -z $(find "$HOME" -name '.dualfusion.*' -print -quit) ]]
+rm -- "$work/tools/mv"
+install -m755 -- "$work/bin/dualfusiond" "$bundle/bin/dualfusiond"
+echo 'PASS failed upgrade restores existing binaries and receipts'
+
 # Existing Decky is auto-detected. Upgrade and uninstall dry-run are harmless.
-"$install_cmd" --prefix "$HOME" > upgrade.log
+# Fail only the reload in the extracted fixture. A successful trigger must
+# not mask the error, and the service restart must still be scheduled.
+cat >> "$bundle/common.sh" <<'EOF'
+udev_step() { [[ $* != 'udevadm control --reload-rules' ]]; }
+EOF
+"$install_cmd" --prefix "$HOME" > upgrade.log 2>&1
+cp -- "$base/common.sh" "$bundle/common.sh"
+grep -Fq 'WARNING: udev reload' upgrade.log
+grep -Fq 'systemctl --user try-restart dualfusiond.service dualfusion-overlay.service' upgrade.log
 "$uninstall_cmd" --dry-run --no-sudo > uninstall.plan
 verify_home
 "$uninstall_cmd" --no-sudo > uninstall.log
@@ -97,8 +124,65 @@ mv -- "$stage/.local/bin/dualfusionctl" "$stage/other-tool"
 "$install_cmd" --prefix "$stage" > stage.log
 [[ ! -e $stage/homebrew ]]
 echo 'local edit' >> "$stage/.config/systemd/user/dualfusiond.service"
-"$uninstall_cmd" --prefix "$stage" > preserve.log
+"$uninstall_cmd" --prefix "$stage" > preserve.log 2>&1
+grep -q 'WARNING: retaining modified unit .*dualfusiond.service but removing' preserve.log
 grep -Fxq 'local edit' "$stage/.config/systemd/user/dualfusiond.service"
 grep -Fxq 'user profile' "$stage/.config/dualfusion/profile"
 [[ ! -e $stage/.local/bin/dualfusiond && ! -e $XDG_RUNTIME_DIR/host-action ]]
 echo 'PASS prefix isolation, collision refusal, user edits preserved, no host commands'
+
+# Check both bootstrap paths without network or a real login session.
+boot=$work/bootstrap
+bootstrap() { "$base/bootstrap.sh" --prefix "$boot" "$@" > bootstrap.log 2>&1; }
+reject() {
+    if bootstrap "$@"; then die "Bootstrap accepted invalid checksum: $*"; fi
+    [[ ! -e $boot ]]
+}
+reject --archive "$archive"
+grep -q 'Missing external' bootstrap.log
+printf '%064d  archive\n' 0 > "$archive.sha256"
+reject --archive "$archive" --allow-unverified
+grep -q 'FAILED' bootstrap.log
+printf 'bad digest\n' > "$archive.sha256"
+reject --archive "$archive"
+grep -q 'Invalid external' bootstrap.log
+
+export FIXTURE_ARCHIVE=$archive
+cat > "$work/tools/curl" <<'EOF'
+#!/usr/bin/env bash
+while [[ $1 != -o ]]; do shift; done
+if [[ ${!#} == *.sha256 ]]; then
+    echo partial > "$2"
+    exit 22
+fi
+cp -- "$FIXTURE_ARCHIVE" "$2"
+EOF
+chmod +x "$work/tools/curl"
+reject
+grep -q 'Missing external' bootstrap.log
+bootstrap --allow-unverified --dry-run
+grep -q 'WARNING: missing external' bootstrap.log
+[[ ! -e $boot ]]
+echo 'PASS missing local/remote, malformed and mismatched SHA256, explicit opt-out'
+
+sha256sum -- "$archive" > "$archive.sha256"
+bootstrap --archive "$archive" --with-decky
+receipts=$boot/.local/share/dualfusion-steamos
+grep -Fq 'scripts/uninstall-steamos.sh' bootstrap.log
+for name in "${script_files[@]}"; do
+    [[ $(digest "$receipts/scripts/$name") == "$(<"$receipts/script.$name")" ]]
+done
+"$receipts/scripts/uninstall-steamos.sh" --prefix "$boot" > bootstrap-uninstall.log
+[[ ! -e $receipts && ! -e $XDG_RUNTIME_DIR/host-action ]]
+[[ -z $(find "$boot" -type f -print -quit) ]]
+echo 'PASS verified bootstrap and self-uninstall remove scripts and receipts'
+
+# Older installers exit successfully without saving a local uninstaller.
+printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$install_cmd"
+(cd -- "$bundle" && sha256sum install-steamos.sh > SHA256SUMS)
+tar -czf legacy.tar.gz dualfusion-steamos-x86_64/{install-steamos.sh,SHA256SUMS}
+sha256sum legacy.tar.gz > legacy.tar.gz.sha256
+bootstrap --archive legacy.tar.gz
+grep -Fq 'extract the same release' bootstrap.log
+if grep -Fq 'scripts/uninstall-steamos.sh' bootstrap.log; then die 'Advertised missing script'; fi
+echo 'PASS legacy bundle does not advertise a missing uninstaller'

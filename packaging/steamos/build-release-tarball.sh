@@ -7,7 +7,7 @@ init_paths
 
 name=dualfusion-steamos-x86_64
 output=
-guide=$base/../../docs/STEAMOS-INSTALL.md
+guide=$base/STEAMOS-INSTALL.md
 decky=1
 test_bundle=0
 while (($#)); do
