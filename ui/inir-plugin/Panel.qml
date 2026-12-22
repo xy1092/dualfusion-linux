@@ -212,24 +212,81 @@ Scope {
                     }
                     Rectangle {
                         visible: root.drawer === ""
-                        width: 9
-                        height: 9
-                        radius: 5
-                        color: flyout.activeProto.color
+                        implicitHeight: 28
+                        implicitWidth: profileRow.implicitWidth + 14
+                        Layout.maximumWidth: 168
+                        radius: 8
+                        color: profileMa.containsMouse ? "#2B2E37" : "transparent"
+                        RowLayout {
+                            id: profileRow
+                            anchors.centerIn: parent
+                            width: Math.min(implicitWidth, parent.width - 12)
+                            spacing: 7
+                            Rectangle {
+                                width: 9
+                                height: 9
+                                radius: 5
+                                color: flyout.activeProto.color
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: {
+                                    const id = flyout.stateData?.active_profile_id
+                                    if (!id || id === "global")
+                                        return ipc.t("全局默认", "Global")
+                                    const found = ipc.profiles.find(p => p.id === id)
+                                    return found?.name || id
+                                }
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                color: "#F3F4F6"
+                                font.pixelSize: 14 + ipc.fontDelta
+                                font.bold: true
+                            }
+                            Text {
+                                text: "▾"
+                                color: "#8B92A4"
+                                font.pixelSize: 11 + ipc.fontDelta
+                            }
+                        }
+                        MouseArea {
+                            id: profileMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.toggleDrawer("profiles")
+                        }
                     }
-                    Text {
+                    Rectangle {
                         visible: root.drawer === ""
-                        Layout.maximumWidth: 132
-                        text: flyout.stateData?.active_profile_id === "global" || !flyout.stateData
-                              ? ipc.t("全局默认", "Global") : flyout.stateData?.active_profile_id ?? ""
-                        textFormat: Text.PlainText
-                        elide: Text.ElideRight
-                        color: "#F3F4F6"
-                        font.pixelSize: 14 + ipc.fontDelta
-                        font.bold: true
+                        implicitHeight: 24
+                        implicitWidth: autoLabel.implicitWidth + 12
+                        radius: 7
+                        color: autoMa.containsMouse ? "#2B2E37" : (ipc.appSettings.auto_switch ? "#22252D" : "#2D2520")
+                        border.width: 1
+                        border.color: ipc.appSettings.auto_switch ? "#1EFFFFFF" : Qt.alpha(ipc.accentColor, 0.45)
+                        Text {
+                            id: autoLabel
+                            anchors.centerIn: parent
+                            text: ipc.appSettings.auto_switch ? ipc.t("自动", "Auto") : ipc.t("手动", "Manual")
+                            color: ipc.appSettings.auto_switch ? "#9CA3AF" : ipc.accentColor
+                            font.pixelSize: 12 + ipc.fontDelta
+                        }
+                        MouseArea {
+                            id: autoMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ipc.setAppSettings({ auto_switch: !ipc.appSettings.auto_switch })
+                        }
+                    }
+                    Item {
+                        visible: root.drawer === ""
+                        Layout.fillWidth: true
                     }
                     Text {
-                        text: root.currentPage?.title ?? (ipc.appSettings.auto_switch ? ipc.t("自动", "Auto") : ipc.t("手动", "Manual"))
+                        visible: root.drawer !== ""
+                        text: root.currentPage?.title ?? ""
                         color: "#8B92A4"
                         font.pixelSize: 13 + ipc.fontDelta
                         elide: Text.ElideRight
