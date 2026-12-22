@@ -714,33 +714,31 @@ fn live_parameters_persist_and_cli_roundtrips_full_profile() {
 #[test]
 fn quick_remap_is_repeatable_and_live_controls_keep_wheel_open() {
     let server = Server::start("quick-live");
-    let mut states = server.connect();
+    let mut events = server.connect();
     send(
-        &mut states,
-        json!({"id":2,"op":"subscribe","topics":["state"],"telemetry_hz":60}),
+        &mut events,
+        json!({"id":1,"op":"subscribe","topics":["state","radial"],"telemetry_hz":30}),
     );
-    assert_eq!(receive(&mut states)["status"], "ok");
-    let baseline = wait_event(&mut states, "state", |s| s["radial_open"] == false);
+    assert_eq!(receive(&mut events)["status"], "ok");
+    let baseline = wait_event(&mut events, "state", |s| s["radial_open"] == false);
     assert_eq!(baseline["data"]["radial_close_seq"], 0);
     assert_eq!(baseline["data"]["quick_remap_seq"], 0);
-    let mut watch = server.connect();
-    send(
-        &mut watch,
-        json!({"id":1,"op":"subscribe","topics":["radial"],"telemetry_hz":60}),
-    );
-    assert_eq!(receive(&mut watch)["status"], "ok");
     server.ctl(&["mock", "radial", "open"]);
-    wait_event(&mut watch, "radial", |d| d["open"] == true);
+    wait_event(&mut events, "radial", |d| d["open"] == true);
     server.ctl(&["rumble", "57"]);
     server.ctl(&["speaker", "23"]);
     server.data(json!({"op":"profile_patch","patch":{"lightbar_mode":"Red"}}));
-    wait_event(&mut watch, "radial", |d| {
+    wait_event(&mut events, "radial", |d| {
         d["open"] == true && d["slider_value"] == 57.0
     });
     for i in 1..=2 {
         server.ctl(&["mock", "button", "r1", "down"]);
-        let state = server.until(|s| s["quick_remap_seq"] == i);
-        assert!(!state["health_warnings"].to_string().contains("Quick remap"));
+        let state = wait_event(&mut events, "state", |s| s["quick_remap_seq"] == i);
+        assert!(
+            !state["data"]["health_warnings"]
+                .to_string()
+                .contains("Quick remap")
+        );
         assert_eq!(
             server.data(json!({"op":"get_control_meta"}))["quick_remap_seq"],
             i
@@ -755,7 +753,7 @@ fn quick_remap_is_repeatable_and_live_controls_keep_wheel_open() {
         server.data(json!({"op":"get_control_meta"}))["quick_remap_seq"],
         3
     );
-    wait_event(&mut states, "state", |s| {
+    wait_event(&mut events, "state", |s| {
         s["quick_remap_seq"] == 3 && s["radial_open"] == true
     });
     for _ in 0..2 {
@@ -764,8 +762,8 @@ fn quick_remap_is_repeatable_and_live_controls_keep_wheel_open() {
             "ok"
         );
     }
-    wait_event(&mut watch, "radial", |r| r["open"] == false);
-    let closed = wait_event(&mut states, "state", |s| s["radial_close_seq"] == 1);
+    wait_event(&mut events, "radial", |r| r["open"] == false);
+    let closed = wait_event(&mut events, "state", |s| s["radial_close_seq"] == 1);
     assert_eq!(closed["data"]["radial_open"], false);
     assert_eq!(closed["data"]["quick_remap_seq"], 3);
     assert_eq!(
