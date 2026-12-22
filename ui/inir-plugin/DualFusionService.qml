@@ -35,7 +35,7 @@ Scope {
     property var logBatch: []
     // The daemon doesn't include global trigger overrides in profile_get.
     property var globalTriggers: null
-    property int lowpassLimit: 400
+    property int lowpassLimit: 300
     property int copyRequest: -1
     property string diagReport: ""
     property bool logsEnabled: false
@@ -53,6 +53,12 @@ Scope {
     })[appSettings.surface_style] ?? "#F51E2025"
     readonly property int fontDelta: appSettings.ui_scale === "comfortable" ? 1
                                      : appSettings.ui_scale === "compact" ? -1 : 0
+    // The radial R1 action is carried as a level in successive state snapshots.
+    readonly property string quickRemapWarning: "Quick remap requested"
+    readonly property bool quickRemapPending: snapshot?.health_warnings?.includes(quickRemapWarning) ?? false
+    signal quickRemapRequested()
+    onQuickRemapPendingChanged: if (quickRemapPending) quickRemapRequested()
+
     signal diagReportReady(string report)
     signal pulse()
 
@@ -196,13 +202,6 @@ Scope {
             const request = pending[msg.id]
             delete pending[msg.id]
             if (msg.status === "error") {
-                // Older daemons validate A2H low-pass against a 300 Hz ceiling.
-                if (request?.op === "set_audio_to_haptics" && request.lowpass_hz > 300
-                        && msg.message === "invalid audio parameters") {
-                    lowpassLimit = 300
-                    notify("守护进程仅支持最高 300 Hz，已保留原低通频率")
-                    return
-                }
                 notify(msg.code + " · " + msg.message)
                 return
             }
@@ -397,7 +396,7 @@ Scope {
                 root.opsLog = []
                 root.logBatch = []
                 root.globalTriggers = null
-                root.lowpassLimit = 400
+                root.lowpassLimit = 300
                 root.diagReport = ""
                 root.rumble = -1
                 root.speaker = -1

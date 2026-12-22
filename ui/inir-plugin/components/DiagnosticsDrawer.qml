@@ -15,7 +15,7 @@ ColumnLayout {
     readonly property var polling: service.snapshot?.polling
     readonly property var pollInfo: service.snapshot?.poll_info ?? service.pollInfo
     readonly property bool usb1000Active: (pollInfo?.module_jspoll === 1) || (pollInfo?.["usbhid.jspoll"] === 1)
-    spacing: 8
+    spacing: 6
 
     component Readout: Text {
         color: "#CBD5E1"

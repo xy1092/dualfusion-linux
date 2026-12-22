@@ -94,6 +94,54 @@ ShellRoot {
                 throw new Error("missing drawer " + name)
             console.log("drawer", name)
         }
+        function checkTab(page) {
+            // Run after a layout pass, not in the same tick that selected the tab.
+            const bottom = Math.max(...Array.from(page.children).filter(c => c.visible).map(c => c.y + c.height))
+            let viewport = page.parent
+            while (viewport && !(viewport instanceof Flickable))
+                viewport = viewport.parent
+            if (!viewport || bottom <= 0 || Math.abs(bottom - page.implicitHeight) > 1
+                    || Math.abs(viewport.contentHeight - bottom) > 1 || !viewport.atYBeginning)
+                throw new Error("invalid tab geometry " + panel.drawer + ":" + page.tab)
+        }
+        function checkLog(page) {
+            const raw = "RawFrame { lx: 128, ly: 128, rx: 42, ry: 1, l2: 0, r2: 9, sequence: 1, buttons: 32 }"
+            const pad = "MappedOutput { gamepad: Some(Ds4(Ds4Output { frame: " + raw + " })) }"
+            const key = "MappedOutput { gamepad: None, keyboard: KeyboardMouseDelta { keys: [144115188075855874] } }"
+            const first = { raw_input: raw, mapped_output: pad, timestamp_us: 1000 }
+            const second = { raw_input: raw.replace("sequence: 1", "sequence: 2"),
+                             mapped_output: pad.replace("sequence: 1", "sequence: 2"), timestamp_us: 2000 }
+            const control = { raw_input: "control", mapped_output: "profile saved", timestamp_us: 3000 }
+            const rows = page.groupedLog([first, second, control, control, first])
+            if (rows.length !== 3 || rows[0].count !== 2 || rows[0].event.timestamp_us !== 2000
+                    || rows[1].count !== 2 || rows[2].count !== 1 || first.timestamp_us !== 1000
+                    || !page.inputLabel(raw).includes("btn=0x20")
+                    || page.outputLabel(raw, pad) !== "DualShock 4 · btn=0x20"
+                    || page.outputLabel(raw, key) !== "键鼠输出 · Esc+Space"
+                    || page.controlLabel("profile saved") !== "保存配置方案"
+                    || page.controlLabel("unknown") !== "unknown")
+                throw new Error("operation log grouping or label mismatch")
+        }
+        function checkRemap(ipc) {
+            const warning = "Quick remap requested"
+            function update(warnings) {
+                ipc.receive(JSON.stringify({ topic: "state",
+                    data: Object.assign({}, ipc.snapshot, { health_warnings: warnings }) }))
+            }
+            panel.hide()
+            update([warning, "test warning"])
+            if (!panel.open || panel.drawer !== "mapping" || panel.warningText !== "test warning")
+                throw new Error("R1 did not open mapping or leaked into warnings")
+            panel.hide()
+            update([warning])
+            if (panel.open || panel.warningText)
+                throw new Error("R1 repeated while held")
+            update([])
+            update([warning])
+            if (!panel.open || panel.drawer !== "mapping")
+                throw new Error("R1 did not re-arm")
+            update([])
+        }
         onTriggered: {
             const ipc = panel.service
             const page = panel.currentPage?.item
@@ -103,6 +151,7 @@ ShellRoot {
             switch (stage) {
             case 0:
                 if (!ipc.online || !profile || !ipc.systemHealth || !ipc.profiles.length) return
+                if (ipc.lowpassLimit !== 300) throw new Error("invalid A2H ceiling")
                 visit("mapping")
                 ipc.mode("keyboard")
                 ipc.applyDesktopPreset()
@@ -124,7 +173,11 @@ ShellRoot {
                 break
             case 4:
                 if (page.touch?.dial_region !== "Right") return
-                page.tab = 2
+                if (page.tab !== 2) {
+                    page.tab = 2
+                    return
+                }
+                checkTab(page)
                 page.patch("gyro", { mode: "FlickStick", activation: "HoldL2" })
                 break
             case 5:
@@ -134,6 +187,7 @@ ShellRoot {
                 break
             case 6:
                 if (!page.slope || page.synced) return
+                checkTab(page)
                 page.editRight = true
                 page.applyEffect(page.presets[3], false)
                 break
@@ -179,6 +233,7 @@ ShellRoot {
                 break
             case 15:
                 if (!ipc.appSettings.compact_mode || ipc.radial || ipc.fontDelta !== 1) return
+                checkTab(page)
                 page.tab = 2
                 ipc.refreshAll()
                 break
@@ -189,6 +244,7 @@ ShellRoot {
                 break
             case 17:
                 if (!ipc.diagReport || !page.entries.length || page.entries.length > 200) return
+                checkLog(page)
                 page.preview = true
                 break
             case 18:
@@ -196,7 +252,8 @@ ShellRoot {
                 break
             case 19:
                 if (ipc.telemetry || ipc.debugStats || ipc.logsEnabled) return
-                console.log("PASS full Panel.qml + six drawers + HUD + radial + logs + compact")
+                checkRemap(ipc)
+                console.log("PASS full Panel.qml + six drawers + HUD + radial + grouped logs + compact + R1 remap")
                 Qt.quit()
             }
             stage++

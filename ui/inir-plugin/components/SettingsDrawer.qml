@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls.Basic
+import "Modes.js" as Modes
 
 ColumnLayout {
     id: root
@@ -14,13 +15,122 @@ ColumnLayout {
                                       ["右上", "top_right"], ["左下", "bottom_left"],
                                       ["底中", "bottom_center"], ["右下", "bottom_right"]]
     property var frozenLog: null
-    readonly property var entries: frozenLog ?? service.opsLog
+    readonly property var entries: visible && tab === 3 ? groupedLog(frozenLog ?? service.opsLog) : []
     property bool preview: false
     enabled: service.online
     spacing: 8
     onVisibleChanged: if (!visible) frozenLog = null
     onEnabledChanged: if (!enabled) frozenLog = null
     onTabChanged: if (tab !== 3) frozenLog = null
+
+    // The live buffer is chronological. Ignore only frame counters (also
+    // embedded in DS4/DS5 output); never merge separate runs or mutate IPC data.
+    function groupedLog(events: var): var {
+        const rows = []
+        const counters = /\b(sequence|sensor_timestamp):\s*\d+/g
+        let lastInput, lastOutput
+        for (const event of events) {
+            let input = event.raw_input
+            let output = event.mapped_output
+            if (input.startsWith("RawFrame")) {
+                input = input.replace(counters, "")
+                if (output.includes("RawFrame"))
+                    output = output.replace(counters, "")
+            }
+            if (rows.length && input === lastInput && output === lastOutput) {
+                const row = rows[rows.length - 1]
+                row.count++
+                row.event = event
+            } else {
+                rows.push({ event: event, count: 1 })
+                lastInput = input
+                lastOutput = output
+            }
+        }
+        return rows
+    }
+
+    function inputLabel(raw: string): string {
+        if (raw === "control")
+            return "控制操作"
+        if (!raw.startsWith("RawFrame"))
+            return raw
+        const axes = raw.match(/lx:\s*(\d+),\s*ly:\s*(\d+),\s*rx:\s*(\d+),\s*ry:\s*(\d+),\s*l2:\s*(\d+),\s*r2:\s*(\d+)/)
+        const buttons = raw.match(/\bbuttons:\s*(\d+)/)
+        if (!axes || !buttons)
+            return raw
+        return "L(" + axes[1] + "," + axes[2] + ") R(" + axes[3] + "," + axes[4] + ")"
+             + " · L2/R2 " + axes[5] + "/" + axes[6] + " · btn=0x" + Number(buttons[1]).toString(16)
+    }
+
+    function controlLabel(action: string): string {
+        const labels = {
+            "mode updated": "切换输出模式", "pause": "暂停映射", "resume": "恢复映射",
+            "profile saved": "保存配置方案", "profile deleted": "删除配置方案",
+            "profile reset": "重置配置方案", "settings updated": "更新软件设置",
+            "app settings updated": "更新软件设置", "gyro bias updated": "更新陀螺仪零偏",
+            "hide_physical: true": "隐藏实体手柄", "hide_physical: false": "显示实体手柄"
+        }
+        const mode = action.match(/^mode (\w+): (\w+)$/)
+        if (mode)
+            return "切换输出模式 · " + Modes.transport(mode[1].toLowerCase()) + " · " + mode[2]
+        if (action.startsWith("profile selected: "))
+            return "切换配置方案 · " + action.slice("profile selected: ".length)
+        if (action.startsWith("trigger preset: "))
+            return "更新扳机预设 · " + (action.includes("Global") ? "全局" : "当前方案")
+                 + (action.includes("sync=true") ? " · 同步" : " · 独立")
+        return Object.prototype.hasOwnProperty.call(labels, action) ? labels[action] : action
+    }
+
+    function keyNames(words: string): string {
+        const names = []
+        words.split(",").forEach((word, index) => {
+            const digits = word.trim()
+            if (!digits || digits === "0")
+                return
+            // Decode each decimal u64 as two halves, preserving low bits even
+            // when a high key such as Space exceeds JS integer precision.
+            let lo = 0, hi = 0
+            for (const digit of digits) {
+                const next = lo * 10 + Number(digit)
+                lo = next >>> 0
+                hi = hi * 10 + Math.floor(next / 4294967296)
+            }
+            for (let bit = 0; bit < 64; ++bit) {
+                if (((bit < 32 ? lo : hi) >>> (bit % 32)) & 1) {
+                    const code = index * 64 + bit
+                    names.push(Object.keys(Modes.codes).find(name => Modes.codes[name] === code) ?? "KEY_" + code)
+                }
+            }
+        })
+        return names.join("+")
+    }
+
+    function outputLabel(raw: string, mapped: string): string {
+        if (raw === "control")
+            return controlLabel(mapped)
+        if (!mapped.startsWith("MappedOutput"))
+            return mapped
+        const pad = mapped.match(/gamepad:\s*Some\((\w+)/)
+        const modes = { Xbox360: "Xbox360", Ds4: "DualShock 4", VirtualDs5: "Virtual DS5" }
+        const parts = [pad ? modes[pad[1]] ?? pad[1] : "键鼠输出"]
+        const buttons = Number(mapped.match(/\bbuttons:\s*(\d+)/)?.[1])
+        const mouse = Number(mapped.match(/mouse_buttons:\s*(\d+)/)?.[1])
+        const keys = mapped.match(/\bkeys:\s*\[([\d,\s]*)\]/)
+        if (buttons)
+            parts.push("btn=0x" + buttons.toString(16))
+        if (keys && /[1-9]/.test(keys[1]))
+            parts.push(keyNames(keys[1]))
+        if (mouse)
+            parts.push("鼠标键 0x" + mouse.toString(16))
+        const move = mapped.match(/\bdx:\s*([-\d.]+),\s*dy:\s*([-\d.]+)/)
+        const wheel = mapped.match(/wheel_x:\s*([-\d.]+),\s*wheel_y:\s*([-\d.]+)/)
+        if (move && (Number(move[1]) || Number(move[2])))
+            parts.push("移动(" + Number(move[1]) + "," + Number(move[2]) + ")")
+        if (wheel && (Number(wheel[1]) || Number(wheel[2])))
+            parts.push("滚轮(" + Number(wheel[1]) + "," + Number(wheel[2]) + ")")
+        return parts.join(" · ")
+    }
 
     component Chip: Pill {
         Layout.fillWidth: true
@@ -230,7 +340,7 @@ ColumnLayout {
         ListView {
             id: logView
             Layout.fillWidth: true
-            Layout.preferredHeight: 205
+            Layout.preferredHeight: Math.min(205, Math.max(68, contentHeight))
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             spacing: 4
@@ -240,7 +350,8 @@ ColumnLayout {
             delegate: Rectangle {
                 id: record
                 required property int index
-                readonly property var entry: root.entries[root.entries.length - 1 - index]
+                readonly property var group: root.entries[root.entries.length - 1 - index]
+                readonly property var entry: group?.event
                 width: logView.width - 10
                 height: lines.implicitHeight + 12
                 radius: 8
@@ -254,10 +365,23 @@ ColumnLayout {
                     spacing: 2
                     RowLayout {
                         Caption {
-                            text: record.entry?.raw_input ?? ""
+                            text: root.inputLabel(record.entry?.raw_input ?? "")
                             color: "#E2E8F0"
-                            wrapMode: Text.WrapAnywhere
-                            maximumLineCount: record.expanded ? 100 : 1
+                            wrapMode: Text.Wrap
+                            maximumLineCount: record.expanded ? 100 : 2
+                        }
+                        Rectangle {
+                            visible: (record.group?.count ?? 0) > 1
+                            implicitWidth: repeats.implicitWidth + 10
+                            implicitHeight: repeats.implicitHeight + 4
+                            radius: 6
+                            color: Qt.alpha(root.service.accentColor, 0.12)
+                            Caption {
+                                id: repeats
+                                anchors.centerIn: parent
+                                color: root.service.accentColor
+                                text: "×" + (record.group?.count ?? 1)
+                            }
                         }
                         Caption {
                             Layout.fillWidth: false
@@ -266,9 +390,15 @@ ColumnLayout {
                     }
                     Caption {
                         color: root.service.accentColor
-                        text: "→ " + (record.entry?.mapped_output ?? "")
+                        text: "→ " + root.outputLabel(record.entry?.raw_input ?? "", record.entry?.mapped_output ?? "")
+                        wrapMode: Text.Wrap
+                        maximumLineCount: record.expanded ? 100 : 2
+                    }
+                    Caption {
+                        visible: record.expanded && !!record.entry && record.entry.raw_input !== "control"
+                        text: visible && record.entry ? record.entry.raw_input + "\n" + record.entry.mapped_output : ""
                         wrapMode: Text.WrapAnywhere
-                        maximumLineCount: record.expanded ? 100 : 1
+                        elide: Text.ElideNone
                     }
                 }
                 property bool expanded: false

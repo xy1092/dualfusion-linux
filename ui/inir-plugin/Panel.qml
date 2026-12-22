@@ -18,6 +18,8 @@ Scope {
     readonly property var targetScreen: root.screen ?? GlobalStates.focusedScreen
     property string drawer: ""
     readonly property alias service: ipc
+    readonly property string warningText: (ipc.snapshot?.health_warnings ?? [])
+        .filter(warning => warning !== ipc.quickRemapWarning).join(" · ")
     readonly property var pages: [
         { name: "mapping", glyph: "⌨", title: "按键与键鼠映射", item: mapping },
         { name: "axes", glyph: "✛", title: "摇杆曲线与扳机", item: axes },
@@ -45,6 +47,10 @@ Scope {
         logsEnabled: root.open && root.drawer === "settings"
         axesActive: root.open && root.drawer === "axes"
         diagnostics: root.open && root.drawer === "diagnostics"
+        onQuickRemapRequested: {
+            root.open = true
+            root.drawer = "mapping"
+        }
     }
 
     // Non-focusable in-game radial wheel lives independently of the flyout.
@@ -260,6 +266,7 @@ Scope {
 
                 // Signature overlapping Venn DualOrb hero
                 DualOrb {
+                    visible: root.drawer === ""
                     Layout.fillWidth: true
                     service: ipc
                     onInspect: root.toggleDrawer("diagnostics")
@@ -267,6 +274,7 @@ Scope {
 
                 // Hardware polling status + signature warm champagne Hide Physical button
                 RowLayout {
+                    visible: root.drawer === ""
                     Layout.fillWidth: true
                     spacing: 8
                     Rectangle {
@@ -312,7 +320,49 @@ Scope {
                     }
                 }
 
-                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: "#1AFFFFFF" }
+                Rectangle {
+                    visible: root.drawer === ""
+                    Layout.fillWidth: true
+                    implicitHeight: 1
+                    color: "#1AFFFFFF"
+                }
+
+                Rectangle {
+                    visible: root.drawer !== ""
+                    Layout.fillWidth: true
+                    implicitHeight: 26
+                    radius: 8
+                    color: "#12FFFFFF"
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 7
+                        Rectangle {
+                            width: 7
+                            height: 7
+                            radius: 4
+                            color: ipc.present ? flyout.activeProto.color : Modes.slate
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: !ipc.online ? "正在连接守护进程…" : !ipc.present ? "未连接手柄"
+                                  : (flyout.stateData.model === "dualsense_edge" ? "DualSense Edge" : "DualSense")
+                                    + " → " + flyout.activeProto.name
+                            elide: Text.ElideRight
+                            color: "#E5E7EB"
+                            font.pixelSize: 12 + ipc.fontDelta
+                        }
+                        Text {
+                            readonly property var battery: flyout.stateData?.battery
+                            visible: ipc.present
+                            text: (battery ? battery.percent + "%" + (battery.charging ? " ⚡" : "") + " · " : "")
+                                  + flyout.pollLabel
+                            color: "#B7BECC"
+                            font.pixelSize: 12 + ipc.fontDelta
+                        }
+                    }
+                }
 
                 // Full-size controls and navigation
                 ColumnLayout {
@@ -413,23 +463,31 @@ Scope {
                 Flickable {
                     id: scroll
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(contentHeight, 440)
+                    Layout.alignment: Qt.AlignTop
+                    Layout.preferredHeight: Math.min(contentHeight, 560)
+                    Layout.maximumHeight: Layout.preferredHeight
                     Layout.fillHeight: true
                     Layout.minimumHeight: 0
                     visible: root.drawer !== ""
                     clip: true
                     contentWidth: width
-                    contentHeight: drawers.implicitHeight
+                    // Only the visible page contributes, including after a short/long tab switch.
+                    contentHeight: root.currentPage?.item.implicitHeight ?? 0
+                    function resetPosition(): void {
+                        cancelFlick()
+                        contentY = originY
+                    }
                     boundsBehavior: Flickable.StopAtBounds
                     flickableDirection: Flickable.VerticalFlick
                     Controls.ScrollBar.vertical: Controls.ScrollBar {}
                     Connections {
                         target: root
-                        function onDrawerChanged(): void { scroll.contentY = 0 }
+                        function onDrawerChanged(): void { scroll.resetPosition() }
                     }
                     ColumnLayout {
                         id: drawers
                         width: scroll.width - 10
+                        height: scroll.contentHeight
                         MappingDrawer {
                             id: mapping
                             Layout.fillWidth: true
@@ -447,7 +505,7 @@ Scope {
                             Layout.fillWidth: true
                             visible: root.drawer === "feel"
                             service: ipc
-                            onTabChanged: scroll.contentY = 0
+                            onTabChanged: scroll.resetPosition()
                         }
                         ProfilesDrawer {
                             id: profiles
@@ -466,14 +524,14 @@ Scope {
                             Layout.fillWidth: true
                             visible: root.drawer === "settings"
                             service: ipc
-                            onTabChanged: scroll.contentY = 0
+                            onTabChanged: scroll.resetPosition()
                         }
                     }
                 }
 
                 Text {
                     Layout.fillWidth: true
-                    text: ipc.notice || flyout.stateData?.health_warnings?.join(" · ") || ""
+                    text: ipc.notice || root.warningText
                     visible: text !== ""
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
