@@ -244,6 +244,12 @@ function action(command) {
     case 'confirm': return controls()[0]?.focus()
     case 'back': back(); break
     case 'wheel': aimed=s.mode; ui.radial=!ui.radial; break
+    case 'compass':
+      ui.radial=false
+      if (ui.edition==='keystone_pill') { ui.pill='hub'; ui.hubtab=3 }
+      else if (ui.edition==='wing') { ui.expanded=true; ui.tab='mapping' }
+      else if (ui.edition==='steamos') { ui.stage='studio'; ui.tab='2' }
+      break
     case 'choose': ui.radial=false; return commit('mode',+key)
     case 'next': return commit('mode',(s.mode+1)%5)
   }

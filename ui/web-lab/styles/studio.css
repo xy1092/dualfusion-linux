@@ -217,16 +217,61 @@ footer small .dot {color:var(--m0);margin-right:4px}
 .drawer .plot {height:134px}
 
 /* Passive HUD and radial selection */
-.veil {background:#080a11ad;backdrop-filter:blur(7px);display:grid;place-items:center;pointer-events:auto}
-.wheel {position:relative;width:400px;height:400px;transform:scale(var(--scale));filter:drop-shadow(0 17px 24px #0005)}
-.wheel>svg {display:block;width:100%;height:100%;fill:#20232df5;stroke:#ffffff29;stroke-width:1.5}
-.wheel path[data-act] {cursor:pointer}
-.wheel path.lit {fill:color-mix(in srgb,var(--j) 17%,#20232d);stroke:var(--j)}
-.wheel .sector {position:absolute;translate:-50% -50%;scale:.68;transition:scale .28s var(--spring);
-  border:0;pointer-events:none;padding:0}
-.sector.lit {scale:.82}
-.hub {position:absolute;inset:110px;display:grid;align-content:center;text-align:center;gap:10px;background:var(--panel);border-radius:50%;pointer-events:none}
-.hub small {letter-spacing:.17em;font-size:10px}
+.veil {background:#080a118c;backdrop-filter:blur(6px);display:grid;place-items:center;pointer-events:auto}
+.compass-hud {
+  display:flex;align-items:center;gap:34px;transform:scale(var(--scale));
+  animation:compass-in .28s var(--spring) both
+}
+@keyframes compass-in {from {opacity:0;scale:.88} to {opacity:1;scale:1}}
+.compass-rumble {
+  display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 12px;
+  border-radius:20px;background:#181a21d9;border:1px solid #ffffff1a;backdrop-filter:blur(18px);
+  box-shadow:0 12px 34px #0006
+}
+.compass-rumble small {font-size:11px;letter-spacing:.08em;color:#c7cddb}
+.compass-rumble code {font-size:12px;color:var(--gold)}
+.compass-bar {
+  width:10px;height:184px;border-radius:99px;background:#2a2e3a;
+  display:flex;align-items:flex-end;overflow:hidden;box-shadow:inset 0 1px 4px #0008
+}
+.compass-bar i {
+  width:100%;height:var(--pct);border-radius:99px;
+  background:linear-gradient(to top,var(--gold),#f3dec8);box-shadow:0 0 12px #ddb89866
+}
+.wheel {position:relative;width:400px;height:400px;filter:drop-shadow(0 18px 34px #0008)}
+.wheel>svg {display:block;width:100%;height:100%;fill:#181a21eb;stroke:#ffffff1c;stroke-width:1.4}
+.wheel path[data-act] {cursor:pointer;transition:fill .18s,stroke .18s}
+.wheel path.lit {fill:color-mix(in srgb,var(--j) 22%,#181a21);stroke:var(--j);stroke-width:2}
+.wheel .sector-wrap {
+  position:absolute;translate:-50% -50%;display:grid;justify-items:center;gap:3px;
+  pointer-events:none;transition:transform .24s var(--spring)
+}
+.wheel .sector-wrap.lit {transform:scale(1.12)}
+.wheel .sector {scale:.54;margin:-18px;border:0;pointer-events:none;padding:0;box-shadow:0 6px 16px #0006}
+.wheel .sector-wrap span {font-size:11px;font-weight:600;color:#cfd5e3;letter-spacing:.02em;text-shadow:0 1px 4px #000}
+.wheel .sector-wrap.lit span {color:white}
+.hub {
+  position:absolute;inset:108px;display:grid;place-items:center;align-content:center;
+  text-align:center;gap:6px;background:#181a21f4;border:1px solid #ddb89842;
+  border-radius:50%;pointer-events:none;box-shadow:inset 0 1px 0 #ffffff10,0 10px 30px #0007
+}
+.hub .compass-orb {zoom:.88}
+.hub h2 {font-size:17px;line-height:1.15}
+.hub small {font-size:10px;color:#9ea6b8;letter-spacing:.03em;max-width:136px}
+.compass-actions {
+  display:flex;flex-direction:column;gap:8px;min-width:152px;padding:12px;
+  border-radius:20px;background:#181a21d9;border:1px solid #ffffff1a;backdrop-filter:blur(18px);
+  box-shadow:0 12px 34px #0006
+}
+.compass-actions button {
+  justify-content:flex-start;min-height:32px;padding:5px 10px;border-radius:12px;
+  background:#ffffff08;border-color:transparent;font-size:12px;color:#d6dce8;gap:9px
+}
+.compass-actions button:hover {background:#ffffff14;border-color:#ddb89844;color:white}
+.compass-actions button b {
+  min-width:24px;height:20px;display:inline-grid;place-items:center;border-radius:6px;
+  background:#272b37;border:1px solid #ffffff1a;font:700 11px var(--mono);color:var(--gold)
+}
 #hud {position:absolute;bottom:12px;left:50%;translate:-50% 12px;padding:10px 20px;border-radius:30px;
   background:#191b23fa;border:1px solid #ddb89850;color:var(--gold);box-shadow:var(--shadow);opacity:0;
   transition:all .28s var(--spring);pointer-events:none}

@@ -34,6 +34,8 @@ VIEWS = {
     "palette_ide&q=bow": ".command",
     "keystone_pill&pill=rest&edge=top-right": ".kpill[data-pill=rest]",
     "keystone_pill&pill=peek&edge=top-right": ".kpill[data-pill=peek]",
+    "keystone_pill&pill=peek&edge=left": ".kpill[data-pill=peek]",
+    "keystone_pill&pill=rest&edge=top-right&radial=1": ".compass-hud",
     **{f"keystone_pill&pill=hub&edge=top-right&hubtab={n}": f'.kp-body[data-tab="{n}"]' for n in range(5)},
     "keystone_pill&pill=toast&edge=top": ".kpill[data-pill=toast]",
     "keystone_pill&pill=rest&edge=right": ".kpill[data-pill=rest]",
@@ -173,8 +175,9 @@ CHECK = r"""
   const surface=$('.kpill')
   if (surface) {
     const state=surface.dataset.pill, edge=surface.parentElement.dataset.edge
-    const [w,h]={rest:['left','right'].includes(edge)?[58,96]:[108,48],
-      peek:[476,276],hub:[920,616],toast:[320,56]}[state]
+    const side=['left','right'].includes(edge)
+    const [w,h]={rest:side?[58,96]:[108,48],
+      peek:side?[276,456]:[476,276],hub:[920,616],toast:[320,56]}[state]
     if (surface.offsetWidth!==w || surface.offsetHeight!==h) errors.push('pill size')
     const a=surface.getBoundingClientRect()
     for (const other of ['.kp-clock','.kp-selector']) {
@@ -498,6 +501,8 @@ def interactions(browser, base, mock):
         check(".kpill")
         click("pill:peek")
         wait(570)
+        check(".kpill[data-pill=peek]")
+        assert browser.js("document.querySelector('.kpill').offsetWidth===276 && document.querySelector('.kpill').offsetHeight===456")
         keypress("Enter")
         wait(560)
         check(".kpill[data-pill=hub]")
@@ -508,8 +513,15 @@ def interactions(browser, base, mock):
         drag(".kp-clock", 0, 0)
         wait(420)
         check(".kpill[data-pill=rest]")
+        keypress(" ")
+        check(".compass-hud")
+        assert browser.js("document.querySelector('.kpill').classList.contains('compass-link')")
+        keypress("ArrowRight")
+        keypress("Enter")
+        wait(420)
+        check(".kpill[data-pill=toast]")
         assert browser.js("original===document.querySelector('.kpill')")
-        print("PASS Keystone:", lang, "pointer hover/grace/leave, hub, impulse, 47B, Esc, toast, pin, outside")
+        print("PASS Keystone:", lang, "pointer hover/grace/leave, side-blade, compass-link, hub, impulse, 47B, Esc, toast, pin, outside")
     assert not browser.errors, browser.errors
 
 

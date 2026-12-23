@@ -76,7 +76,9 @@ function selector(key,values,labels) {
 }
 
 function controls() {
-  return selector('pill',states,ui.en?['Rest','Peek','Hub','Toast preview']:['静息双球','悬停快控','展开大舱','瞬态通知预览'])+
+  return `<div>${states.map((value,i)=>btn('pill:'+value,
+      (ui.en?['Rest','Peek','Hub','Toast preview']:['静息双球','悬停快控','展开大舱','瞬态通知预览'])[i],
+      ui.pill===value?'on':'')).join('')}${btn('wheel',t('罗盘 · Space','Compass · Space'),ui.radial?'on':'')}</div>`+
     selector('edge',edges,ui.en?['Top right','Top','Bottom','Left','Right']:['右上','顶中','底中','左中','右中'])
 }
 
@@ -119,6 +121,10 @@ function mount(stage,sync) {
   surface.onfocus=surface.onclick=()=>{
     if (ui.pill==='rest' && !ui.radial) show('peek')
   }
+  surface.oncontextmenu=event=>{
+    event.preventDefault()
+    if (!ui.radial) document.querySelector('#studio [data-act="wheel"]')?.click()
+  }
   return root
 }
 
@@ -134,7 +140,7 @@ function morph(root,sync,restartToast=false) {
   for (const view of surface.children) view.inert=view.dataset.view!==ui.pill
   for (const button of root.querySelectorAll('.kp-selector button')) {
     const [key,value]=button.dataset.act.split(':')
-    button.classList.toggle('on',ui[key]===value)
+    button.classList.toggle('on',key==='wheel'?ui.radial:ui[key]===value)
   }
   if (ui.pill==='toast') toastTimer=setTimeout(()=>{
     if (!root.isConnected) return
@@ -146,14 +152,20 @@ function morph(root,sync,restartToast=false) {
 
 export function keystone(stage,sync) {
   const root=stage.querySelector('.keystone') || mount(stage,sync)
+  const surface=root.querySelector('.kpill')
   const prev=root.dataset
-  const changed=prev.live===String(ui.live) && ['rest','toast'].includes(ui.pill) &&
+  const fromRadial=prev.radial==='true' && !ui.radial
+  const changed=prev.live===String(ui.live) && (['rest','toast'].includes(ui.pill) || fromRadial) &&
       (prev.mode!==String(s.mode) || prev.muted!==String(s.muted))
   if (changed) {
     ui.toast=prev.muted!==String(s.muted)?'mic':'mode'
     ui.pill='toast'
   }
-  Object.assign(prev,{mode:s.mode,muted:s.muted,live:ui.live})
+  Object.assign(prev,{mode:s.mode,muted:s.muted,live:ui.live,radial:String(ui.radial)})
+  if (!ui.radial) {
+    surface.classList.remove('compass-link')
+    surface.style.removeProperty('--j')
+  }
   const refresh=(selector,markup)=>{
     const node=root.querySelector(selector)
     if (node.markup!==markup) {
@@ -163,6 +175,12 @@ export function keystone(stage,sync) {
   }
   refresh('.kp-selector',controls())
   refresh('.kp-rest',badge())
+  if (!ui.radial) {
+    // Re-sync badge markup if radial preview mutated DOM classes in place.
+    const rest=root.querySelector('.kp-rest')
+    rest.innerHTML=badge()
+    rest.markup=rest.innerHTML
+  }
   refresh('.kp-peek',peek())
   refresh('.kp-toast',toast())
   if (ui.pill==='hub') refresh('.kp-hub',hub())

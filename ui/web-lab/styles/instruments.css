@@ -214,6 +214,7 @@ kbd {padding:4px 8px;color:var(--gold);background:#ddb89812;border:1px solid #dd
 }
 .keystone:is([data-edge=left],[data-edge=right])[data-pill=rest] {--w:58px;--h:96px}
 .keystone[data-pill=peek] {--w:476px;--h:276px;--motion:var(--open)}
+.keystone:is([data-edge=left],[data-edge=right])[data-pill=peek] {--w:276px;--h:456px}
 .keystone[data-pill=hub] {--w:920px;--h:616px;--motion:var(--open)}
 .keystone[data-pill=toast] {--w:320px;--h:56px;--radius:28px;--motion:var(--hover)}
 .kpill,.kp-clock,.kp-selector {
@@ -230,6 +231,11 @@ kbd {padding:4px 8px;color:var(--gold);background:#ddb89812;border:1px solid #dd
 .kpill.breath {
   --motion:var(--hover);width:calc(var(--w) + 12px);height:calc(var(--h) + 4px);
   border-color:var(--gold);box-shadow:0 0 18px #ddb89859,0 8px 28px #0008
+}
+.kpill.compass-link {
+  border-color:var(--j,var(--gold));
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--j,var(--gold)) 35%,transparent),
+    0 0 26px color-mix(in srgb,var(--j,var(--gold)) 55%,transparent),0 8px 28px #0008
 }
 [data-edge=top-right] .kpill {right:10px;top:10px}
 [data-edge=top] .kpill {top:10px;left:50%;translate:-50% 0}
@@ -254,7 +260,7 @@ kbd {padding:4px 8px;color:var(--gold);background:#ddb89812;border:1px solid #dd
 .kp-selector button:hover,.kp-tabs button:hover {background:#ffffff0d;color:white}
 .kp-selector .on,.kp-tabs .on {color:var(--gold);background:#ddb8981c}
 [data-edge=bottom][data-pill=hub] .kp-selector {bottom:auto;top:12px}
-[data-edge=left][data-pill=hub] .kp-selector {left:auto;right:12px}
+[data-edge=left]:is([data-pill=peek],[data-pill=hub]) .kp-selector {left:auto;right:12px}
 .kp-view {
   position:absolute;inset:0;display:grid;opacity:1;
   transition:opacity var(--hover),display 360ms allow-discrete
@@ -296,6 +302,23 @@ kbd {padding:4px 8px;color:var(--gold);background:#ddb89812;border:1px solid #dd
 .kp-sliders .level .ib {width:28px;min-height:28px}
 .kp-foot {gap:8px}
 .kp-foot button {flex:1;min-height:30px;font-size:12px;padding:4px 8px;border-radius:12px}
+:is([data-edge=left],[data-edge=right]) .kp-peek {
+  width:274px;height:454px;grid-template-rows:auto auto auto auto auto auto;gap:9px;
+  padding:15px 14px;align-content:space-between
+}
+:is([data-edge=left],[data-edge=right]) .kp-hero {display:contents}
+:is([data-edge=left],[data-edge=right]) .kp-venn {order:1}
+:is([data-edge=left],[data-edge=right]) .kp-meta {order:2;flex-direction:row;gap:6px}
+:is([data-edge=left],[data-edge=right]) .kp-meta>* {flex:1;justify-content:center;padding:4px 6px}
+:is([data-edge=left],[data-edge=right]) .kp-peek .jewels {
+  order:3;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px
+}
+:is([data-edge=left],[data-edge=right]) .kp-peek .jewels button:nth-child(-n+3) {grid-column:span 2}
+:is([data-edge=left],[data-edge=right]) .kp-peek .jewels button:nth-child(n+4) {grid-column:span 3}
+:is([data-edge=left],[data-edge=right]) .kp-sliders {order:4;grid-template-columns:1fr;gap:8px}
+:is([data-edge=left],[data-edge=right]) .kp-foot {order:5}
+:is([data-edge=left],[data-edge=right]) .kp-corner {order:6;flex-direction:row;gap:8px}
+:is([data-edge=left],[data-edge=right]) .kp-corner button {flex:1}
 .kp-hub {width:918px;height:614px;grid-template-rows:62px 1fr}
 .kp-tabs {
   display:flex;align-items:center;gap:4px;padding:0 14px;border-bottom:1px solid var(--line)
