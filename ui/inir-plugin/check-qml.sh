@@ -343,48 +343,53 @@ ShellRoot {
                 break
             case 33:
                 if (!settled("rest", 58, 96)) return
-                panel.pillEdge = "bottom"
+                panel.toast("mode")
                 break
             case 34:
+                if (!settled("toast", 96, 188)) return
+                panel.hide()
+                panel.pillEdge = "bottom"
+                break
+            case 35:
                 if (!settled("rest", 108, 48)) return
                 panel.pillPinned = true
                 panel.peeking = true
                 break
-            case 35:
+            case 36:
                 if (!settled("peek", 476, 276)) return
                 panel.hide()
                 panel.pillPinned = false
                 ipc.control("mock_radial", { open: true })
                 break
-            case 36:
+            case 37:
                 if (!panel.compassLink || !settled("rest", 108, 48)) return
                 ipc.control("mock_stick", { stick: "right", x: 128, y: 0 })
                 break
-            case 37:
+            case 38:
                 if (ipc.radial?.highlighted_sector !== "xbox360") return
                 ipc.control("mock_stick", { stick: "right", x: 128, y: 128 })
                 break
-            case 38:
+            case 39:
                 if (panel.compassLink || !settled("toast", 320, 56)) return
                 if (!panel.toastText.startsWith("Xbox 360 · ") || !panel.toastText.endsWith(" Hz"))
                     throw new Error("compass confirmation " + panel.toastText)
                 break
-            case 39:
+            case 40:
                 if (!settled("rest", 108, 48)) return
                 ipc.send("set_mic_mute", { muted: true, target: "controller" })
                 break
-            case 40:
+            case 41:
                 if (!settled("toast", 320, 56) || panel.toastKind !== "mic") return
                 panel.hide()
                 ipc.saveForeground()
                 break
-            case 41:
+            case 42:
                 if (ipc.profiles.length < 2) return
                 ipc.selectProfile(ipc.profiles.find(p => !p.is_global).id)
                 break
-            case 42:
+            case 43:
                 if (panel.toastKind !== "profile" || !settled("toast", 320, 56)) return
-                console.log("PASS Keystone hub + side and horizontal peeks + pin + compass commit + toast expiry + mic + profile")
+                console.log("PASS Keystone hub + side and horizontal peeks/toasts + pin + compass commit + toast expiry + mic + profile")
                 console.log("PASS full Panel.qml + six drawers + HUD + radial + grouped logs + compact + repeated R1 remap")
                 Qt.quit()
             }

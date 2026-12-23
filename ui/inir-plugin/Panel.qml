@@ -39,6 +39,21 @@ Scope {
     readonly property string mode: ipc.snapshot?.effective_mode ?? "direct"
     property string compassStart: ""
     property string toastKind: ""
+    readonly property string toastTitle: {
+        if (toastKind === "mic")
+            return ipc.snapshot?.muted ? ipc.t("麦克风静音", "Mic muted") : ipc.t("麦克风开启", "Mic on")
+        if (toastKind === "profile")
+            return ipc.profileLabel
+        return ipc.modeName(mode)
+    }
+    readonly property string toastSub: {
+        if (toastKind === "mic")
+            return ipc.t("麦克风", "MIC")
+        if (toastKind === "profile")
+            return ipc.t("方案切换", "PROFILE")
+        const hz = ipc.snapshot?.polling.hz
+        return hz ? hz + " Hz" : ""
+    }
     readonly property string toastText: {
         if (toastKind === "mic")
             return ipc.snapshot?.muted ? ipc.t("麦克风已静音", "Mic muted") : ipc.t("麦克风已开启", "Mic on")
@@ -244,9 +259,10 @@ Scope {
             View {
                 id: toastView
                 name: "toast"
-                width: 320
-                height: 56
+                width: root.vertical ? 96 : 320
+                height: root.vertical ? 188 : 56
                 RowLayout {
+                    visible: !root.vertical
                     anchors.fill: parent
                     anchors.leftMargin: 15
                     anchors.rightMargin: 15
@@ -267,16 +283,76 @@ Scope {
                         Repeater {
                             model: [17, 9, 24, 9, 17]
                             delegate: Rectangle {
-                                id: bar
+                                id: hBar
                                 required property int modelData
                                 width: 3
                                 height: modelData
                                 radius: 2
                                 color: ipc.accentColor
                                 SequentialAnimation on scale {
-                                    running: expiry.running
+                                    running: expiry.running && !root.vertical
                                     loops: Animation.Infinite
-                                    NumberAnimation { to: 0.36; duration: 280 + bar.modelData * 10; easing.type: Easing.InOutSine }
+                                    NumberAnimation { to: 0.36; duration: 280 + hBar.modelData * 10; easing.type: Easing.InOutSine }
+                                    NumberAnimation { to: 1; duration: 360; easing.type: Easing.InOutSine }
+                                }
+                            }
+                        }
+                    }
+                }
+                ColumnLayout {
+                    visible: root.vertical
+                    anchors.fill: parent
+                    anchors.topMargin: 16
+                    anchors.bottomMargin: 16
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    spacing: 8
+                    CompactBadge {
+                        Layout.alignment: Qt.AlignHCenter
+                        service: ipc
+                        vertical: true
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Text {
+                            Layout.fillWidth: true
+                            text: root.toastTitle
+                            textFormat: Text.PlainText
+                            color: "#F3F4F6"
+                            font.pixelSize: 12
+                            font.bold: true
+                            elide: Text.ElideRight
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+                        Text {
+                            visible: root.toastSub.length > 0
+                            Layout.fillWidth: true
+                            text: root.toastSub
+                            textFormat: Text.PlainText
+                            color: ipc.accentColor
+                            font.pixelSize: 11
+                            font.family: "monospace"
+                            elide: Text.ElideRight
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+                    }
+                    RowLayout {
+                        Layout.alignment: Qt.AlignHCenter
+                        spacing: 3
+                        Repeater {
+                            model: [15, 8, 20, 8, 15]
+                            delegate: Rectangle {
+                                id: vBar
+                                required property int modelData
+                                width: 3
+                                height: modelData
+                                radius: 2
+                                color: ipc.accentColor
+                                SequentialAnimation on scale {
+                                    running: expiry.running && root.vertical
+                                    loops: Animation.Infinite
+                                    NumberAnimation { to: 0.36; duration: 280 + vBar.modelData * 10; easing.type: Easing.InOutSine }
                                     NumberAnimation { to: 1; duration: 360; easing.type: Easing.InOutSine }
                                 }
                             }
