@@ -26,10 +26,9 @@ function badge() {
 }
 
 function peek() {
-  return `<div class="kp-venn">${orb('','next')}</div>
-    <div class="stack kp-quick">${jewels()+levels()+row(poll(false),profile())}</div>
-    <div class="stack kp-actions">${hide()+pill('edge','Edge · 0DF2')+pill('a2h',t('A2H 触觉','A2H haptics'))}
-      ${btn('pill:hub',t('展开大舱','Open hub')+' ↘','primary')}</div>`
+  return `<div class="stack kp-left">${jewels()+row(poll(false),profile())+row(pill('edge','Edge · 0DF2'),pill('a2h',t('A2H 触觉','A2H haptics')))}</div>
+    <div class="kp-venn">${orb('','next')}</div>
+    <div class="stack kp-right">${levels()+row(hide(),btn('pill:hub',t('展开大舱','Open hub')+' ↘','primary'))}</div>`
 }
 
 function impulse() {
