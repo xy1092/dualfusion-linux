@@ -58,9 +58,27 @@ GridLayout {
         }
         Chip {
             visible: !root.rail
-            readonly property int hz: root.snapshot?.polling.hz ?? 0
-            text: Modes.transport(root.snapshot?.transport) + " · " + (hz ? hz + " Hz" : "—")
-            onClicked: root.navigate("diagnostics")
+            readonly property var pollInfo: root.service.pollInfo
+            readonly property bool canToggle: !!(pollInfo?.can_toggle || pollInfo?.simulated)
+            readonly property bool overclocked: pollInfo?.active_module_jspoll === 1
+            readonly property int hz: root.snapshot?.polling.hz ?? pollInfo?.measured_hz ?? 0
+            enabled: root.service.online && !root.service.pollingBusy
+            active: canToggle && overclocked
+            text: root.service.pollingBusy ? root.service.t("切换中…", "Switching…")
+                : canToggle
+                  ? (overclocked ? root.service.t("⚡ 1000Hz 已开", "⚡ 1000Hz On")
+                                 : root.service.t("⚡ 超频 1000Hz", "⚡ OC 1000Hz"))
+                : Modes.transport(root.snapshot?.transport) + " · " + (hz ? hz + " Hz" : "—")
+            hint: (canToggle
+                ? root.service.t("一键切换手柄 USB 1000Hz 超频", "Toggle USB 1000Hz controller overclock")
+                : root.service.t("点击查看轮询诊断", "Open polling diagnostics"))
+                + (hz > 0 ? "\n" + Modes.transport(root.snapshot?.transport) + " · " + hz + " Hz" : "")
+            onClicked: {
+                if (canToggle)
+                    root.service.setUsbPolling(!overclocked)
+                else
+                    root.navigate("diagnostics")
+            }
         }
     }
 

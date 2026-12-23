@@ -99,6 +99,10 @@ Scope {
         toastKind = kind
         expiry.restart()
     }
+    onPeekingChanged: {
+        if (peeking && ipc.online)
+            ipc.control("poll_info")
+    }
     onOpenChanged: {
         alive = open
         breath.stop()
@@ -205,8 +209,12 @@ Scope {
             id: surface
             objectName: "keystone"
             readonly property int baseRadius: root.tucked ? 10 : (expiry.running ? 28 : 24)
-            x: pillWindow.anchors.left ? root.edgeInsetX : pillWindow.anchors.right ? parent.width - width - root.edgeInsetX : (parent.width - width) / 2
-            y: pillWindow.anchors.top ? root.edgeInsetY : pillWindow.anchors.bottom ? parent.height - height - root.edgeInsetY : (parent.height - height) / 2
+            property real animInsetX: root.edgeInsetX
+            property real animInsetY: root.edgeInsetY
+            Behavior on animInsetX { Morph {} }
+            Behavior on animInsetY { Morph {} }
+            x: pillWindow.anchors.left ? animInsetX : pillWindow.anchors.right ? parent.width - width - animInsetX : (parent.width - width) / 2
+            y: pillWindow.anchors.top ? animInsetY : pillWindow.anchors.bottom ? parent.height - height - animInsetY : (parent.height - height) / 2
             width: root.open ? hub.width : root.peeking ? peekView.width : expiry.running ? toastView.width : rest.width
             height: root.open ? hub.height : root.peeking ? peekView.height : expiry.running ? toastView.height : rest.height
             radius: baseRadius
@@ -221,8 +229,6 @@ Scope {
             border.color: root.compassLink ? compass.focusInfo.color
                           : breath.running || expiry.running ? ipc.accentColor : "#1FFFFFFF"
             Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.InOutQuad } }
-            Behavior on x { Morph {} }
-            Behavior on y { Morph {} }
             Behavior on width { Morph {} }
             Behavior on height { Morph {} }
             Behavior on border.color { ColorAnimation { duration: 90 } }
