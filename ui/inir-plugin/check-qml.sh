@@ -333,67 +333,71 @@ ShellRoot {
                 panel.hide()
                 break
             case 31:
-                if (panel.surfaceVisible || !settled("rest", 58, 96)) return
-                panel.pillVisibility = "always"
+                if (!panel.tucked || !panel.surfaceVisible || !settled("rest", 12, 72)) return
+                panel.pillVisibility = "hidden"
                 break
             case 32:
-                if (!panel.surfaceVisible || !settled("rest", 58, 96)) return
+                if (panel.surfaceVisible) return
+                panel.pillVisibility = "always"
+                break
+            case 33:
+                if (!panel.surfaceVisible || panel.tucked || !settled("rest", 58, 96)) return
                 panel.pillPinned = true
                 panel.peeking = true
                 break
-            case 33:
+            case 34:
                 if (!settled("peek", 276, 456)) return
                 panel.pillPinned = false
                 break
-            case 34:
+            case 35:
                 if (!settled("rest", 58, 96)) return
                 panel.toast("mode")
                 break
-            case 35:
+            case 36:
                 if (!settled("toast", 96, 188)) return
                 panel.hide()
                 panel.pillEdge = "bottom"
                 break
-            case 36:
+            case 37:
                 if (!settled("rest", 108, 48)) return
                 panel.pillPinned = true
                 panel.peeking = true
                 break
-            case 37:
+            case 38:
                 if (!settled("peek", 476, 276)) return
                 panel.hide()
                 panel.pillPinned = false
                 ipc.control("mock_radial", { open: true })
                 break
-            case 38:
+            case 39:
                 if (!panel.compassLink || !settled("rest", 108, 48)) return
                 ipc.control("mock_stick", { stick: "right", x: 128, y: 0 })
                 break
-            case 39:
+            case 40:
                 if (ipc.radial?.highlighted_sector !== "xbox360") return
                 ipc.control("mock_stick", { stick: "right", x: 128, y: 128 })
                 break
-            case 40:
+            case 41:
                 if (panel.compassLink || !settled("toast", 320, 56)) return
                 if (!panel.toastText.startsWith("Xbox 360 · ") || !panel.toastText.endsWith(" Hz"))
                     throw new Error("compass confirmation " + panel.toastText)
                 break
-            case 41:
+            case 42:
                 if (!settled("rest", 108, 48)) return
                 ipc.send("set_mic_mute", { muted: true, target: "controller" })
                 break
-            case 42:
+            case 43:
                 if (!settled("toast", 320, 56) || panel.toastKind !== "mic") return
                 panel.hide()
                 ipc.saveForeground()
                 break
-            case 43:
+            case 44:
                 if (ipc.profiles.length < 2) return
                 ipc.selectProfile(ipc.profiles.find(p => !p.is_global).id)
                 break
-            case 44:
+            case 45:
                 if (panel.toastKind !== "profile" || !settled("toast", 320, 56)) return
-                console.log("PASS Keystone hub + auto-hide + side and horizontal peeks/toasts + pin + compass commit + toast expiry + mic + profile")
+                console.log("PASS Keystone hub + tucked edge-lip + hidden + side and horizontal peeks/toasts + pin + compass commit + toast expiry + mic + profile")
                 console.log("PASS full Panel.qml + six drawers + HUD + radial + grouped logs + compact + repeated R1 remap")
                 Qt.quit()
             }

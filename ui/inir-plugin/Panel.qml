@@ -37,9 +37,13 @@ Scope {
     readonly property string pillState: open ? "hub" : peeking ? "peek" : expiry.running ? "toast" : "rest"
     readonly property bool vertical: pillEdge === "left" || pillEdge === "right"
     readonly property bool compassLink: ipc.radial?.open ?? false
-    readonly property bool showRest: pillVisibility === "always"
+    readonly property bool tucked: pillState === "rest" && !compassLink
+                                   && (pillVisibility === "tucked" || (pillVisibility === "connected" && ipc.present))
+    readonly property bool showRest: pillVisibility === "always" || pillVisibility === "tucked"
                                      || (pillVisibility === "connected" && ipc.present)
     readonly property bool surfaceVisible: open || peeking || expiry.running || compassLink || showRest
+    readonly property int edgeInsetX: root.tucked && root.vertical ? 0 : (root.tucked && root.pillEdge === "top-right" ? 16 : 10)
+    readonly property int edgeInsetY: root.tucked && !root.vertical ? 0 : 10
     readonly property string mode: ipc.snapshot?.effective_mode ?? "direct"
     property string compassStart: ""
     property string toastKind: ""
@@ -72,7 +76,7 @@ Scope {
         location: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/dualfusion-pill.ini"
         property string pillEdge: "top-right"
         property bool hoverPeekEnabled: true
-        property string pillVisibility: "hidden"
+        property string pillVisibility: "tucked"
     }
 
     function show(): void { open = true }
@@ -200,18 +204,25 @@ Scope {
         Rectangle {
             id: surface
             objectName: "keystone"
-            x: pillWindow.anchors.left ? 10 : pillWindow.anchors.right ? parent.width - width - 10 : (parent.width - width) / 2
-            y: pillWindow.anchors.top ? 10 : pillWindow.anchors.bottom ? parent.height - height - 10 : (parent.height - height) / 2
+            readonly property int baseRadius: root.tucked ? 10 : (expiry.running ? 28 : 24)
+            x: pillWindow.anchors.left ? root.edgeInsetX : pillWindow.anchors.right ? parent.width - width - root.edgeInsetX : (parent.width - width) / 2
+            y: pillWindow.anchors.top ? root.edgeInsetY : pillWindow.anchors.bottom ? parent.height - height - root.edgeInsetY : (parent.height - height) / 2
             width: root.open ? hub.width : root.peeking ? peekView.width : expiry.running ? toastView.width : rest.width
             height: root.open ? hub.height : root.peeking ? peekView.height : expiry.running ? toastView.height : rest.height
-            radius: expiry.running ? 28 : 24
-            opacity: root.surfaceVisible ? 1 : 0
+            radius: baseRadius
+            topLeftRadius: root.tucked && (root.pillEdge === "left" || root.pillEdge === "top" || root.pillEdge === "top-right") ? 0 : baseRadius
+            topRightRadius: root.tucked && (root.pillEdge === "right" || root.pillEdge === "top" || root.pillEdge === "top-right") ? 0 : baseRadius
+            bottomLeftRadius: root.tucked && (root.pillEdge === "left" || root.pillEdge === "bottom") ? 0 : baseRadius
+            bottomRightRadius: root.tucked && (root.pillEdge === "right" || root.pillEdge === "bottom") ? 0 : baseRadius
+            opacity: !root.surfaceVisible ? 0 : (root.tucked && !breath.running && !hover.hovered ? 0.84 : 1)
             clip: true
             color: root.open ? ipc.surfaceColor : "#E8181A21"
             border.width: 1
             border.color: root.compassLink ? compass.focusInfo.color
                           : breath.running || expiry.running ? ipc.accentColor : "#1FFFFFFF"
             Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.InOutQuad } }
+            Behavior on x { Morph {} }
+            Behavior on y { Morph {} }
             Behavior on width { Morph {} }
             Behavior on height { Morph {} }
             Behavior on border.color { ColorAnimation { duration: 90 } }
@@ -251,15 +262,26 @@ Scope {
             View {
                 id: rest
                 name: "rest"
-                width: root.vertical ? 58 : 108
-                height: root.vertical ? 96 : 48
+                width: root.tucked ? (root.vertical ? 12 : 76) : (root.vertical ? 58 : 108)
+                height: root.tucked ? (root.vertical ? 72 : 12) : (root.vertical ? 96 : 48)
                 CompactBadge {
+                    visible: !root.tucked
                     anchors.centerIn: parent
                     service: ipc
                     vertical: root.vertical
                     mode: compass.focusMode
                     scale: breath.running ? 1.07 : 1
                     Behavior on scale { NumberAnimation { duration: 90 } }
+                }
+                Rectangle {
+                    visible: root.tucked
+                    anchors.centerIn: parent
+                    width: root.vertical ? 3 : 34
+                    height: root.vertical ? 34 : 3
+                    radius: 2
+                    color: breath.running || hover.hovered ? ipc.accentColor : compass.focusInfo.color
+                    opacity: breath.running || hover.hovered ? 1 : 0.78
+                    Behavior on color { ColorAnimation { duration: 140 } }
                 }
             }
 

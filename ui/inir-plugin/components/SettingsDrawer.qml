@@ -275,9 +275,10 @@ ColumnLayout {
             uniformCellSizes: true
             Repeater {
                 model: [
-                    [root.service.t("常态隐藏", "Auto-hide"), "hidden"],
+                    [root.service.t("贴边潜伏", "Tucked"), "tucked"],
+                    [root.service.t("始终双球", "Always"), "always"],
                     [root.service.t("仅连手柄", "Connected"), "connected"],
-                    [root.service.t("始终常驻", "Always"), "always"]
+                    [root.service.t("完全隐藏", "Hidden"), "hidden"]
                 ]
                 delegate: Chip {
                     required property var modelData
