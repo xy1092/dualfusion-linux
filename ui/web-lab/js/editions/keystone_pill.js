@@ -5,7 +5,7 @@ import {controller,callout} from '../widgets/controller-svg.js'
 import {panel,label,mapping} from '../panels.js'
 import {packetMonitor,updateMatrix} from './palette_ide.js'
 
-export const states=['rest','peek','hub','toast']
+export const states=['tucked','rest','peek','hub','toast']
 export const edges=['top-right','top','bottom','left','right']
 const tabs=()=>[
   t('解剖总览','Anatomy'),t('扳机与 Xbox 冲击','Triggers & Xbox'),
@@ -77,7 +77,7 @@ function selector(key,values,labels) {
 
 function controls() {
   return `<div>${states.map((value,i)=>btn('pill:'+value,
-      (ui.en?['Rest','Peek','Hub','Toast preview']:['静息双球','悬停快控','展开大舱','瞬态通知预览'])[i],
+      (ui.en?['Tucked','Rest','Peek','Hub','Toast']:['贴边潜伏','静息双球','悬停快控','展开大舱','瞬态通知'])[i],
       ui.pill===value?'on':'')).join('')}${btn('wheel',t('罗盘 · Space','Compass · Space'),ui.radial?'on':'')}</div>`+
     selector('edge',edges,ui.en?['Top right','Top','Bottom','Left','Right']:['右上','顶中','底中','左中','右中'])
 }
@@ -112,17 +112,21 @@ function mount(stage,sync) {
   }
   surface.onpointerenter=event=>{
     clearTimeout(leaveTimer)
-    if (ui.pill!=='rest' || ui.radial || event.pointerType==='touch') return
+    if (!['tucked','rest'].includes(ui.pill) || ui.radial || event.pointerType==='touch') return
+    surface.dataset.returnTo=ui.pill
     surface.classList.add('breath')
     breathTimer=setTimeout(()=>show('peek'),90)
   }
   surface.onpointerleave=()=>{
     clearTimeout(breathTimer)
     surface.classList.remove('breath')
-    if (ui.pill==='peek') leaveTimer=setTimeout(()=>show('rest'),260)
+    if (ui.pill==='peek') leaveTimer=setTimeout(()=>show(surface.dataset.returnTo||'rest'),260)
   }
   surface.onfocus=surface.onclick=()=>{
-    if (ui.pill==='rest' && !ui.radial) show('peek')
+    if (['tucked','rest'].includes(ui.pill) && !ui.radial) {
+      surface.dataset.returnTo=ui.pill
+      show('peek')
+    }
   }
   surface.oncontextmenu=event=>{
     event.preventDefault()
@@ -147,7 +151,7 @@ function morph(root,sync,restartToast=false) {
   }
   if (ui.pill==='toast') toastTimer=setTimeout(()=>{
     if (!root.isConnected) return
-    ui.pill='rest'
+    ui.pill=surface.dataset.returnTo==='tucked'?'tucked':'rest'
     morph(root,sync)
     sync()
   },2200)
@@ -158,9 +162,10 @@ export function keystone(stage,sync) {
   const surface=root.querySelector('.kpill')
   const prev=root.dataset
   const fromRadial=prev.radial==='true' && !ui.radial
-  const changed=prev.live===String(ui.live) && (['rest','toast'].includes(ui.pill) || fromRadial) &&
+  const changed=prev.live===String(ui.live) && (['tucked','rest','toast'].includes(ui.pill) || fromRadial) &&
       (prev.mode!==String(s.mode) || prev.muted!==String(s.muted))
   if (changed) {
+    if (ui.pill==='tucked') surface.dataset.returnTo='tucked'
     ui.toast=prev.muted!==String(s.muted)?'mic':'mode'
     ui.pill='toast'
   }
@@ -177,6 +182,7 @@ export function keystone(stage,sync) {
     }
   }
   refresh('.kp-selector',controls())
+  refresh('.kp-tucked',`<span class="kp-lip" style="--j:var(--m${s.mode})"></span>`)
   refresh('.kp-rest',badge())
   if (!ui.radial) {
     // Re-sync badge markup if radial preview mutated DOM classes in place.

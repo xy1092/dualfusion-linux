@@ -32,6 +32,7 @@ VIEWS = {
     **{f"palette_ide&cat={cat}": ".matrix" for cat in
        ("all", "protocol", "triggers", "sticks", "mapping", "audio", "profiles", "system")},
     "palette_ide&q=bow": ".command",
+    "keystone_pill&pill=tucked&edge=right": ".kpill[data-pill=tucked]",
     "keystone_pill&pill=rest&edge=top-right": ".kpill[data-pill=rest]",
     "keystone_pill&pill=peek&edge=top-right": ".kpill[data-pill=peek]",
     "keystone_pill&pill=peek&edge=left": ".kpill[data-pill=peek]",
@@ -177,7 +178,7 @@ CHECK = r"""
   if (surface) {
     const state=surface.dataset.pill, edge=surface.parentElement.dataset.edge
     const side=['left','right'].includes(edge)
-    const [w,h]={rest:side?[58,96]:[108,48],
+    const [w,h]={tucked:side?[14,72]:[76,14],rest:side?[58,96]:[108,48],
       peek:side?[276,456]:[476,276],hub:[920,616],toast:side?[96,188]:[320,56]}[state]
     if (surface.offsetWidth!==w || surface.offsetHeight!==h) errors.push('pill size')
     const a=surface.getBoundingClientRect()
@@ -460,7 +461,7 @@ def interactions(browser, base, mock):
 
     for lang in ("zh", "en"):
         browser.open(f"{base}/?edition=keystone_pill&lang={lang}")
-        check(".kpill[data-pill=rest]")
+        check(".kpill[data-pill=tucked]")
         browser.js("window.original=document.querySelector('.kpill')")
         move(".kpill")
         wait(650)
