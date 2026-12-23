@@ -174,7 +174,7 @@ CHECK = r"""
   if (surface) {
     const state=surface.dataset.pill, edge=surface.parentElement.dataset.edge
     const [w,h]={rest:['left','right'].includes(edge)?[58,96]:[108,48],
-      peek:[460,276],hub:[920,616],toast:[320,56]}[state]
+      peek:[476,276],hub:[920,616],toast:[320,56]}[state]
     if (surface.offsetWidth!==w || surface.offsetHeight!==h) errors.push('pill size')
     const a=surface.getBoundingClientRect()
     for (const other of ['.kp-clock','.kp-selector']) {
