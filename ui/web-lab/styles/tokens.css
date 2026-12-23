@@ -1,0 +1,144 @@
+:root {
+  color-scheme: dark;
+  --base:#16181D;
+  --panel:#1B1E26;
+  --raised:#222630;
+  --hover:#282D39;
+  --line:rgba(255,255,255,.08);
+  --gold:#DDB898;
+  --ink:#1C1814;
+  --text:#eff1f6;
+  --muted:#a4acbe;
+  --m0:#28C76F;
+  --m1:#2DD4BF;
+  --m2:#5B6EF5;
+  --m3:#D9822B;
+  --m4:#E04F7B;
+  --spring:cubic-bezier(.22,1,.36,1);
+  --mono:"JetBrains Mono","DejaVu Sans Mono",monospace;
+  --shadow:0 26px 80px #0006,0 4px 18px #0003,inset 0 1px #ffffff06;
+  font: 500 14px/1.45 Inter, "Noto Sans CJK SC", sans-serif;
+  font-variant-numeric:tabular-nums;
+  color:var(--text);
+  background:var(--base);
+  -webkit-font-smoothing:antialiased;
+}
+* {box-sizing:border-box}
+body,h2,h3,pre {margin:0}
+h3 {font-size:1.12em;font-weight:650;letter-spacing:.01em}
+code,b {font-variant-numeric:tabular-nums}
+code {font:500 .88em/1.4 var(--mono);color:var(--muted)}
+small {color:var(--muted);font-size:.88em}
+hr {height:1px;width:100%;background:var(--line);border:none;margin:0}
+button,select,input {font:inherit;color:inherit;cursor:pointer;margin:0;accent-color:var(--gold)}
+button,select,.profile {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  min-height:34px;padding:6px 11px;border:1px solid var(--line);border-radius:11px;
+  background:var(--raised);font-weight:550;font-size:.94em;line-height:1.35;
+  transition:background .18s,color .18s,border-color .18s,transform .25s var(--spring);
+}
+button:hover,select:hover,.profile:hover {background:var(--hover);border-color:#ffffff26}
+button:active {transform:scale(.96)}
+button.on,button[aria-pressed=true],.segment .on {
+  background:#ddb89819;color:var(--gold);border-color:#ddb89848
+}
+button.primary {background:var(--gold);border-color:transparent;color:var(--ink);font-weight:650}
+button.primary:hover {background:#efcbaa}
+button:focus-visible,select:focus-visible,input:focus-visible,.part:focus-visible,.profile:focus-within {
+  outline:2px solid var(--gold);outline-offset:3px
+}
+button.ib {padding:0;width:32px;min-height:32px;color:var(--muted);background:transparent;border-color:transparent}
+button.ib:hover {color:var(--text);background:var(--hover)}
+.icon {flex:none;display:inline-block;vertical-align:middle}
+.dot {display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.spacer {flex:1}
+.panel {background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:22px}
+.stack,.cols,.row,.heading,.segment,.pick,footer,.quickhead,.profile,.jewels {
+  display:flex;align-items:center;gap:10px
+}
+.stack {flex-direction:column;align-items:stretch;gap:16px}
+.cols {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:18px}
+.row,.pick,.heading,footer {justify-content:space-between}
+.heading>.icon {color:var(--gold)}
+.heading h3,footer small,.row>.toggle,.row>.segment,.row>.pick {flex:1}
+.segment {background:#13151b;padding:4px;border-radius:12px;gap:3px}
+.segment button {flex:1;padding:4px 7px;font-size:.88em;background:transparent;border-color:transparent;color:var(--muted);min-height:29px}
+.segment button:hover {background:var(--hover);color:var(--text)}
+.profile {position:relative;background:transparent;border-color:transparent;padding:5px;gap:6px;cursor:pointer;overflow-wrap:anywhere}
+.profile select {position:absolute;inset:0;width:100%;height:100%;opacity:0;min-height:0!important}
+.pick {color:var(--muted);font-size:.94em}
+select {font-size:1em;padding:5px 8px;color:var(--text)}
+.pick select {max-width:100%;flex:1}
+.toggle {justify-content:space-between}
+.stack>.toggle {min-height:42px}
+.switch {width:34px;border-radius:11px;height:19px;background:#474d5d;padding:3px;flex:none}
+.switch::before {content:"";display:block;border-radius:50%;width:13px;height:13px;background:#edeff3;transition:transform .24s var(--spring)}
+[aria-pressed=true] .switch {background:var(--gold)}
+[aria-pressed=true] .switch::before {transform:translateX(15px);background:var(--ink)}
+.level {display:flex;align-items:center;gap:14px}
+.level label {display:grid;grid-template-columns:1fr auto;flex:1;align-items:center;gap:7px;font-size:.95em}
+.level span {display:flex;align-items:center;gap:8px}
+.level .icon,.level b,.band {color:var(--gold)}
+.level b {font:550 .94em var(--mono)}
+[data-adjust=true]:focus {outline:2px dashed var(--gold)!important;outline-offset:4px}
+.level .ib {background:var(--raised);border-color:var(--line)}
+input[type=range] {
+  appearance:none;grid-column:span 2;display:block;width:100%;min-width:0;height:18px;border-radius:9px;
+  background:linear-gradient(to right,var(--gold) var(--pct),#383d4b var(--pct)) center/100% 5px no-repeat
+}
+input[type=range]::-webkit-slider-thumb {
+  appearance:none;width:15px;height:15px;border-radius:50%;background:var(--gold);
+  box-shadow:0 0 0 3px #191b21,0 2px 6px #0005
+}
+input[type=range]:hover::-webkit-slider-thumb {box-shadow:0 0 0 6px #ddb89830}
+.plot {background:#15171e;border:1px solid var(--line);border-radius:14px;height:156px}
+.plot canvas {display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.hist {display:grid;gap:9px}
+.hist div {display:grid;align-items:center;grid-template-columns:auto 1fr auto;gap:12px}
+.hist i {height:6px;border-radius:6px;background:linear-gradient(to right,var(--gold) var(--pct),#363b49 var(--pct))}
+.item {justify-content:flex-start;min-height:44px}
+.item .icon:last-child {margin-left:auto}
+.split {height:104px;background:linear-gradient(90deg,#ddb89818 49.8%,var(--gold) 50%,#222630 50.2%);
+  border:1px solid var(--line);border-radius:14px;display:flex;align-items:center;justify-content:space-around}
+.split code {padding:4px 9px;border-radius:8px;background:#13151b}
+.jewels {gap:6px}
+.jewels button {flex:1;gap:6px;min-height:37px;color:#c4c9d5;padding:6px;font-size:12px}
+.jewels .dot {color:var(--j)}
+.jewels button:is(.chosen,:hover) {
+  border-color:color-mix(in srgb,var(--j) 57%,transparent);
+  background:color-mix(in srgb,var(--j) 12%,var(--panel));color:white
+}
+
+/* The two independent hit targets match the back and cutout in DualOrb.qml. */
+.orb {--ratio:1;position:relative;align-self:center;display:grid;justify-items:center;gap:8px}
+.orb.mini {--ratio:.30}
+.orb.medium {--ratio:.62}
+.venn {position:relative;width:158px;height:128px;zoom:var(--ratio)}
+.venn button {padding:0;border:0;border-radius:50%;position:absolute;transition:translate .28s var(--spring),filter .22s}
+.venn button:hover {filter:brightness(1.13)}
+.back {left:10px;top:4px;width:104px;height:104px;background:transparent!important;color:var(--tint)}
+.back svg {position:absolute;inset:0}
+.back i,.gem,.sector {display:grid;place-items:center;width:82px;height:82px;border-radius:50%;color:white}
+.back i {font:700 18px Inter;padding:0 12px 8px 0;
+  background:linear-gradient(color-mix(in srgb,var(--input),white 23%),var(--input) 62%,color-mix(in srgb,var(--input),black 25%))}
+.waiting .back i {background:#25272f;border:2px solid #4c5261}
+.back b {position:absolute;top:104px;left:24px;font:700 12px var(--mono)}
+.mini .back b {display:none}
+.venn .front {left:64px;top:34px;width:92px;height:92px;background:#1e2025}
+.paused .back {translate:-7px -7px}
+.paused .front {translate:7px 7px}
+.waiting .gem {opacity:.78}
+.gem,.sector {
+  font:700 34px Inter;
+  background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--j),white 23%),var(--j) 58%,color-mix(in srgb,var(--j),black 26%))
+}
+.gem {overflow:clip}
+.gem strong {display:grid;place-items:center}
+.g1,.sector:has(.direct) {background:#262b30}
+.direct {display:grid;place-items:center;width:82px;height:82px;color:var(--j);border:7.5px solid;border-radius:50%}
+.direct:after {content:"";width:11px;height:11px;border-radius:50%;background:currentColor}
+.caption {display:flex;gap:9px;align-items:center;font-size:15px;font-weight:650}
+.caption span {color:#747e93}
+.caption em {font-style:normal;color:var(--j)}
+.pulse:after {content:"";position:absolute;inset:4px;border-radius:50%;border:2px solid var(--j);animation:ripple .54s ease-out forwards;pointer-events:none}
+@keyframes ripple {to {transform:scale(1.7);opacity:0}}
