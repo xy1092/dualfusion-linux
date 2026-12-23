@@ -134,7 +134,7 @@ Scope {
     }
     Timer {
         interval: 260
-        running: root.peeking && !hover.hovered && !root.pillPinned && !peek.dragging
+        running: root.peeking && !hover.hovered && !bridgeHover.hovered && !root.pillPinned && !peek.dragging
         onTriggered: root.peeking = false
     }
 
@@ -187,12 +187,33 @@ Scope {
         WlrLayershell.namespace: "inir:dualfusion-pill"
         WlrLayershell.keyboardFocus: root.open ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
         exclusionMode: ExclusionMode.Ignore
-        mask: Region { item: surface; radius: surface.radius }
+        mask: Region {
+            Region { item: surface; radius: surface.radius }
+            Region { item: root.peeking ? edgeBridge : null }
+        }
         anchors {
             top: root.pillEdge === "top-right" || root.pillEdge === "top"
             bottom: root.pillEdge === "bottom"
             left: root.pillEdge === "left"
             right: root.pillEdge === "right" || root.pillEdge === "top-right"
+        }
+
+        // Bridges the 6px floating gap between peek and the anchored screen edge so
+        // parking the cursor against pixel 0 of the monitor never triggers hover-leave bounce.
+        Item {
+            id: edgeBridge
+            visible: root.peeking
+            x: root.pillEdge === "left" ? 0
+               : root.pillEdge === "right" ? surface.x + surface.width : surface.x
+            y: root.pillEdge === "top" || root.pillEdge === "top-right" ? 0
+               : root.pillEdge === "bottom" ? surface.y + surface.height : surface.y
+            width: root.pillEdge === "left" ? Math.max(0, surface.x)
+                   : root.pillEdge === "right" ? Math.max(0, parent.width - (surface.x + surface.width))
+                   : surface.width
+            height: root.pillEdge === "top" || root.pillEdge === "top-right" ? Math.max(0, surface.y)
+                    : root.pillEdge === "bottom" ? Math.max(0, parent.height - (surface.y + surface.height))
+                    : surface.height
+            HoverHandler { id: bridgeHover }
         }
 
         Rectangle {
