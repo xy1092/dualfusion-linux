@@ -151,28 +151,42 @@ footer small .dot {color:var(--m0);margin-right:4px}
 .deck .jewels button {font-size:15px;min-height:47px}
 .deck .poll {font-size:15px}
 .deck .segment button {min-height:34px}
-.deck-fused {height:100%;gap:16px}
-.deck-arena {display:grid;grid-template-columns:792px 1fr;gap:16px;height:326px}
-.deck-range-wrap {
-  border-radius:20px;overflow:hidden;border:1px solid #ddb89844;
-  background:#111520;box-shadow:0 12px 32px #0006
+.deckaxes {height:100%;gap:14px}
+.deckaxes>.cols {flex:1;min-height:0;align-items:stretch;gap:18px}
+.deck-live-card {
+  background:var(--panel);border:1px solid var(--line);border-radius:18px;
+  padding:16px 22px;gap:9px;justify-content:space-between;min-height:0
 }
-.deck-range-wrap #range {width:100%;height:100%;display:block}
-.deck-curve {padding:16px 18px;gap:10px;justify-content:space-between;min-height:0}
-.deck-curve .plot {height:178px}
-.deck-curve .pick {font-size:14px}
-.deck-controls {
-  flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:28px;
-  padding:18px 26px;align-items:center
+.deck-live-card .plot {height:148px;position:relative;overflow:hidden}
+.deck-live-card .level label {font-size:14px;gap:4px}
+.live-meter {
+  display:flex;align-items:center;justify-content:space-between;
+  font-size:12px;color:var(--muted);padding-top:2px;border-top:1px solid var(--line)
 }
-.deck-controls>.stack {gap:12px;min-width:0}
-.deck-controls .level label {font-size:14px;gap:5px}
-.deck-controls small {font-size:13px;line-height:1.5}
+.live-meter code {color:var(--gold);font-size:12px}
+.live-marker {
+  position:absolute;top:10px;bottom:22px;width:2px;left:12px;
+  background:var(--gold);box-shadow:0 0 10px #ddb898;pointer-events:none
+}
+.live-marker.stick-dot {
+  bottom:auto;width:11px;height:11px;border-radius:50%;translate:-50% -50%;
+  border:2px solid #16181d;box-shadow:0 0 0 3px #ddb89844,0 0 12px #ddb898
+}
+.deck-bar {
+  display:grid;grid-template-columns:1.25fr 1fr;gap:16px;align-items:center
+}
 .deck-impulse {
-  display:grid;gap:10px;margin:0;padding:12px 16px;border-radius:14px;
+  display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:center;
+  margin:0;padding:10px 14px;border-radius:14px;
   border:1px solid #ddb89838;background:#ddb8980a
 }
-.deck-impulse .toggle {min-height:38px}
+.deck-impulse .toggle {min-height:36px}
+.deck-impulse .level label {font-size:13px;gap:4px}
+.deck-bar-actions {gap:10px}
+.deck-bar-actions>* {flex:1;min-height:44px}
+.deck-stick-bar {gap:16px}
+.deck-stick-bar>.toggle,.deck-stick-bar>.row {flex:1}
+.deck-stick-bar button {min-height:44px}
 .screen :focus {outline:2px solid var(--gold);outline-offset:3px}
 
 /* Horizon */

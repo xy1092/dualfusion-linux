@@ -1,8 +1,9 @@
 import {s, ui, t, model, esc, names} from '../state.js'
 import {orb, jewels} from '../widgets/dual-orb.js'
-import {row, cols, btn, pill, title, icon, levels, slider, select, toggle, transport, hidden, hide, poll, mic, mute} from '../widgets/ui.js'
-import {sides, sync, override, test, gyro, mapping, profiles, diag, audio, edge, label, touchpad} from '../panels.js'
-import {plot, effects, curves} from '../widgets/curves.js'
+import {row, cols, btn, pill, title, icon, levels, slider, toggle, transport, hidden, hide, poll, mic, mute} from '../widgets/ui.js'
+import {axis, sync, override, test, gyro, mapping, profiles, diag, audio, edge, label, touchpad} from '../panels.js'
+import {response, pullTravel} from '../widgets/curves.js'
+import {input} from '../gamepad.js'
 
 function qam() {
   function tile(key,ic,text,sub) {
@@ -24,89 +25,62 @@ function qam() {
       ${pill('xbox_impulse_triggers',t('Xbox 冲击 · 0B13','Xbox · 0B13'))}
       ${btn('wheel',icon('radial',16)+t('罗盘 · Space','Compass'))}
     </div>
-    ${btn('studio:1',icon('square',20)+t('打开全屏调校台 · 试射场','Open studio & firing range'),'primary launch')}
+    ${btn('studio:0',icon('square',20)+t('打开全屏手柄调校台','Open fullscreen studio'),'primary launch')}
   </aside>`
 }
 
-function triggerArena() {
-  const side=ui.side
-  const available=!ui.live || s.impulseProfile
-  return `<div class="deck-fused stack">
-    <div class="deck-arena">
-      <div class="deck-range-wrap">
-        <canvas id="range" width="1920" height="792" aria-label="${t('移动准星，点击试射','Aim and click to fire')}"></canvas>
-      </div>
-      <section class="panel stack deck-curve">
-        ${row(sides(true),sync())}
-        <div class="trace">${plot('triggers',side)}<i></i></div>
-        ${select(side+'effect',effects,t('阻力模式','Resistance'))}
-      </section>
-    </div>
-    <section class="panel deck-controls">
-      <div class="stack">
-        ${slider(side+'start',t('阻力起点','Start'),0,90)}
-        ${slider(side+'force',t('力度','Force'))}
-        ${cols(slider(side+'hair','Hair',0,50),slider(side+'rapid','Rapid',0,50))}
-      </div>
-      <div class="stack">
-        <fieldset class="deck-impulse" ${available?'':'disabled'}>
-          ${toggle('xbox_impulse_triggers','Xbox Series · 0B13　'+t('冲击扳机','Impulse triggers'))}
-          ${available?slider('xbox_impulse_strength',t('冲击强度','Impulse strength')):
-            '<small>'+t('需要支持 T23 的守护进程','Requires a T23 daemon')+'</small>'}
-        </fieldset>
-        ${row(override(),test())}
-      </div>
-    </section>
+function liveCurveCard(kind,side) {
+  const trigger=kind==='triggers'
+  return `<div class="stack deck-live-card" data-live="${kind}" data-side="${side}">
+    ${axis(kind,side)}
+    <div class="live-meter"><span>${trigger?t('实时扳机行程','Live trigger travel'):t('实时摇杆位置','Live stick input')}</span>
+      <code data-reading="${kind}-${side}">0%</code></div>
   </div>`
 }
 
-function stickArena() {
-  const side=ui.side
-  return `<div class="deck-fused stack">
-    <div class="deck-arena">
-      <div class="deck-range-wrap">
-        <canvas id="range" width="1920" height="792" aria-label="${t('移动准星，点击试射','Aim and click to fire')}"></canvas>
-      </div>
-      <section class="panel stack deck-curve">
-        ${sides(false)}
-        ${plot('sticks',side)}
-        ${select(side+'curve',curves,t('响应曲线','Curve'))}
-      </section>
+function triggerDeck() {
+  const available=!ui.live || s.impulseProfile
+  return `<div class="deckaxes stack">
+    ${cols(liveCurveCard('triggers','L'),liveCurveCard('triggers','R'))}
+    <div class="deck-bar">
+      <fieldset class="deck-impulse" ${available?'':'disabled'}>
+        ${toggle('xbox_impulse_triggers','Xbox Series · 0B13　'+t('冲击扳机','Impulse triggers'))}
+        ${available?slider('xbox_impulse_strength',t('冲击强度','Impulse strength')):
+          '<small>'+t('需要支持 T23 的守护进程','Requires a T23 daemon')+'</small>'}
+      </fieldset>
+      <div class="row deck-bar-actions">${override()}${sync()}${test()}</div>
     </div>
-    <section class="panel deck-controls">
-      <div class="stack">
-        ${slider(side+'dead',t('死区','Deadzone'),0,45)}
-        ${slider(side+'anti',t('反死区','Anti-deadzone'),0,45)}
-        ${slider(side+'power',t('自定义指数','Custom exponent'),.25,3,'×',.01)}
-      </div>
-      <div class="stack">
-        ${title('sticks',t('体感与辅助瞄准','Gyro & Flick aim'),'<code>'+side+' · '+curves[s[side+'curve']]+'</code>')}
-        ${gyro()}
-        ${toggle('swap',t('交换左右摇杆','Swap sticks'))}
-        <small>${t('上方试射场实时响应当前曲线、死区与 Flick Stick 设定，无需切回游戏验证。','Live firing range above reflects curve, deadzone and Flick Stick in real time.')}</small>
-      </div>
-    </section>
+  </div>`
+}
+
+function stickDeck() {
+  return `<div class="deckaxes stack">
+    ${cols(liveCurveCard('sticks','L'),liveCurveCard('sticks','R'))}
+    <div class="row deck-stick-bar">
+      ${toggle('swap',t('交换左右摇杆','Swap sticks'))}
+      ${gyro()}
+    </div>
   </div>`
 }
 
 function studio() {
   const index=+ui.tab
-  const titles=[t('概览与方案','Overview'),t('扳机与试射场','Trigger range'),t('摇杆与试射场','Aim range'),
+  const titles=[t('概览与方案','Overview'),t('自适应扳机','Adaptive triggers'),t('摇杆与体感','Sticks & gyro'),
     label('mapping'),t('蓝牙 4ch 与诊断','BT & diagnostics')]
   const tabs=titles.map((name,i)=>btn('tab:'+i,`<code>0${i+1}</code> ${name}`,i===index?'on':'')).join('')
   const card=content=>`<section class="panel stack">${content}</section>`
   const pages=[
     ()=>card(orb()+jewels()+row(hide(),poll())+levels())+
-      card(title('profiles',label('profiles'))+profiles()+btn('tab:1',icon('triggers',18)+t('进入实时试射场调校 →','Launch live firing range →'),'primary')),
-    triggerArena,
-    stickArena,
+      card(title('profiles',label('profiles'))+profiles()+btn('tab:1',icon('triggers',18)+t('进入双栏扳机调校 →','Tune adaptive triggers →'),'primary')),
+    triggerDeck,
+    stickDeck,
     ()=>card(mapping(true))+card(title('touchpad',label('touchpad'))+touchpad()+edge()),
     ()=>card(title('audio',label('audio'))+audio())+card(title('diag',label('diag'))+diag()+row(mic(),mute())),
   ]
-  const fusedPage=index===1||index===2
+  const axesPage=index===1||index===2
   return `<div class="deck stack">
     <nav>${btn('bump:-1','L1')}${tabs}${btn('bump:1','R1')}</nav>
-    <div class="${fusedPage?'deckfused':'deckcols'}">${pages[index]()}</div>
+    <div class="${axesPage?'deckfused':'deckcols'}">${pages[index]()}</div>
     <footer>${btn('confirm',icon('close')+t('确认 / 切换','Confirm'))}
       ${btn('back',icon('circle')+t('返回快捷栏','Quick menu'))}
       ${btn('pulse',icon('square')+t('硬件自检脉冲','Test pulse'))}
@@ -114,6 +88,57 @@ function studio() {
       ${btn('wheel',icon('radial')+t('战术罗盘','Compass'))}</footer>
   </div>`
 }
+
+export function startSteamTelemetry(root) {
+  const cards=[...root.querySelectorAll('.deck-live-card')]
+  if (!cards.length) return
+  const hovered={L:null,R:null}
+  for (const card of cards) {
+    const side=card.dataset.side
+    const plot=card.querySelector('.plot')
+    if (!plot) continue
+    plot.classList.add('live-plot')
+    let marker=plot.querySelector('.live-marker')
+    if (!marker) {
+      marker=document.createElement('i')
+      marker.className='live-marker'+(card.dataset.live==='sticks'?' stick-dot':'')
+      plot.appendChild(marker)
+    }
+    plot.onpointermove=e=>{
+      const box=plot.getBoundingClientRect()
+      hovered[side]=Math.min(1,Math.max(0,(e.clientX-box.left-12)/Math.max(1,box.width-24)))
+    }
+    plot.onpointerleave=()=>{ hovered[side]=null }
+  }
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+  function tick(now) {
+    if (!root.isConnected) return
+    const t0=reduced?0.36:now*0.0014
+    for (const card of cards) {
+      const kind=card.dataset.live, side=card.dataset.side
+      const plot=card.querySelector('.plot')
+      const marker=plot?.querySelector('.live-marker')
+      const out=card.querySelector(`[data-reading="${kind}-${side}"]`)
+      if (!plot || !marker || !out) continue
+      const padRaw=kind==='triggers'?(side==='R'?input.R:0):Math.min(1,Math.hypot(input.x-input.zeroX,input.y-input.zeroY))
+      const raw=hovered[side]??(padRaw>0.02?padRaw:0.18+0.64*(0.5+0.5*Math.sin(t0+(side==='R'?1.1:0))))
+      const pct=Math.round(raw*100)
+      out.textContent=pct+'%'
+      const w=plot.clientWidth, h=plot.clientHeight
+      if (kind==='triggers') {
+        const travel=pullTravel(raw,side)
+        marker.style.left=(12+travel*(w-24))+'px'
+      } else {
+        const y=response(raw,side)
+        marker.style.left=(12+raw*(w-24))+'px'
+        marker.style.top=(h-24-y*(h-38))+'px'
+      }
+    }
+    if (!reduced) requestAnimationFrame(tick)
+  }
+  tick(performance.now())
+}
+
 export function steamos() {
   return `<div class="screen">${ui.stage==='qam'?qam():studio()}</div>`
 }

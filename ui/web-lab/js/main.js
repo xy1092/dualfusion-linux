@@ -6,7 +6,7 @@ import {backdrop} from './widgets/backdrop.js'
 import {wheel, highlight} from './widgets/overlays.js'
 import {wing} from './editions/wing.js'
 import {anatomy, zones} from './editions/anatomy.js'
-import {steamos} from './editions/steamos.js'
+import {steamos, startSteamTelemetry} from './editions/steamos.js'
 import {bento} from './editions/bento.js'
 import {orbital,satellites,startOrbital} from './editions/orbital.js'
 import {consoleRack,startRack,calibrate} from './editions/console.js'
@@ -136,7 +136,7 @@ function render() {
   fit()
   drawAll()
   if (!ui.closed) {
-    const start={orbital:startOrbital,console:startRack,arc_dock:startRange,steamos:startRange,palette_ide:startPalette}[ui.edition]
+    const start={orbital:startOrbital,console:startRack,arc_dock:startRange,steamos:startSteamTelemetry,palette_ide:startPalette}[ui.edition]
     start?.(stage.firstElementChild,locationSync)
   }
   locationSync()
