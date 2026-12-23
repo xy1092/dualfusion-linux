@@ -13,7 +13,7 @@ OPS = {
     "get_state", "set_mode", "set_paused", "set_hide_physical", "set_usb_polling",
     "set_rumble", "set_speaker_volume", "set_mic_mute", "mute_target",
     "set_audio_to_haptics", "speaker_test", "trigger_test", "profile_save_for_foreground",
-    "get_app_settings", "set_app_settings", "profile_select", "profile_list", "profile_patch",
+    "get_app_settings", "set_app_settings", "profile_select", "profile_list", "profile_get", "profile_patch",
 }
 
 

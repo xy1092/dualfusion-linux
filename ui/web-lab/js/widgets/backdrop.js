@@ -44,6 +44,7 @@ const scene=`<div class="scene">${art}<div class="mission"><b>01</b> THE LOOKOUT
 export function backdrop(edition) {
   if (['anatomy','arc_dock','palette_ide','console'].includes(edition)) return ''
   if (edition==='steamos') return scene
+  if (edition==='keystone_pill') return art
   return `<div class="systembar"><b>niri　　 01　 02　 03</b><span>19:42　 /　 Fri, Nov 06</span><span>PipeWire　 ·　 84%　　 WLAN</span></div>
     <div class="tiling"><div class="terminal"><code>◦　◦　◦　　 kitty　 /　 ~/games</code>
       <pre><b>xy</b> @ graphite

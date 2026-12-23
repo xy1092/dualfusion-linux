@@ -77,7 +77,7 @@ function parameters() {
   }
 }
 
-function monitor() {
+export function packetMonitor() {
   const cells=Array.from({length:47},(_,i)=>`<button data-byte="${i}"></button>`).join('')
   return `<aside class="monitor stack">
     ${row(orb('medium','cat:system'),`<div><h3>OutputState47</h3><code>0x36 / ${t('编码预览','Preview')}</code></div>`)}
@@ -97,7 +97,7 @@ export function palette() {
     </div>
     <nav class="tree">${tree()}</nav>
     <section class="stream stack">${parameters()}</section>
-    ${monitor()}
+    ${packetMonitor()}
   </div>`
 }
 

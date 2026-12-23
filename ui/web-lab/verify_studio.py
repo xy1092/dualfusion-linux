@@ -32,6 +32,11 @@ VIEWS = {
     **{f"palette_ide&cat={cat}": ".matrix" for cat in
        ("all", "protocol", "triggers", "sticks", "mapping", "audio", "profiles", "system")},
     "palette_ide&q=bow": ".command",
+    "keystone_pill&pill=rest&edge=top-right": ".kpill[data-pill=rest]",
+    "keystone_pill&pill=peek&edge=top-right": ".kpill[data-pill=peek]",
+    **{f"keystone_pill&pill=hub&edge=top-right&hubtab={n}": f'.kp-body[data-tab="{n}"]' for n in range(5)},
+    "keystone_pill&pill=toast&edge=top": ".kpill[data-pill=toast]",
+    "keystone_pill&pill=rest&edge=right": ".kpill[data-pill=rest]",
     "classic": ".classic",
     "wing&radial=1": ".wheel",
 }
@@ -163,9 +168,23 @@ CHECK = r"""
   if ($('.qam') && $('.qam').scrollHeight!==800) errors.push('QAM scroll')
   if ($('.dock') && $('.dock').scrollHeight!==$('.dock').clientHeight) errors.push('dock scroll')
   if ($('.matrix') && $('.matrix').children.length!==47) errors.push('state length')
-  if (document.querySelectorAll('#studio nav button').length!==9) errors.push('switcher')
+  if (document.querySelectorAll('#studio nav button').length!==10) errors.push('switcher')
   if (innerWidth>=1280 && $('#studio').offsetHeight!==52) errors.push('header wrapped')
+  const surface=$('.kpill')
+  if (surface) {
+    const state=surface.dataset.pill, edge=surface.parentElement.dataset.edge
+    const [w,h]={rest:['left','right'].includes(edge)?[58,96]:[108,48],
+      peek:[560,192],hub:[920,616],toast:[320,56]}[state]
+    if (surface.offsetWidth!==w || surface.offsetHeight!==h) errors.push('pill size')
+    const a=surface.getBoundingClientRect()
+    for (const other of ['.kp-clock','.kp-selector']) {
+      const b=$(other).getBoundingClientRect()
+      if (a.left<b.right && a.right>b.left && a.top<b.bottom && a.bottom>b.top)
+        errors.push('pill overlaps '+other)
+    }
+  }
   for (const c of document.querySelectorAll('canvas')) {
+    if (c.closest('.kp-view[inert]') && !c.getClientRects().length) continue
     if (c.clientHeight<48 || !c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(Boolean))
       errors.push('empty plot '+c.dataset.plot)
   }
@@ -292,7 +311,8 @@ def interactions(browser, base, mock):
         }})()""")
     for edition, selector in (("classic",".classic"), ("wing",".quick"), ("anatomy",".bench"),
                               ("steamos",".qam"), ("bento",".bento"), ("orbital",".calibre"),
-                              ("console",".rack"), ("arc_dock",".dock"), ("palette_ide",".matrix")):
+                              ("console",".rack"), ("arc_dock",".dock"), ("palette_ide",".matrix"),
+                              ("keystone_pill",".kpill")):
         click("edition:"+edition)
         if edition=="bento":
             click("expand")
@@ -422,7 +442,75 @@ def interactions(browser, base, mock):
             check(".ide")
             assert browser.js("""new Set([...document.querySelectorAll('#studio nav button')]
               .map(el=>el.offsetTop)).size""") == 1
-    print("PASS switcher: all nine tabs on one row at 1440 and 1600 in both languages")
+    print("PASS switcher: all ten tabs on one row at 1440 and 1600 in both languages")
+
+    def move(selector):
+        x, y = browser.js(f"""(() => {{
+            const b=document.querySelector({json.dumps(selector)}).getBoundingClientRect()
+            return [b.x+b.width/2,b.y+b.height/2]
+        }})()""")
+        browser.call("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)
+
+    for lang in ("zh", "en"):
+        browser.open(f"{base}/?edition=keystone_pill&lang={lang}")
+        check(".kpill[data-pill=rest]")
+        browser.js("window.original=document.querySelector('.kpill')")
+        move(".kpill")
+        wait(650)
+        check(".kpill[data-pill=peek]")
+        assert browser.js("original.offsetWidth>500")
+        move(".kp-clock")
+        wait(100)
+        assert browser.js("original.dataset.pill==='peek'")
+        move(".kpill")
+        wait(300)
+        check(".kpill[data-pill=peek]")
+        drag('.kp-actions [data-act="pill:hub"]', 0, 0)
+        wait(560)
+        check(".kpill[data-pill=hub]")
+        assert browser.js("original.offsetWidth>860")
+        click("hubtab:1")
+        click("toggle:xbox_impulse_triggers")
+        drag("[data-bind=xbox_impulse_strength]", -.2, 0)
+        assert browser.js("document.querySelector('[data-bind=xbox_impulse_strength]').value<50")
+        click("hubtab:4")
+        check(".matrix")
+        click("toggle:muted")
+        assert packet()[8:10]==[1,16]
+        keypress("Escape")
+        wait(430)
+        check(".kpill[data-pill=rest]")
+        assert browser.js("original===document.querySelector('.kpill') && original.offsetWidth<130")
+        move(".kpill")
+        wait(650)
+        move(".kp-clock")
+        wait(700)
+        check(".kpill[data-pill=rest]")
+        keypress("3")
+        wait(420)
+        check(".kpill[data-pill=toast]")
+        assert browser.js("document.querySelector('.kp-toast').textContent.includes('DS5')")
+        keypress("m")
+        wait(2650)
+        check(".kpill[data-pill=rest]")
+        click("edge:left")
+        wait(420)
+        check(".kpill")
+        click("pill:peek")
+        wait(570)
+        keypress("Enter")
+        wait(560)
+        check(".kpill[data-pill=hub]")
+        click("kpin")
+        drag(".kp-clock", 0, 0)
+        check(".kpill[data-pill=hub]")
+        click("kpin")
+        drag(".kp-clock", 0, 0)
+        wait(420)
+        check(".kpill[data-pill=rest]")
+        assert browser.js("original===document.querySelector('.kpill')")
+        print("PASS Keystone:", lang, "pointer hover/grace/leave, hub, impulse, 47B, Esc, toast, pin, outside")
+    assert not browser.errors, browser.errors
 
 
 def verify(args, folder, log):

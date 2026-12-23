@@ -12,11 +12,12 @@ import {orbital,satellites,startOrbital} from './editions/orbital.js'
 import {consoleRack,startRack,calibrate} from './editions/console.js'
 import {arcDock,slots,startRange} from './editions/arc_dock.js'
 import {palette,categories,paletteKey,runCommand,startPalette,updateMatrix} from './editions/palette_ide.js'
+import {keystone,states,edges} from './editions/keystone_pill.js'
 import {classic} from './editions/classic.js'
 import {tabs, mappingPages} from './panels.js'
 import {watchPad, navigate, controls} from './gamepad.js'
 
-const editions={wing,anatomy,steamos,bento,orbital,console:consoleRack,arc_dock:arcDock,palette_ide:palette,classic}
+const editions={wing,anatomy,steamos,bento,orbital,console:consoleRack,arc_dock:arcDock,palette_ide:palette,keystone_pill:keystone,classic}
 const $=selector=>document.querySelector(selector)
 const stage=$('#stage')
 const params=new URLSearchParams(location.search)
@@ -36,6 +37,8 @@ function route(edition,initial=false) {
     stickSide:'R', xray:true, slot:initial?option('slot',slots,'triggers'):'triggers',
     cat:initial?option('cat',categories):'all', q:initial?params.get('q')||'':'',
     result:0, focusQuery:edition==='palette_ide',
+    pill:initial?option('pill',states):'rest', edge:initial?option('edge',edges):'top-right',
+    hubtab:initial?+option('hubtab',['0','1','2','3','4']):0, pinned:false, toast:'preview',
     radial:initial && params.get('radial')==='1',
   })
   if (['arc_dock','palette_ide'].includes(edition)) ui.side='R'
@@ -56,18 +59,21 @@ function locationSync() {
     query.set('cat',ui.cat)
     if (ui.q) query.set('q',ui.q)
   }
+  if (ui.edition==='keystone_pill') {
+    for (const key of ['pill','edge','hubtab']) query.set(key,ui[key])
+  }
   if (ui.radial) query.set('radial','1')
   if (ui.en) query.set('lang','en')
   if (location.search!=='?'+query) history.replaceState(null,'','?'+query)
 }
 function chrome() {
   const labels=[t('双翼','Wing'),t('解剖','Anatomy'),'SteamOS',t('天际','Horizon'),
-    t('星环','Orbital'),t('母带','Rack'),t('试射场','Range'),t('命令台','IDE'),t('原版','Classic')]
+    t('星环','Orbital'),t('母带','Rack'),t('试射场','Range'),t('命令台','IDE'),t('灵动药丸','Pill'),t('原版','Classic')]
   const titles=['NixOS · iNiR',t('直觉点选','Point & tune'),'QAM + 1280 × 800','Niri · Bento',
     t('同心星环','Orbital movement'),t('母带推子台','Mastering console'),t('战术底坞','Arc dock'),
-    t('键盘命令台','Command palette'),'Classic 422 px']
+    t('键盘命令台','Command palette'),'Keystone · DualOrb','Classic 422 px']
   const switcher=Object.keys(editions).map((name,i)=>btn('edition:'+name,
-    (i<8?`<b>${'ABCDEFGH'[i]}</b>`:'')+labels[i],ui.edition===name?'on':'',titles[i])).join('')
+    (i<9?`<b>${'ABCDEFGHI'[i]}</b>`:'')+labels[i],ui.edition===name?'on':'',titles[i])).join('')
   const picker=(key,choices,value)=>`<select data-bind="${key}" aria-label="${key}" ${ui.live?'disabled':''}>
     ${choices.map(([v,text])=>`<option value="${v}" ${v===value?'selected':''}>${text}</option>`).join('')}</select>`
   return `<div class="wordmark"><i></i>DualFusion</div><nav>${switcher}</nav>
@@ -86,7 +92,7 @@ function fit() {
   const main=$('main')
   const [width,height]=({wing:[ui.expanded?1080:500,690],anatomy:[1112,682],
     bento:[1152,704],orbital:[1120,700],console:[1180,660],
-    arc_dock:[1280,800],palette_ide:[1160,650],classic:[714,728],steamos:[1280,800]})[ui.edition]
+    arc_dock:[1280,800],palette_ide:[1160,650],keystone_pill:[1160,740],classic:[714,728],steamos:[1280,800]})[ui.edition]
   const scale=Math.min(1,main.clientWidth/width,main.clientHeight/height)
   main.style.setProperty('--scale',scale)
   stage.style.width=main.clientWidth/scale+'px'
@@ -100,18 +106,20 @@ function render() {
   const opening=!$('.workspace')
   document.documentElement.lang=ui.en?'en':'zh-CN'
   $('#studio').innerHTML=chrome()
-  stage.innerHTML=ui.closed?btn('close','DualFusion','reopen primary'):editions[ui.edition]()
+  const isPill=ui.edition==='keystone_pill'
+  if (isPill) keystone(stage,locationSync)
+  else stage.innerHTML=ui.closed?btn('close','DualFusion','reopen primary'):editions[ui.edition]()
   if (opening) $('.workspace')?.classList.add('reveal')
   $('#overlay').innerHTML=ui.radial?wheel():''
   if (ui.radial) highlight(aimed)
   if (top && $('.drawer')) $('.drawer').scrollTop=top
-  if (active>=0) {
+  if (active>=0 && !(isPill && (focus.isConnected || focus.closest('[inert]')))) {
     const next=controls()
     const same=next.find(el=>(focus.dataset.act && el.dataset.act===focus.dataset.act) ||
       (focus.dataset.bind && el.dataset.bind===focus.dataset.bind))
     const target=same || next[active] || next[0]
     if (same && focus.dataset.adjust) same.dataset.adjust=focus.dataset.adjust
-    target?.focus({preventScroll:true})
+    if (!isPill || same) target?.focus({preventScroll:true})
   }
   else if (focus.dataset.bind) $('#studio [data-bind="'+focus.dataset.bind+'"]')?.focus()
   if (!ui.closed && ui.edition==='palette_ide' && focus.id==='query') ui.focusQuery=true
@@ -142,7 +150,7 @@ function preview() {
   for (const el of stage.querySelectorAll('[data-value]')) el.textContent=levelText(el.dataset.value,el.dataset.unit)
   for (const el of stage.querySelectorAll('.band')) el.textContent=s.high+' – '+s.low+' Hz'
   drawAll()
-  if (ui.edition==='palette_ide') updateMatrix()
+  if (['palette_ide','keystone_pill'].includes(ui.edition)) updateMatrix()
 }
 function commit(key,value) {
   if (key==='source') ui.source=value
@@ -154,7 +162,7 @@ function commit(key,value) {
   else if (key==='fast' && (s.link!=='usb' || s.busy)) notice(t('请连接 USB 并等待就绪','Connect USB and wait for readiness'))
   else {
     change(key,value)
-    if (key==='mode') notice(protocol())
+    if (key==='mode' && ui.edition!=='keystone_pill') notice(protocol())
   }
   render()
 }
@@ -168,12 +176,14 @@ function choose({zone,side,source}) {
   if (side) ui.side=side
   if (zone==='paddles' && (ui.source<19 || ui.source>22)) ui.source=21
   if (zone==='buttons' && ![0,1,2,3,4,5,6,7,8,9,12,13].includes(ui.source)) ui.source=5
+  if (ui.edition==='keystone_pill' && ui.hubtab===3 && mappingPages.includes(zone)) ui.mapping=zone
   ui.zone=zone
   ui.rear=zone==='paddles' || (ui.rear && (zone==='triggers' || (zone==='buttons' && [8,9].includes(ui.source))))
   render()
 }
 function back() {
   if (ui.radial) ui.radial=false
+  else if (ui.edition==='keystone_pill') { ui.pill='rest'; ui.pinned=false }
   else if (ui.keymap) ui.keymap=false
   else if (ui.stage==='studio') ui.stage='qam'
   else if (ui.classicTab) ui.classicTab=''
@@ -183,6 +193,10 @@ function back() {
 function action(command) {
   const [op,key,val]=command.split(':')
   switch (op) {
+    case 'pill': ui.pill=key; ui.pinned=false; ui.toast='preview'; break
+    case 'edge': ui.edge=key; break
+    case 'kpin': ui.pinned=!ui.pinned; break
+    case 'hubtab': ui.hubtab=+key; break
     case 'keymap': case 'xray': case 'hardware': ui[op]=!ui[op]; break
     case 'satellite': ui.satellite=key; break
     case 'slot': ui.slot=key; break
@@ -258,6 +272,8 @@ document.addEventListener('click',event=>{
 document.addEventListener('pointerdown',event=>{
   if (event.button!==0) return
   const el=event.target
+  if (ui.edition==='keystone_pill' && ui.pill==='hub' && !ui.pinned && !ui.radial &&
+      !el.closest('.kpill,.kp-selector,#studio')) action('pill:rest')
   if (el.matches('canvas[data-plot]')) dragCurve(el,event,preview,render)
   if (el.closest('.part')) pull(el.closest('.part'),event,choose)
   if (el.closest('[data-act="toggle:muted"]')) hold()
@@ -281,7 +297,7 @@ document.addEventListener('change',event=>{
   if (bind) commit(bind,bind==='link'?value:Number(value))
 })
 document.addEventListener('wheel',event=>{
-  if (!event.deltaY || !event.target.closest('.front,.wheel')) return
+  if (!event.deltaY || !event.target.closest('.front,.wheel,.kp-venn .back')) return
   event.preventDefault()
   const i=((ui.radial?aimed:s.mode)+Math.sign(event.deltaY)+5)%5
   if (ui.radial) aim(i)
@@ -302,6 +318,11 @@ function press(key) {
     if (key.startsWith('Arrow')) aim((aimed+(['ArrowLeft','ArrowUp'].includes(key)?4:1))%5)
     return
   }
+  if (ui.edition==='keystone_pill') {
+    if (key==='Enter' && ui.pill==='peek' && !document.activeElement.closest('.kp-view')) return action('pill:hub')
+    if (/^[1-5]$/.test(key)) return action('set:mode:'+(Number(key)-1))
+    if (key==='m') return action('toggle:muted')
+  }
   if (key==='Square') return action(ui.stage==='studio'?'pulse':ui.edition==='steamos'?'studio:0':'pulse')
   if (key==='Triangle') return action('save')
   if (key==='q'||key==='e') {
@@ -314,6 +335,12 @@ document.addEventListener('keydown',event=>{
   if (event.ctrlKey || event.metaKey || event.altKey) return
   const key=event.key
   if (!ui.radial && event.target.closest?.('#studio') && ['Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key)) return
+  if (ui.edition==='keystone_pill' && !ui.radial && !event.target.matches?.('input,select') &&
+      (/^[1-5m]$/.test(key) || (key==='Enter' && ui.pill==='peek' && !event.target.closest('.kp-view')))) {
+    event.preventDefault()
+    if (!event.repeat) press(key)
+    return
+  }
   if (key==='Enter' && !ui.radial && event.target.matches?.('button')) return
   if (key.startsWith('Arrow') || ['Enter','Backspace','Escape',' ','q','e'].includes(key)) {
     event.preventDefault()

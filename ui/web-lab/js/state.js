@@ -16,6 +16,7 @@ const defaults = {
   mode: 1, rumble: 100, speaker: -1, edge: false, a2h: true, gain: 1.2, threshold: 8,
   high: 25, low: 180, sync: false, override: true, swap: false, gyro: true, flick: false,
   touch: 0, modifier: 8, rule: 0, split: true, swipes: true, guide: 0, stickGyro: false,
+  xbox_impulse_triggers: true, xbox_impulse_strength: 100,
   red: 221, green: 184, blue: 152, light: true,
 }
 for (const side of ['L','R']) {
@@ -61,7 +62,14 @@ async function rpc(op, args={}) {
 async function snapshot() {
   const [data, settings, list] = await Promise.all(['get_state','get_app_settings','profile_list'].map(op=>rpc(op)))
   const a = data.audio_to_haptics
+  // T23 fields are profile-only. Don't patch an older daemon or the wrong editing profile.
+  const impulse = ui.edition==='keystone_pill' && data.active_profile_id ?
+    await rpc('profile_get',{profile_id:data.active_profile_id}) : null
   return {list, values:{
+    impulseProfile: typeof impulse?.xbox_impulse_triggers==='boolean' &&
+      Number.isInteger(impulse.xbox_impulse_strength) ? data.active_profile_id : null,
+    xbox_impulse_triggers: impulse?.xbox_impulse_triggers ?? false,
+    xbox_impulse_strength: impulse?.xbox_impulse_strength ?? 0,
     link: data.model==='none' ? '' : data.transport==='usb' ? 'usb' : 'bt',
     model: Number(data.model==='dualsense_edge'), battery: data.battery?.percent ?? null,
     poll: data.polling, fast: data.poll_info?.active_module_jspoll===1,
@@ -206,6 +214,10 @@ export function change(key, value) {
   const target = s.system ? 'default_system_mic' : 'controller'
   switch (key) {
     case 'profile': return send('profile_select',{profile_id:profiles[value].id})
+    case 'xbox_impulse_triggers': case 'xbox_impulse_strength':
+      if (s.impulseProfile && s.impulseProfile===profiles[s.profile]?.id)
+        send('profile_patch',{profile_id:s.impulseProfile,patch:{[key]:value}})
+      return
     case 'edge': return send('profile_patch',{profile_id:profiles[s.profile]?.id,patch:{edge_persona:value}})
     case 'mode': return send('set_mode',{mode:modes[value][0],transport:'auto'})
     case 'paused': return send('set_paused',{paused:value})
