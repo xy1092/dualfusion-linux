@@ -42,8 +42,8 @@ Scope {
     readonly property bool showRest: pillVisibility === "always" || pillVisibility === "tucked"
                                      || (pillVisibility === "connected" && ipc.present)
     readonly property bool surfaceVisible: open || peeking || expiry.running || compassLink || showRest
-    readonly property int edgeInsetX: root.tucked && root.vertical ? 0 : (root.tucked && root.pillEdge === "top-right" ? 16 : 10)
-    readonly property int edgeInsetY: root.tucked && !root.vertical ? 0 : 10
+    readonly property int edgeInsetX: root.tucked && root.vertical ? 0 : (root.tucked && root.pillEdge === "top-right" ? 16 : 6)
+    readonly property int edgeInsetY: root.tucked && !root.vertical ? 0 : 6
     readonly property string mode: ipc.snapshot?.effective_mode ?? "direct"
     property string compassStart: ""
     property string toastKind: ""
@@ -262,8 +262,8 @@ Scope {
             View {
                 id: rest
                 name: "rest"
-                width: root.tucked ? (root.vertical ? 12 : 76) : (root.vertical ? 58 : 108)
-                height: root.tucked ? (root.vertical ? 72 : 12) : (root.vertical ? 96 : 48)
+                width: root.tucked ? (root.vertical ? 14 : 76) : (root.vertical ? 58 : 108)
+                height: root.tucked ? (root.vertical ? 72 : 14) : (root.vertical ? 96 : 48)
                 CompactBadge {
                     visible: !root.tucked
                     anchors.centerIn: parent

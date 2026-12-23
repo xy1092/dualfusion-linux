@@ -333,7 +333,7 @@ ShellRoot {
                 panel.hide()
                 break
             case 31:
-                if (!panel.tucked || !panel.surfaceVisible || !settled("rest", 12, 72)) return
+                if (!panel.tucked || !panel.surfaceVisible || !settled("rest", 14, 72)) return
                 panel.pillVisibility = "hidden"
                 break
             case 32:
