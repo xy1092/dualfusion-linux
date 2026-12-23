@@ -31,11 +31,15 @@ Scope {
 
     property alias pillEdge: pillPrefs.pillEdge
     property alias hoverPeekEnabled: pillPrefs.hoverPeekEnabled
+    property alias pillVisibility: pillPrefs.pillVisibility
     property bool pillPinned: false
     property bool peeking: false
     readonly property string pillState: open ? "hub" : peeking ? "peek" : expiry.running ? "toast" : "rest"
     readonly property bool vertical: pillEdge === "left" || pillEdge === "right"
     readonly property bool compassLink: ipc.radial?.open ?? false
+    readonly property bool showRest: pillVisibility === "always"
+                                     || (pillVisibility === "connected" && ipc.present)
+    readonly property bool surfaceVisible: open || peeking || expiry.running || compassLink || showRest
     readonly property string mode: ipc.snapshot?.effective_mode ?? "direct"
     property string compassStart: ""
     property string toastKind: ""
@@ -68,6 +72,7 @@ Scope {
         location: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/dualfusion-pill.ini"
         property string pillEdge: "top-right"
         property bool hoverPeekEnabled: true
+        property string pillVisibility: "hidden"
     }
 
     function show(): void { open = true }
@@ -166,7 +171,7 @@ Scope {
     PanelWindow { // qmllint disable uncreatable-type
         id: pillWindow
         screen: root.targetScreen
-        visible: true
+        visible: root.surfaceVisible || surface.opacity > 0
         implicitWidth: 952
         implicitHeight: 648
         color: "transparent"
@@ -200,11 +205,13 @@ Scope {
             width: root.open ? hub.width : root.peeking ? peekView.width : expiry.running ? toastView.width : rest.width
             height: root.open ? hub.height : root.peeking ? peekView.height : expiry.running ? toastView.height : rest.height
             radius: expiry.running ? 28 : 24
+            opacity: root.surfaceVisible ? 1 : 0
             clip: true
             color: root.open ? ipc.surfaceColor : "#E8181A21"
             border.width: 1
             border.color: root.compassLink ? compass.focusInfo.color
                           : breath.running || expiry.running ? ipc.accentColor : "#1FFFFFFF"
+            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.InOutQuad } }
             Behavior on width { Morph {} }
             Behavior on height { Morph {} }
             Behavior on border.color { ColorAnimation { duration: 90 } }

@@ -270,6 +270,23 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: root.tab === 1
         spacing: 7
+        Caption { text: root.service.t("静息药丸显示", "Resting pill") }
+        RowLayout {
+            uniformCellSizes: true
+            Repeater {
+                model: [
+                    [root.service.t("常态隐藏", "Auto-hide"), "hidden"],
+                    [root.service.t("仅连手柄", "Connected"), "connected"],
+                    [root.service.t("始终常驻", "Always"), "always"]
+                ]
+                delegate: Chip {
+                    required property var modelData
+                    text: modelData[0]
+                    active: root.pillSettings.pillVisibility === modelData[1]
+                    onClicked: root.pillSettings.pillVisibility = modelData[1]
+                }
+            }
+        }
         Caption { text: root.service.t("药丸停靠位置", "Pill edge") }
         RowLayout {
             uniformCellSizes: true
