@@ -15,12 +15,13 @@ export const ui = {
 const defaults = {
   mode: 1, rumble: 100, speaker: -1, edge: false, a2h: true, gain: 1.2, threshold: 8,
   high: 25, low: 180, sync: false, override: true, swap: false, gyro: true, flick: false,
-  touch: 0, modifier: 8, rule: 0,
+  touch: 0, modifier: 8, rule: 0, split: true, swipes: true, guide: 0, stickGyro: false,
+  red: 221, green: 184, blue: 152, light: true,
 }
 for (const side of ['L','R']) {
   Object.assign(defaults, {
     [side+'effect']: side === 'L' ? 2 : 3, [side+'force']: 72, [side+'start']: 22,
-    [side+'hair']: 12, [side+'rapid']: 6, [side+'curve']: side === 'L' ? 1 : 2,
+    [side+'snap']: 70, [side+'hair']: 12, [side+'rapid']: 6, [side+'curve']: side === 'L' ? 1 : 2,
     [side+'dead']: 8, [side+'anti']: 4, [side+'power']: 1.6,
   })
 }
@@ -66,6 +67,7 @@ async function snapshot() {
     poll: data.polling, fast: data.poll_info?.active_module_jspoll===1,
     busy: data.poll_info?.pending, pollError: data.poll_info?.toggle_error,
     profile: list.findIndex(p=>p.id===data.active_profile_id), foreground: data.foreground?.title,
+    usbMode: modes.findIndex(m=>m[0]===data.wired_mode), btMode: modes.findIndex(m=>m[0]===data.bt_mode),
     mode: modes.findIndex(m=>m[0]===data.effective_mode), edge: data.edge_persona,
     hide: data.hide_physical, degraded: data.isolation_degraded, paused: data.paused,
     system: data.mute_target==='default_system_mic', muted: data.muted,
@@ -139,6 +141,21 @@ function send(op, args, success) {
     if (success && id===generation) notice(success)
   }).catch(e=>notice(e.message)).finally(()=>pending--)
 }
+export function speakerTest() {
+  const message=t('扬声器测试','Speaker test')
+  if (ui.live) return send('speaker_test',{duration_ms:600},message)
+  const context=new AudioContext()
+  const tone=context.createOscillator(), gain=context.createGain()
+  tone.connect(gain).connect(context.destination)
+  tone.frequency.exponentialRampToValueAtTime(880,context.currentTime+.32)
+  gain.gain.setValueAtTime(.045,context.currentTime)
+  gain.gain.exponentialRampToValueAtTime(.0001,context.currentTime+.45)
+  tone.onended=()=>context.close()
+  tone.start()
+  tone.stop(context.currentTime+.46)
+  notice(message)
+}
+
 export function pulse(triggers=false) {
   const msg = t('自检脉冲','Test pulse')+' · '+(triggers?'L2 + R2':'L + R')
   if (ui.live) send('trigger_test',{kind:triggers?'triggers':'haptics_both', duration_ms:600},msg)
@@ -164,19 +181,25 @@ export function previewValue(key, value) {
   if (key.endsWith('power')) s[key[0]+'curve']=4
   s[key] = value
   if (key==='sync' && value) {
-    for (const field of ['effect','force','start','hair','rapid']) s['L'+field]=s['R'+field]=s[ui.side+field]
+    for (const field of ['effect','force','start','snap','hair','rapid']) s['L'+field]=s['R'+field]=s[ui.side+field]
   }
-  if (s.sync && /^[LR](effect|force|start|hair|rapid)$/.test(key)) {
+  if (s.sync && /^[LR](effect|force|start|snap|hair|rapid)$/.test(key)) {
     s[(key[0]==='L'?'R':'L')+key.slice(1)] = value
   }
 }
 
 export function change(key, value) {
+  if (!ui.live && key==='link') {
+    if (s.link) s[s.link+'Mode']=s.mode
+    s.mode=s[value+'Mode']??s.mode
+    if (value==='usb') s.fast=true
+  }
   previewValue(key,value)
   if (!ui.live) {
     if (key==='profile') {
       for (const name in s) if (/^(bind|turbo|key|pair|swipe)/.test(name)) delete s[name]
       Object.assign(s, presets[value])
+      s.usbMode=s.btMode=s.mode
     }
     return
   }

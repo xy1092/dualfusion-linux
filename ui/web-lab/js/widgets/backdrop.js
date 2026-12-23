@@ -42,7 +42,7 @@ const art=landscape()
 const scene=`<div class="scene">${art}<div class="mission"><b>01</b> THE LOOKOUT <span>Reach the north ridge</span></div>
   <div class="compass">NW　 ·　 ·　 ·　 N　 ·　 ·　 ·　 NE</div></div>`
 export function backdrop(edition) {
-  if (edition==='anatomy') return ''
+  if (['anatomy','arc_dock','palette_ide','console'].includes(edition)) return ''
   if (edition==='steamos') return scene
   return `<div class="systembar"><b>niri　　 01　 02　 03</b><span>19:42　 /　 Fri, Nov 06</span><span>PipeWire　 ·　 84%　　 WLAN</span></div>
     <div class="tiling"><div class="terminal"><code>◦　◦　◦　　 kitty　 /　 ~/games</code>

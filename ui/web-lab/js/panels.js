@@ -10,7 +10,10 @@ export const label = key => ({
   touchpad:t('触控板','Touchpad'), buttons:t('按键映射','Buttons'), paddles:t('背键与 Fn','Paddles & Fn'),
   settings:t('全局设置','Settings'),
 })[key]
-export const sides = trigger => segment('side',trigger?['L2','R2']:['L','R'],Number(ui.side==='R'),'ui:side')
+export function sides(trigger) {
+  const key=!trigger && ['orbital','console'].includes(ui.edition)?'stickSide':'side'
+  return segment(key,trigger?['L2','R2']:['L','R'],Number(ui[key]==='R'),'ui:'+key)
+}
 export const sideName = (side,trigger) => trigger?side+'2':side==='L'?t('左摇杆','Left stick'):t('右摇杆','Right stick')
 export const test = () => btn('test',icon('diag')+t('测试扳机脉冲','Test trigger pulse'),'primary')
 export const override = () => toggle('override',t('覆盖原生扳机','Override native'))
@@ -23,7 +26,7 @@ export function axis(kind,side,wide=false) {
   const key=side+(trigger?'effect':'curve')
   const choice=trigger?effects:curves
   const picker=wide?segment(key,choice):select(key,choice,trigger?t('效果','Effect'):t('曲线','Curve'))
-  const info=trigger?['0x05','0x21','0x25','0x22','0x26'][s[key]]:'XY'
+  const info=trigger?['0x05','0x01','0x25','0x22','0x06'][s[key]]:'XY'
   const head=title(trigger?'triggers':'sticks',sideName(side,trigger),'<code>'+info+'</code>')
   return head+picker+plot(kind,side)+(trigger?
     slider(side+'start',t('阻力起点','Start'),0,90)+slider(side+'force',t('力度','Force'))+

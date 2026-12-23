@@ -1,4 +1,4 @@
-import {s, ui, t, protocol, connect, monitor, notice, previewValue, change, pulse, save} from './state.js'
+import {s, ui, t, protocol, connect, monitor, notice, previewValue, change, pulse, save, speakerTest} from './state.js'
 import {icon, btn, ib, levelText} from './widgets/ui.js'
 import {drawAll, dragCurve} from './widgets/curves.js'
 import {pull, callout} from './widgets/controller-svg.js'
@@ -8,11 +8,15 @@ import {wing} from './editions/wing.js'
 import {anatomy, zones} from './editions/anatomy.js'
 import {steamos} from './editions/steamos.js'
 import {bento} from './editions/bento.js'
+import {orbital,satellites,startOrbital} from './editions/orbital.js'
+import {consoleRack,startRack,calibrate} from './editions/console.js'
+import {arcDock,slots,startRange} from './editions/arc_dock.js'
+import {palette,categories,paletteKey,runCommand,startPalette,updateMatrix} from './editions/palette_ide.js'
 import {classic} from './editions/classic.js'
 import {tabs, mappingPages} from './panels.js'
 import {watchPad, navigate, controls} from './gamepad.js'
 
-const editions={wing,anatomy,steamos,bento,classic}
+const editions={wing,anatomy,steamos,bento,orbital,console:consoleRack,arc_dock:arcDock,palette_ide:palette,classic}
 const $=selector=>document.querySelector(selector)
 const stage=$('#stage')
 const params=new URLSearchParams(location.search)
@@ -28,8 +32,13 @@ function route(edition,initial=false) {
     stage:initial?option('stage',['qam','studio']):'qam',
     tab:initial?(steam?option('tab',['0','1','2','3','4']):option('tab',tabs,'triggers')):steam?'0':'triggers',
     zone:initial?option('zone',zones):zones[0], classicTab:'', compact:false, closed:false,
+    satellite:initial?option('satellite',satellites):'triggers', hardware:false, keymap:false,
+    stickSide:'R', xray:true, slot:initial?option('slot',slots,'triggers'):'triggers',
+    cat:initial?option('cat',categories):'all', q:initial?params.get('q')||'':'',
+    result:0, focusQuery:edition==='palette_ide',
     radial:initial && params.get('radial')==='1',
   })
+  if (['arc_dock','palette_ide'].includes(edition)) ui.side='R'
   ui.rear=ui.zone==='paddles'
   if (ui.rear) ui.source=21
   $('#world').innerHTML=backdrop(edition)
@@ -41,15 +50,24 @@ function locationSync() {
   if (ui.edition==='anatomy') query.set('zone',ui.zone)
   if (['bento','wing'].includes(ui.edition)) query.set('expanded',Number(ui.expanded))
   if (ui.edition==='wing' || ui.stage==='studio') query.set('tab',ui.tab)
+  if (ui.edition==='orbital') query.set('satellite',ui.satellite)
+  if (ui.edition==='arc_dock') query.set('slot',ui.slot)
+  if (ui.edition==='palette_ide') {
+    query.set('cat',ui.cat)
+    if (ui.q) query.set('q',ui.q)
+  }
   if (ui.radial) query.set('radial','1')
   if (ui.en) query.set('lang','en')
   if (location.search!=='?'+query) history.replaceState(null,'','?'+query)
 }
 function chrome() {
-  const labels=[t('双翼展开舱','Dual wing'),t('手柄解剖台','Anatomy'),'SteamOS',t('天际栏','Horizon'),t('原版 422','Classic 422')]
-  const titles=['NixOS · iNiR',t('直觉点选','Point & tune'),'QAM + 1280 × 800','Niri · Bento',t('对照基线','Baseline')]
+  const labels=[t('双翼','Wing'),t('解剖','Anatomy'),'SteamOS',t('天际','Horizon'),
+    t('星环','Orbital'),t('母带','Rack'),t('试射场','Range'),t('命令台','IDE'),t('原版','Classic')]
+  const titles=['NixOS · iNiR',t('直觉点选','Point & tune'),'QAM + 1280 × 800','Niri · Bento',
+    t('同心星环','Orbital movement'),t('母带推子台','Mastering console'),t('战术底坞','Arc dock'),
+    t('键盘命令台','Command palette'),'Classic 422 px']
   const switcher=Object.keys(editions).map((name,i)=>btn('edition:'+name,
-    (i<4?`<b>${'ABCD'[i]}</b>`:'')+labels[i],ui.edition===name?'on':'',titles[i])).join('')
+    (i<8?`<b>${'ABCDEFGH'[i]}</b>`:'')+labels[i],ui.edition===name?'on':'',titles[i])).join('')
   const picker=(key,choices,value)=>`<select data-bind="${key}" aria-label="${key}" ${ui.live?'disabled':''}>
     ${choices.map(([v,text])=>`<option value="${v}" ${v===value?'selected':''}>${text}</option>`).join('')}</select>`
   return `<div class="wordmark"><i></i>DualFusion</div><nav>${switcher}</nav>
@@ -67,7 +85,8 @@ function chrome() {
 function fit() {
   const main=$('main')
   const [width,height]=({wing:[ui.expanded?1080:500,690],anatomy:[1112,682],
-    bento:[1152,704],classic:[714,728],steamos:[1280,800]})[ui.edition]
+    bento:[1152,704],orbital:[1120,700],console:[1180,660],
+    arc_dock:[1280,800],palette_ide:[1160,650],classic:[714,728],steamos:[1280,800]})[ui.edition]
   const scale=Math.min(1,main.clientWidth/width,main.clientHeight/height)
   main.style.setProperty('--scale',scale)
   stage.style.width=main.clientWidth/scale+'px'
@@ -95,30 +114,43 @@ function render() {
     target?.focus({preventScroll:true})
   }
   else if (focus.dataset.bind) $('#studio [data-bind="'+focus.dataset.bind+'"]')?.focus()
+  if (!ui.closed && ui.edition==='palette_ide' && focus.id==='query') ui.focusQuery=true
   if (ui.edition==='anatomy') callout($('.part.active') || $('.part'))
   if (lastMode!==s.mode && lastMode>=0 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     document.querySelectorAll('.gem strong').forEach(node=>node.animate([
       {transform:'translateY(55px) scale(.35)'},{transform:'translateY(0)'}],270))
-    document.querySelectorAll('.front').forEach(node=>node.classList.add('pulse'))
+    document.querySelectorAll('.front').forEach(node=>{
+      node.classList.add('pulse')
+      node.addEventListener('animationend',()=>node.classList.remove('pulse'),{once:true})
+    })
   }
   lastMode=s.mode
   fit()
   drawAll()
+  if (!ui.closed) {
+    const start={orbital:startOrbital,console:startRack,arc_dock:startRange,palette_ide:startPalette}[ui.edition]
+    start?.(stage.firstElementChild,locationSync)
+  }
   locationSync()
 }
 
 function preview() {
-  for (const node of stage.querySelectorAll('input')) {
+  for (const node of stage.querySelectorAll('input[type=range]')) {
     node.value=s[node.dataset.bind]
     node.style.setProperty('--pct',100*(node.value-node.min)/(node.max-node.min)+'%')
   }
   for (const el of stage.querySelectorAll('[data-value]')) el.textContent=levelText(el.dataset.value,el.dataset.unit)
   for (const el of stage.querySelectorAll('.band')) el.textContent=s.high+' – '+s.low+' Hz'
   drawAll()
+  if (ui.edition==='palette_ide') updateMatrix()
 }
 function commit(key,value) {
   if (key==='source') ui.source=value
-  else if (key==='link' && !ui.live) { s.link=value; if (value==='usb') s.fast=true }
+  else if (key==='gyroMode') {
+    s.gyro=value===2
+    s.flick=value===3
+    s.stickGyro=value===1
+  }
   else if (key==='fast' && (s.link!=='usb' || s.busy)) notice(t('请连接 USB 并等待就绪','Connect USB and wait for readiness'))
   else {
     change(key,value)
@@ -142,14 +174,23 @@ function choose({zone,side,source}) {
 }
 function back() {
   if (ui.radial) ui.radial=false
+  else if (ui.keymap) ui.keymap=false
   else if (ui.stage==='studio') ui.stage='qam'
   else if (ui.classicTab) ui.classicTab=''
   else if (ui.expanded) ui.expanded=false
   else ui.closed=!ui.closed
 }
-function action(action) {
-  const [op,key,val]=action.split(':')
+function action(command) {
+  const [op,key,val]=command.split(':')
   switch (op) {
+    case 'keymap': case 'xray': case 'hardware': ui[op]=!ui[op]; break
+    case 'satellite': ui.satellite=key; break
+    case 'slot': ui.slot=key; break
+    case 'shift': ui.slot=slots[(slots.indexOf(ui.slot)+Number(key)+slots.length)%slots.length]; break
+    case 'cat': ui.cat=key; ui.q=''; break
+    case 'run': return runCommand(+key,action)
+    case 'speaker': return speakerTest()
+    case 'calibrate': return calibrate()
     case 'edition': route(key); break
     case 'toggle': return commit(key,!s[key])
     case 'set': return commit(key,typeof s[key]==='boolean'?Boolean(+val):+val)
@@ -158,13 +199,16 @@ function action(action) {
         ui.rear=Boolean(+val)
         return choose({zone:ui.rear?'paddles':'triggers'})
       }
-      ui[key]=key==='mapping'?mappingPages[val]:key==='side'?['L','R'][val]:+val
+      ui[key]=key==='mapping'?mappingPages[val]:['side','stickSide'].includes(key)?['L','R'][val]:+val
       break
     case 'zone': return choose({zone:key})
     case 'save': save(); break
     case 'pulse': case 'test': return pulse(op==='test')
     case 'auto': return commit('speaker',-1)
-    case 'dead': return commit(ui.side+'dead',(s[ui.side+'dead']+2)%46)
+    case 'dead': {
+      const field=(ui.edition==='orbital'?ui.stickSide:ui.side)+'dead'
+      return commit(field,(s[field]+2)%46)
+    }
     case 'drawer': ui.classicTab=key; break
     case 'compact': ui.compact=!ui.compact; break
     case 'close': ui.closed=!ui.closed; break
@@ -214,7 +258,7 @@ document.addEventListener('click',event=>{
 document.addEventListener('pointerdown',event=>{
   if (event.button!==0) return
   const el=event.target
-  if (el.matches('canvas')) dragCurve(el,event,preview,render)
+  if (el.matches('canvas[data-plot]')) dragCurve(el,event,preview,render)
   if (el.closest('.part')) pull(el.closest('.part'),event,choose)
   if (el.closest('[data-act="toggle:muted"]')) hold()
 })
@@ -261,10 +305,12 @@ function press(key) {
   if (key==='Square') return action(ui.stage==='studio'?'pulse':ui.edition==='steamos'?'studio:0':'pulse')
   if (key==='Triangle') return action('save')
   if (key==='q'||key==='e') {
-    if (ui.stage==='studio') action('bump:'+(key==='q'?-1:1))
+    if (ui.edition==='arc_dock') action('shift:'+(key==='q'?-1:1))
+    else if (ui.stage==='studio') action('bump:'+(key==='q'?-1:1))
   } else navigate(key)
 }
 document.addEventListener('keydown',event=>{
+  if (!ui.radial && ui.edition==='palette_ide' && paletteKey(event,action)) return
   if (event.ctrlKey || event.metaKey || event.altKey) return
   const key=event.key
   if (!ui.radial && event.target.closest?.('#studio') && ['Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key)) return

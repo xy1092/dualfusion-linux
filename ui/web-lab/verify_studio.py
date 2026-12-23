@@ -24,6 +24,14 @@ VIEWS = {
     **{f"steamos&stage=studio&tab={n}": ".deck" for n in range(5)},
     "bento&expanded=0": ".horizon",
     "bento&expanded=1": ".bento",
+    **{f"orbital&satellite={sat}": f".pod.engaged[data-pod={sat}]" for sat in
+       ("triggers", "sticks", "audio", "mapping")},
+    "console": ".rack",
+    **{f"arc_dock&slot={slot}": ".dock" for slot in
+       ("protocol", "triggers", "sticks", "mapping", "audio")},
+    **{f"palette_ide&cat={cat}": ".matrix" for cat in
+       ("all", "protocol", "triggers", "sticks", "mapping", "audio", "profiles", "system")},
+    "palette_ide&q=bow": ".command",
     "classic": ".classic",
     "wing&radial=1": ".wheel",
 }
@@ -146,12 +154,17 @@ CHECK = r"""
       errors.push(id+' ellipsis')
   }
   const sizes={'.qam':[360,800],'.deck':[1280,800],'.quick':[396],'.workspace':[584],
-    '.anatomy':[1080,650],'.horizon':[880,54],'.bento':[1120,600],'.classic':[422]}
+    '.orbital':[1080,660],'.calibre':[340,340],'.rack':[1140,620],'.range-screen':[1280,800],
+    '.dock':[1220,244],'.ide':[1120,610],'.anatomy':[1080,650],'.horizon':[880,54],'.bento':[1120,600],'.classic':[422]}
   for (const [key,[w,h]] of Object.entries(sizes)) {
     const el=$(key)
     if (el && (el.offsetWidth!==w || (h && el.offsetHeight!==h))) errors.push(key+' size')
   }
   if ($('.qam') && $('.qam').scrollHeight!==800) errors.push('QAM scroll')
+  if ($('.dock') && $('.dock').scrollHeight!==$('.dock').clientHeight) errors.push('dock scroll')
+  if ($('.matrix') && $('.matrix').children.length!==47) errors.push('state length')
+  if (document.querySelectorAll('#studio nav button').length!==9) errors.push('switcher')
+  if (innerWidth>=1280 && $('#studio').offsetHeight!==52) errors.push('header wrapped')
   for (const c of document.querySelectorAll('canvas')) {
     if (c.clientHeight<48 || !c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(Boolean))
       errors.push('empty plot '+c.dataset.plot)
@@ -209,6 +222,16 @@ def interactions(browser, base, mock):
           buttons[{index}].pressed=false
           await frame()
         }})()""")
+
+    def keypress(key, modifiers=0, text=""):
+        browser.call("Input.dispatchKeyEvent", type="keyDown", key=key, modifiers=modifiers, text=text)
+        browser.call("Input.dispatchKeyEvent", type="keyUp", key=key, modifiers=modifiers)
+
+    def wait(ms):
+        browser.js(f"new Promise(r=>setTimeout(r,{ms}))")
+
+    def packet():
+        return browser.js("[...document.querySelectorAll('[data-byte]')].map(el=>parseInt(el.textContent,16))")
 
     # Use a real held pointer, then release over the same sector.
     x, y = browser.js("""(() => {
@@ -268,7 +291,8 @@ def interactions(browser, base, mock):
           el.dispatchEvent(new Event('change',{{bubbles:true}}))
         }})()""")
     for edition, selector in (("classic",".classic"), ("wing",".quick"), ("anatomy",".bench"),
-                              ("steamos",".qam"), ("bento",".bento")):
+                              ("steamos",".qam"), ("bento",".bento"), ("orbital",".calibre"),
+                              ("console",".rack"), ("arc_dock",".dock"), ("palette_ide",".matrix")):
         click("edition:"+edition)
         if edition=="bento":
             click("expand")
@@ -301,6 +325,104 @@ def interactions(browser, base, mock):
         click("connect")
         check(".g3")
     print("PASS interactions: shared state, drag, sync, navigation, gamepad, radial, drawers, Edge/BT" + (", mock Live IPC" if mock else ""))
+
+    browser.call("Emulation.setEmulatedMedia", features=[dict(name="prefers-reduced-motion", value="no-preference")])
+    browser.open(base + "/?edition=orbital")
+    click("set:mode:2")
+    assert browser.js("document.querySelector('.sat-gem[aria-pressed=true]').getBoundingClientRect().y > document.querySelector('.calibre').getBoundingClientRect().y+195")
+    wait(950)
+    check(".g2")
+    assert browser.js("""(() => {
+        const ring=document.querySelector('.calibre').getBoundingClientRect()
+        const gem=document.querySelector('.sat-gem[aria-pressed=true]').getBoundingClientRect()
+        return gem.x>ring.x+ring.width*.8 && Math.abs(gem.y+gem.height/2-ring.y-ring.height/2)<1
+    })()""")
+    click("hardware")
+    check(".engage .poll")
+    click("keymap")
+    check(".map-shade")
+    keypress("Escape")
+    click("edition:console")
+    click("xray")
+    assert not browser.js("!!document.querySelector('.exploded')")
+    drag('[data-bind=rumble]', 0, .28)
+    assert int(browser.js("document.querySelector('[data-bind=rumble]').value")) < 40
+    for side in ("L", "R"):
+        x, y, height = browser.js(f"""(() => {{
+          const b=document.querySelector('[data-pull={side}] div').getBoundingClientRect()
+          return [b.x+b.width/2,b.y,b.height]
+        }})()""")
+        browser.call("Input.dispatchMouseEvent", type="mousePressed", x=x, y=y+height*.4, button="left", buttons=1)
+        assert browser.js(f"document.querySelector('[data-pull={side}] div').classList.contains('loading')")
+        browser.call("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y+height*.94, button="left", buttons=1)
+        assert browser.js(f"document.querySelector('[data-pull={side}]').dataset.break") == "true"
+        browser.call("Input.dispatchMouseEvent", type="mouseReleased", x=x, y=y+height*.94, button="left")
+    print("PASS instruments: orbital detent, link, keymap, rack drag, Weapon and Bow breaks")
+
+    click("edition:arc_dock")
+    drag("#range", 0, 0)
+    wait(330)
+    assert browser.js("document.querySelector('#range').dataset.hits") == "1"
+    pad(5)
+    check(".dock [data-bind=Rdead]")
+    browser.js("""(async () => {
+        const pad={index:0,axes:[0,0,.8,0],buttons:Array.from({length:19},()=>({value:0,pressed:false}))}
+        navigator.getGamepads=()=>[pad]
+        const frame=()=>new Promise(r=>requestAnimationFrame(()=>r(true)))
+        await frame()
+        pad.buttons[7].value=1
+        await frame()
+        await frame()
+        pad.buttons[7].value=0
+        pad.axes[2]=0
+        await frame()
+    })()""")
+    assert browser.js("document.querySelector('#range').dataset.shots") == "2"
+    assert browser.js("document.querySelector('#range').dataset.aim") != "640,264"
+    print("PASS range: mouse hit, bumper, simulated right-stick aim and R2 firing")
+
+    click("edition:palette_ide")
+    assert browser.js("document.activeElement.id") == "query"
+    # Independent fixtures: crates/dualfusion-proto/src/tests/outputs.rs
+    vectors = browser.js("""import('./js/widgets/output47.js').then(({triggerBlock:f})=>
+      [[0],[1,3,0,7],[2,2,8,4],[3,2,6,6,5],[4,4,0,7,0,120],[2,1,8,4]].map(a=>Array.from(f(...a))))""")
+    expected = [[5],[1,3,7],[0x25,4,1,4],[0x22,68,0,46],[6,120,7,4],[5]]
+    assert vectors == [row+[0]*(11-len(row)) for row in expected]
+    before=packet()
+    assert len(before)==47 and before[:2]==[255,199] and before[44:]==[221,184,152]
+    drag("[data-bind=green]", .3, 0)
+    assert [i for i,(a,b) in enumerate(zip(before,packet())) if a!=b]==[45]
+    click("toggle:muted")
+    assert packet()[8:10]==[1,16]
+    keypress("/")
+    for ch in "1000":
+        keypress(ch,text=ch)
+    assert browser.js("document.querySelector('#query').value")=="1000"
+    keypress("Escape")
+    keypress("/")
+    browser.call("Input.insertText", text="wpn")
+    keypress("Enter")
+    assert packet()[10]==0x25 and packet()[21]==0x25
+    keypress("/")
+    browser.call("Input.insertText", text="bow")
+    keypress("Enter")
+    assert packet()[10]==0x22
+    keypress("3")
+    keypress("e", 2)
+    keypress("h", 2)
+    click("cat:protocol")
+    check(".g2")
+    assert browser.js("document.querySelector('[data-act=\"toggle:edge\"]').ariaPressed") == "true"
+    print("PASS palette: shortcuts, fuzzy search, 47 bytes, RGB and mic diffs, Rust trigger fixtures")
+    for width in (1440, 1600):
+        browser.call("Emulation.setDeviceMetricsOverride", width=width, height=900,
+                     deviceScaleFactor=1, mobile=False)
+        for _ in range(2):
+            click("lang")
+            check(".ide")
+            assert browser.js("""new Set([...document.querySelectorAll('#studio nav button')]
+              .map(el=>el.offsetTop)).size""") == 1
+    print("PASS switcher: all nine tabs on one row at 1440 and 1600 in both languages")
 
 
 def verify(args, folder, log):

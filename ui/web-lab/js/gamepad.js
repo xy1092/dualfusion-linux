@@ -5,7 +5,7 @@ const buttons = [5,6,4,7,8,9,10,11,12,13,14,15,0,2,3,1,16,17,18,19,20,21,22]
 const keys = ['Enter','Escape','Square','Triangle','q','e',null,null,null,null,null,null,
   'ArrowUp','ArrowDown','ArrowLeft','ArrowRight']
 export function controls() {
-  return [...document.querySelectorAll('#stage :is(button,input,select,[tabindex="0"])')].filter(el=>el.getClientRects().length)
+  return [...document.querySelectorAll('#stage :is(button,input,select,[tabindex="0"])')].filter(el=>!el.closest('[inert]') && el.getClientRects().length)
 }
 function adjust(el,step) {
   if (el.matches('select')) {
@@ -50,6 +50,7 @@ export function navigate(key) {
   }
 }
 
+export const input={x:0,y:0,L:0,R:0,zeroX:0,zeroY:0}
 export function watchPad(press,hold,release,aim) {
   let previous=[], lastPad
   function frame() {
@@ -62,10 +63,14 @@ export function watchPad(press,hold,release,aim) {
       previous=[]
       lastPad=pad?.index
     }
+    input.x=pad?.axes[2]??0
+    input.y=pad?.axes[3]??0
+    input.L=pad?.buttons[6]?.value??0
+    input.R=pad?.buttons[7]?.value??0
     if (!pad) return
     const down=pad.buttons.map(b=>b.pressed)
     // The anatomy view is a test bench: button telemetry must not trigger UI actions.
-    if (ui.radial || ui.edition==='steamos') {
+    if (ui.radial || ui.edition==='steamos' || ui.edition==='arc_dock') {
       for (const [i,key] of keys.entries()) if (key && down[i] && !previous[i]) press(key)
     }
     if (down[18] && !previous[18]) hold()

@@ -10,6 +10,26 @@ export function plot(kind, side='') {
   return `<div class="plot"><canvas data-plot="${kind}" data-side="${side}" title="${hint}" aria-label="${hint}"></canvas></div>`
 }
 
+// The scope, the response graph and the firing range use the same transfer function.
+export function response(x,side) {
+  const dead=s[side+'dead']/100, anti=s[side+'anti']/100
+  const u=clamp((x-dead)/(1-dead))
+  const y=s[side+'curve']===2?u*u*(3-2*u):u**exponent(side)
+  return u>0 ? anti+(1-anti)*y : 0
+}
+export function triggerWall(side) {
+  const start=s[side+'start']/100
+  const effect=s[side+'effect']
+  const snap=s[side+'snap']/100
+  const end=start+(1-start)*((effect===3 ? .48 : .34)+snap*.4)
+  return {start,end,force:s[side+'force']/100,breaks:effect===2||effect===3}
+}
+export function pullTravel(value,side) {
+  const {start,end,force,breaks}=triggerWall(side)
+  if (!breaks || value<=start || value>=end) return value
+  return start+(value-start)*(1-force*.78)
+}
+
 function draw(canvas) {
   const {plot:kind,side} = canvas.dataset
   const audio = kind==='audio', stick = kind==='sticks'
@@ -30,7 +50,8 @@ function draw(canvas) {
   for(let i=0;i<=10;i++) line(i/10,0,i/10,1)
   for(let i=0;i<=4;i++) line(0,i/4,1,i/4)
   const start = s[side+'start']/100, force = s[side+'force']/100
-  const dead = s[side+'dead']/100, anti = s[side+'anti']/100
+  const dead = s[side+'dead']/100
+  const {end}=triggerWall(side)
   const effect = s[side+'effect']
   function sample(x) {
     if (audio) {
@@ -38,14 +59,10 @@ function draw(canvas) {
       const pass = 1/(1+Math.exp((s.high-f)/5))/(1+Math.exp((f-s.low)/9))
       return clamp(pass*(.5+s.gain/8)-s.threshold/100)
     }
-    if (stick) {
-      const u = clamp((x-dead)/(1-dead))
-      const y = s[side+'curve']===2?u*u*(3-2*u):u**exponent(side)
-      return u>0 ? anti+(1-anti)*y : 0
-    }
+    if (stick) return response(x,side)
     if (x<start) return 0
     const u = (x-start)/(1-start)
-    return force*[0,1,u<.62?1:.09,u<.76?.15+u:.08,.6+.4*Math.sin(u*53)][effect]
+    return force*[0,1,x<end?1:.09,x<end?.15+.8*(x-start)/(end-start):.08,.6+.4*Math.sin(u*53)][effect]
   }
   if (stick) {
     ctx.setLineDash([3,4])
