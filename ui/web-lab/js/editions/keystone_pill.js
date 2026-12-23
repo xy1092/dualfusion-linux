@@ -83,9 +83,12 @@ function controls() {
 }
 
 function toast() {
-  const message=ui.toast==='mic'?(s.muted?t('麦克风已静音','Mic muted'):t('麦克风已开启','Mic unmuted')):
-    (ui.toast==='preview'?protocol(2):protocol())+' · '+hz()+' Hz'
-  return badge()+'<strong>'+message+'</strong><span class="kp-meter"><i></i><i></i><i></i><i></i><i></i></span>'
+  const mic=ui.toast==='mic'
+  const title=mic?(s.muted?t('麦克风静音','Mic muted'):t('麦克风开启','Mic on')):
+    (ui.toast==='preview'?protocol(2):protocol())
+  const sub=mic?t('麦克风','MIC'):hz()+' Hz'
+  return `${badge()}<div class="kp-tmsg"><strong>${title}</strong><code>${sub}</code></div>
+    <span class="kp-meter"><i></i><i></i><i></i><i></i><i></i></span>`
 }
 
 // Only shared data edits refresh widget markup. Hover, leave and dismissal

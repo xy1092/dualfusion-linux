@@ -38,6 +38,7 @@ VIEWS = {
     "keystone_pill&pill=rest&edge=top-right&radial=1": ".compass-hud",
     **{f"keystone_pill&pill=hub&edge=top-right&hubtab={n}": f'.kp-body[data-tab="{n}"]' for n in range(5)},
     "keystone_pill&pill=toast&edge=top": ".kpill[data-pill=toast]",
+    "keystone_pill&pill=toast&edge=right": ".kpill[data-pill=toast]",
     "keystone_pill&pill=rest&edge=right": ".kpill[data-pill=rest]",
     "classic": ".classic",
     "wing&radial=1": ".wheel",
@@ -177,7 +178,7 @@ CHECK = r"""
     const state=surface.dataset.pill, edge=surface.parentElement.dataset.edge
     const side=['left','right'].includes(edge)
     const [w,h]={rest:side?[58,96]:[108,48],
-      peek:side?[276,456]:[476,276],hub:[920,616],toast:[320,56]}[state]
+      peek:side?[276,456]:[476,276],hub:[920,616],toast:side?[96,188]:[320,56]}[state]
     if (surface.offsetWidth!==w || surface.offsetHeight!==h) errors.push('pill size')
     const a=surface.getBoundingClientRect()
     for (const other of ['.kp-clock','.kp-selector']) {

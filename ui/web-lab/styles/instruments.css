@@ -217,6 +217,7 @@ kbd {padding:4px 8px;color:var(--gold);background:#ddb89812;border:1px solid #dd
 .keystone:is([data-edge=left],[data-edge=right])[data-pill=peek] {--w:276px;--h:456px}
 .keystone[data-pill=hub] {--w:920px;--h:616px;--motion:var(--open)}
 .keystone[data-pill=toast] {--w:320px;--h:56px;--radius:28px;--motion:var(--hover)}
+.keystone:is([data-edge=left],[data-edge=right])[data-pill=toast] {--w:96px;--h:188px;--radius:28px}
 .kpill,.kp-clock,.kp-selector {
   position:absolute;background:#181A21e8;backdrop-filter:blur(22px);
   border:1px solid rgba(255,255,255,0.12);box-shadow:0 8px 28px rgba(0,0,0,0.52)
@@ -280,8 +281,8 @@ kbd {padding:4px 8px;color:var(--gold);background:#ddb89812;border:1px solid #dd
 .kp-badge .gem svg {width:18px;height:18px}
 .kp-badge .direct {width:32px;height:32px;border-width:3px}
 .kp-badge .direct:after {width:5px;height:5px}
-:is([data-edge=left],[data-edge=right]) .kp-rest .kp-badge {rotate:90deg}
-:is([data-edge=left],[data-edge=right]) .kp-rest .gem {rotate:-90deg}
+:is([data-edge=left],[data-edge=right]) :is(.kp-rest,.kp-toast) .kp-badge {rotate:90deg}
+:is([data-edge=left],[data-edge=right]) :is(.kp-rest,.kp-toast) .gem {rotate:-90deg}
 .kp-peek {
   width:474px;height:274px;grid-template-rows:auto auto auto auto;gap:10px;
   padding:14px 16px;align-content:space-between
@@ -352,6 +353,17 @@ kbd {padding:4px 8px;color:var(--gold);background:#ddb89812;border:1px solid #dd
   width:318px;height:54px;grid-template-columns:68px 1fr 36px;align-items:center;
   padding:0 15px;gap:8px;text-align:center;font-size:13px
 }
+.kp-tmsg {display:flex;align-items:baseline;justify-content:center;gap:6px;min-width:0}
+.kp-tmsg strong {white-space:nowrap}
+.kp-tmsg code {color:var(--gold);font-size:12px;white-space:nowrap}
+:is([data-edge=left],[data-edge=right]) .kp-toast {
+  width:94px;height:186px;grid-template-columns:1fr;grid-template-rows:68px auto auto;
+  justify-items:center;align-content:space-between;padding:16px 6px;gap:6px
+}
+:is([data-edge=left],[data-edge=right]) .kp-toast .kp-badge {margin-block:14px}
+:is([data-edge=left],[data-edge=right]) .kp-tmsg {flex-direction:column;align-items:center;gap:2px}
+:is([data-edge=left],[data-edge=right]) .kp-tmsg strong {font-size:12px}
+:is([data-edge=left],[data-edge=right]) .kp-tmsg code {font-size:11px}
 .kp-meter {display:flex;align-items:center;gap:3px;color:var(--gold)}
 .kp-meter i {width:3px;height:17px;border-radius:2px;background:currentColor;animation:kp-vu .6s ease-in-out infinite alternate}
 .kp-meter i:nth-child(even) {height:9px;animation-delay:-.45s}
