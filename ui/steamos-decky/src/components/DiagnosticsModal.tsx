@@ -1,28 +1,32 @@
-import { DialogBody, DialogButton, DialogHeader, ModalRoot } from "@decky/ui";
+import { DialogBody, DialogButton, DialogHeader, ModalRoot, showModal } from "@decky/ui";
 import { useState } from "react";
-import { api, notify, run, useLive } from "../bridge";
+import { api, notify, run, useLive, type Change, type Snapshot } from "../bridge";
+import { Isolation, UsbPolling } from "./Controls";
 
 const row = { display: "flex", gap: 8, marginTop: 12 };
 
-function Overview() {
-  const state = useLive(api.state, true, 750);
+export function Diagnostics({ state, change }: { state: Snapshot; change: Change }) {
   const debug = useLive(api.debug, true, 750);
   const health = useLive(api.health, true, 0);
-  const polling = state.value?.status === "state" ? state.value.data.polling : undefined;
+  const { polling } = state;
   const bt = debug.value?.status === "ok" ? debug.value.data : undefined;
   const status = health.value?.status === "ok" ? health.value : undefined;
   const system = useLive(api.systemHealth, true, 5000);
   const checks = system.value?.status === "ok" ? system.value.data : undefined;
-  const error = [state, debug, health, system].map(r => r.error ||
+  const error = [debug, health, system].map(r => r.error ||
     (r.value?.status === "error" ? r.value.message : "")).find(Boolean);
 
-  return <>
-    {error && <p role="alert">{error}</p>}
-    <div style={{ fontVariantNumeric: "tabular-nums", lineHeight: 1.65 }}>
-      <strong>{polling ? `${polling.hz} Hz` : "Waiting for controller…"}</strong>
-      {polling && `　p50 ${polling.p50_us} μs　p99 ${polling.p99_us} μs`}
+  return <section>
+    <h2>Hardware self-test</h2>
+    <div className="df-grid">
+      <Isolation state={state} change={change} />
+      <UsbPolling detail />
+    </div>
+    {error && <small role="alert">{error}</small>}
+    <div>
+      <strong>{polling.hz} Hz</strong> · p50 {polling.p50_us} μs · p99 {polling.p99_us} μs
       <div>Overlay service · {status?.overlay ?? "unknown"}</div>
-      <div style={{ color: "#7DD3FC", marginTop: 10 }}>Bluetooth · {bt?.opus_version ?? "—"}</div>
+      <div className="df-link">Bluetooth · 4ch · {bt?.opus_version ?? "—"}</div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
         <span>0x31 · State　{bt?.packets_31 ?? "—"}</span>
         <span>0x32 · HD haptics　{bt?.packets_32 ?? "—"}</span>
@@ -40,54 +44,16 @@ function Overview() {
         <Check label={`hidraw · ${checks.hidraw_count}`} ok={checks.hidraw_count > 0} />
         <Check label="PipeWire" ok={checks.pipewire_online} />
         <Check label="acl-helper" ok={checks.acl_helper_present} />
+        <Check label="jspoll" ok={checks.jspoll_ready} />
         <Check label="USB audio sink" ok={checks.usb_sink_ready} />
       </div>
     </>}
-    <div style={row}>
-      <DialogButton onClick={() => void run(api.test("haptics_both"))}>Haptics Both</DialogButton>
-      <DialogButton onClick={() => void run(api.chime())}>Speaker Chime</DialogButton>
-      <DialogButton onClick={() => void run(api.test("triggers"))}>Trigger Pulse</DialogButton>
+    <div className="df-grid">
+      <DialogButton onClick={() => void run(api.test("haptics_both"))}>Test Pulse</DialogButton>
+      <DialogButton onClick={() => void run(api.chime())}>Test Speaker</DialogButton>
     </div>
-  </>;
-}
-
-function UsbPolling() {
-  const [sending, setSending] = useState(false);
-  const poll = useLive(api.pollInfo, !sending);
-  const info = poll.value?.status === "ok" ? poll.value.data : undefined;
-  const error = poll.error || (poll.value?.status === "error" && poll.value.message);
-  if (!info) return <p>{error || "Reading USB polling settings…"}</p>;
-
-  const enabled = info.active_module_jspoll === 1;
-  const busy = sending || info.pending;
-  async function toggle() {
-    setSending(true);
-    try {
-      const reply = await api.setUsbPolling(!enabled);
-      if (reply.status === "error") notify(reply.message);
-      else poll.setValue(reply);
-    } catch (err) {
-      notify(String(err));
-    } finally {
-      setSending(false);
-    }
-  }
-
-  return <>
-    <h4>USB polling{info.simulated && " · simulated"}</h4>
-    <div>Boot · usbhid.jspoll = {info.requested_boot_jspoll ?? "not set"}</div>
-    <div>Active module · jspoll = {info.active_module_jspoll ?? "unknown"}</div>
-    <div>Measured USB rate · {!info.wired ? "not wired" :
-      info.measured_hz ? `${info.measured_hz} Hz` : "waiting for reports"}</div>
-    <p>{info.simulated ? "Synthetic reports only. No system changes." :
-      "Changes the runtime module setting, not boot options. USB controllers may briefly reconnect."}</p>
-    {!info.can_toggle && <p>Runtime polling control is unavailable.</p>}
-    {(error || info.toggle_error) && <p role="alert">{error || info.toggle_error}</p>}
-    <DialogButton disabled={busy || !info.can_toggle || !!error || info.active_module_jspoll == null}
-      onClick={() => void toggle()}>
-      {busy ? "Applying…" : enabled ? "Disable" : "Enable"} Runtime USB 1000 Hz ⚡
-    </DialogButton>
-  </>;
+    <DialogButton onClick={() => showModal(<DiagnosticsModal />)}>View / Copy Diagnostic Report &amp; Logs</DialogButton>
+  </section>;
 }
 
 function Check({ label, ok }: { label: string; ok: boolean }) {
@@ -123,15 +89,24 @@ function Report() {
   if (error) return <p role="alert">{error}</p>;
   if (report.value?.status !== "ok") return <p>Fetching report…</p>;
   // Page long JSON lines with gamepad buttons instead of a mouse-only scroll area.
-  const lines = report.value.data.report.split("\n").flatMap(line => line.match(/.{1,54}/gu) ?? [""]);
+  const content = report.value.data.report;
+  const lines = content.split("\n").flatMap(line => line.match(/.{1,54}/gu) ?? [""]);
   const size = 12;
   const pages = Math.ceil(lines.length / size);
   return <>
     <h4>Privacy-safe report · {page + 1} / {pages}</h4>
-    <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 14, lineHeight: 1.4 }}>
+    <pre style={{ userSelect: "text", whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 14, lineHeight: 1.4 }}>
       {lines.slice(page * size, (page + 1) * size).join("\n")}
     </pre>
     <div style={row}>
+      <DialogButton onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(content);
+          notify("Report copied");
+        } catch {
+          notify("Clipboard unavailable · select the report text instead");
+        }
+      }}>Copy report</DialogButton>
       <DialogButton disabled={!page} onClick={() => setPage(page - 1)}>Previous</DialogButton>
       <DialogButton disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</DialogButton>
     </div>
@@ -139,18 +114,14 @@ function Report() {
 }
 
 export function DiagnosticsModal({ closeModal }: { closeModal?: () => void }) {
-  const [view, setView] = useState<"health" | "usb" | "log" | "report">("health");
+  const [view, setView] = useState<"log" | "report">("report");
   return <ModalRoot closeModal={closeModal} onCancel={closeModal}>
     <DialogHeader>DualFusion · Diagnostics</DialogHeader>
     <DialogBody>
       <div style={row}>
-        <DialogButton onClick={() => setView("health")}>Health & tests</DialogButton>
-        <DialogButton onClick={() => setView("usb")}>USB polling</DialogButton>
         <DialogButton onClick={() => setView("log")}>Control + input</DialogButton>
         <DialogButton onClick={() => setView("report")}>Fetch report</DialogButton>
       </div>
-      {view === "health" && <Overview />}
-      {view === "usb" && <UsbPolling />}
       {view === "log" && <OpsLog />}
       {view === "report" && <Report />}
       <DialogButton style={{ marginTop: 12 }} onClick={closeModal}>Close</DialogButton>

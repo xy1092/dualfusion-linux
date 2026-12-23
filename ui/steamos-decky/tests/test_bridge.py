@@ -125,7 +125,7 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         }
         public = {name for name, fn in inspect.getmembers(main.Plugin, inspect.iscoroutinefunction)
                   if not name.startswith("_")}
-        self.assertEqual(public, set(calls) | {"get_bt_debug", "get_daemon_health", "start_daemon"})
+        self.assertEqual(public, set(calls) | {"get_axes", "get_bt_debug", "get_daemon_health", "start_daemon"})
         for serial, (op, args) in enumerate(calls.items(), start=1):
             with self.subTest(op=op):
                 reply = await getattr(self.plugin, op)(*args.values())
@@ -220,6 +220,17 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         await self.plugin.set_triggers("global", False, left, right)
         self.assertEqual(self.requests[-1], dict(id=1, version="v1", op="set_triggers",
                                                  scope="global", sync=False, left=left, right=right))
+
+    async def test_axes_sample_only_from_telemetry(self):
+        sample = dict(lx=0, ly=128, rx=255, ry=64, l2=42, r2=200)
+        self.reply = lambda req: (
+            line({"topic": "bt_debug", "data": DEBUG})
+            + line({"topic": "telemetry", "data": sample})
+            + line({"id": req["id"], "status": "ok"})
+        )
+        self.assertEqual(await self.plugin.get_axes(), {"status": "ok", "data": sample})
+        self.assertEqual(self.requests, [dict(id=1, version="v1", op="subscribe",
+                                             topics=["telemetry"], telemetry_hz=10)])
 
     async def test_bt_subscription_both_orders_and_unrelated_events(self):
         for early in (False, True):

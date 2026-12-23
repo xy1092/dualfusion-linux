@@ -89,18 +89,26 @@ ShellRoot {
         running: true
         property int stage: 0
         property string savedId: ""
+        property var surface
+        function settled(state, w, h) {
+            return panel.pillState === state && surface.width === w && surface.height === h
+        }
         function visit(name) {
             panel.drawer = name
             if (!panel.currentPage?.item?.visible)
                 throw new Error("missing drawer " + name)
             console.log("drawer", name)
         }
-        function checkTab(page) {
-            // Run after a layout pass, not in the same tick that selected the tab.
-            const bottom = Math.max(...Array.from(page.children).filter(c => c.visible).map(c => c.y + c.height))
+        function viewportFor(page) {
             let viewport = page.parent
             while (viewport && !(viewport instanceof Flickable))
                 viewport = viewport.parent
+            return viewport
+        }
+        function checkTab(page) {
+            // Run after a layout pass, not in the same tick that selected the tab.
+            const bottom = Math.max(...Array.from(page.children).filter(c => c.visible).map(c => c.y + c.height))
+            const viewport = viewportFor(page)
             if (!viewport || bottom <= 0 || Math.abs(bottom - page.implicitHeight) > 1
                     || Math.abs(viewport.contentHeight - bottom) > 1 || !viewport.atYBeginning)
                 throw new Error("invalid tab geometry " + panel.drawer + ":" + page.tab)
@@ -136,13 +144,22 @@ ShellRoot {
             const ipc = panel.service
             const page = panel.currentPage?.item
             const profile = ipc.editingProfile
-            if (page && (!(page.width > 0) || page.width > 386))
-                throw new Error("drawer width " + panel.drawer + ": " + page.width)
+            if (page) {
+                // Past the old flyout width, fill the workspace minus the scrollbar gutter.
+                const viewport = viewportFor(page)
+                if (!viewport || page.width <= 422 || page.width !== viewport.width - 10)
+                    throw new Error("drawer width " + panel.drawer + ": " + page.width)
+            }
             switch (stage) {
             case 0:
                 if (!ipc.online || !profile || !ipc.systemHealth || !ipc.profiles.length) return
                 if (ipc.lowpassLimit !== 300) throw new Error("invalid A2H ceiling")
                 visit("mapping")
+                surface = panel.currentPage.item
+                while (surface && surface.objectName !== "keystone")
+                    surface = surface.parent
+                if (!surface || panel.pillEdge !== "top-right" || !panel.hoverPeekEnabled)
+                    throw new Error("missing pill or invalid defaults")
                 ipc.mode("keyboard")
                 ipc.applyDesktopPreset()
                 break
@@ -226,6 +243,10 @@ ShellRoot {
             case 15:
                 if (!ipc.appSettings.compact_mode || ipc.radial || ipc.fontDelta !== 1) return
                 checkTab(page)
+                if (!settled("hub", 920, 616)) throw new Error("hub size")
+                console.log("hub", surface.width, surface.height, "drawer", page.width)
+                page.pillSettings.hoverPeekEnabled = false
+                page.pillSettings.pillEdge = "left"
                 page.tab = 2
                 ipc.refreshAll()
                 break
@@ -309,6 +330,61 @@ ShellRoot {
             case 30:
                 if (ipc.globalTriggers) return
                 console.log("PASS hybrid + chord + split + swipe + gyro + Bow + opposite trigger + clear override")
+                panel.hide()
+                break
+            case 31:
+                if (!settled("rest", 58, 96)) return
+                panel.pillPinned = true
+                panel.peeking = true
+                break
+            case 32:
+                if (!settled("peek", 276, 456)) return
+                panel.pillPinned = false
+                break
+            case 33:
+                if (!settled("rest", 58, 96)) return
+                panel.pillEdge = "bottom"
+                break
+            case 34:
+                if (!settled("rest", 108, 48)) return
+                panel.pillPinned = true
+                panel.peeking = true
+                break
+            case 35:
+                if (!settled("peek", 476, 276)) return
+                panel.hide()
+                panel.pillPinned = false
+                ipc.control("mock_radial", { open: true })
+                break
+            case 36:
+                if (!panel.compassLink || !settled("rest", 108, 48)) return
+                ipc.control("mock_stick", { stick: "right", x: 128, y: 0 })
+                break
+            case 37:
+                if (ipc.radial?.highlighted_sector !== "xbox360") return
+                ipc.control("mock_stick", { stick: "right", x: 128, y: 128 })
+                break
+            case 38:
+                if (panel.compassLink || !settled("toast", 320, 56)) return
+                if (!panel.toastText.startsWith("Xbox 360 · ") || !panel.toastText.endsWith(" Hz"))
+                    throw new Error("compass confirmation " + panel.toastText)
+                break
+            case 39:
+                if (!settled("rest", 108, 48)) return
+                ipc.send("set_mic_mute", { muted: true, target: "controller" })
+                break
+            case 40:
+                if (!settled("toast", 320, 56) || panel.toastKind !== "mic") return
+                panel.hide()
+                ipc.saveForeground()
+                break
+            case 41:
+                if (ipc.profiles.length < 2) return
+                ipc.selectProfile(ipc.profiles.find(p => !p.is_global).id)
+                break
+            case 42:
+                if (panel.toastKind !== "profile" || !settled("toast", 320, 56)) return
+                console.log("PASS Keystone hub + side and horizontal peeks + pin + compass commit + toast expiry + mic + profile")
                 console.log("PASS full Panel.qml + six drawers + HUD + radial + grouped logs + compact + repeated R1 remap")
                 Qt.quit()
             }
@@ -317,7 +393,7 @@ ShellRoot {
     }
     Timer {
         running: true
-        interval: 10000
+        interval: 16000
         onTriggered: { console.error("timeout", runner.stage, panel.drawer, panel.service.notice); Qt.quit() }
     }
 }
@@ -329,11 +405,17 @@ ShellRoot {
     daemon = subprocess.Popen([binary, "--mock", "--socket", path / "dualfusion.sock"], cwd=tmp, env=env)
     try:
         result = subprocess.run(["qs", "--no-color", "-p", tmp], cwd=tmp, env=env, text=True,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=15)
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=21)
         print(result.stdout)
         result.check_returncode()
         assert daemon.poll() is None and "PASS full Panel.qml" in result.stdout
+        prefs = (path / "dualfusion-pill.ini").read_text()
+        assert "pillEdge=bottom" in prefs and "hoverPeekEnabled=false" in prefs
+        print("PASS local pill settings")
         assert not re.search(r"ERROR:|unavailable|Invalid property|ReferenceError|TypeError|\b(?:WARN|ERROR)[: ]", result.stdout)
+    except subprocess.TimeoutExpired as error:
+        print((error.stdout or b"").decode(errors="replace"))
+        raise
     finally:
         daemon.terminate()
         daemon.wait(timeout=5)

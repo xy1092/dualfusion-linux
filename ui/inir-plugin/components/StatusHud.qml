@@ -10,7 +10,8 @@ PanelWindow { // qmllint disable uncreatable-type
     id: root
     required property var service
     readonly property string placement: service.appSettings.hud_anchor
-    readonly property bool allowed: service.appSettings.hud_enabled && service.online
+    property bool suppressed: false
+    readonly property bool allowed: service.appSettings.hud_enabled && service.online && !suppressed
 
     visible: allowed && (expiry.running || toast.opacity > 0)
     WlrLayershell.layer: WlrLayer.Overlay

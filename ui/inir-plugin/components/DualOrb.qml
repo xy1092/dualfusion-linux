@@ -8,6 +8,7 @@ import "Modes.js" as Modes
 Item {
     id: root
     required property var service
+    property bool showArc: true
     signal inspect()
     implicitHeight: 164
     readonly property var stateData: service.snapshot
@@ -277,6 +278,7 @@ Item {
     Item {
         anchors.right: parent.right
         y: 6
+        visible: root.showArc
         width: 98
         height: 150
         ProtocolArc {

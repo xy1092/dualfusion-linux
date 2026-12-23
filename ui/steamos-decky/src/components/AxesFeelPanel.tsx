@@ -1,99 +1,53 @@
-import { ButtonItem, PanelSection, PanelSectionRow, SliderField, ToggleField } from "@decky/ui";
-import { api, type Change, type Profile, type ProfilePatch } from "../bridge";
+import { DialogButton } from "@decky/ui";
+import { api, type Axes } from "../bridge";
 import { useSliderPatch } from "../useSliderPatch";
 import { Choice } from "./Choice";
-import { NativeTriggerToggle } from "./NativeTriggerToggle";
+import { Slider, Switch, type ProfileProps } from "./Controls";
+import { CurveGraph, magnitude } from "./CurveGraph";
 
-interface Props {
-  profile: Profile;
-  change: Change;
-}
-
-function StickControls({ profile, change, side }: Props & { side: "left_stick" | "right_stick" }) {
-  const name = side === "left_stick" ? "Left" : "Right";
-  const { curve, deadzone } = profile[side];
+export function AxesFeelPanel({ profile, change, axes }: ProfileProps & { axes?: Axes }) {
   const { draft, adjust } = useSliderPatch(profile.id, change);
-
+  const gyro = profile.gyro;
   return <>
-    <Choice label={name + " stick curve"} value={typeof curve === "string" ? curve : undefined}
-      fallback={typeof curve === "object" ? `Custom · ${curve.Custom.toFixed(2)}` : undefined}
-      options={{ Linear: "Linear", Precision: "Precision", Dynamic: "Dynamic", Aggressive: "Aggressive" }}
-      onChange={value => void change(api.profilePatch({ [side]: { curve: value } }, profile.id))} />
-    <PanelSectionRow>
-      <SliderField label={name + " deadzone"} min={0} max={50} step={1} showValue valueSuffix="%"
-        value={Math.round((draft?.[side]?.deadzone ?? deadzone) * 100)}
-        onChange={percent => adjust({ [side]: { deadzone: percent / 100 } })} />
-    </PanelSectionRow>
-  </>;
-}
-
-export function AxesFeelPanel({ profile, change }: Props) {
-  const patch = (fields: ProfilePatch) => void change(api.profilePatch(fields, profile.id));
-  const { draft, adjust } = useSliderPatch(profile.id, change);
-  const impulse = profile.xbox_impulse_triggers ?? true;
-  const light = profile.lightbar_mode;
-  return <>
-    <PanelSection title="Sticks & rapid trigger">
-      <StickControls profile={profile} change={change} side="left_stick" />
-      <StickControls profile={profile} change={change} side="right_stick" />
-      {(["l2_trigger", "r2_trigger"] as const).map(side => <PanelSectionRow key={side}>
-        <ToggleField label={side === "l2_trigger" ? "L2 Rapid Trigger" : "R2 Rapid Trigger"}
-          checked={profile[side].rapid_trigger !== null}
-          onChange={enabled => patch({ [side]: { rapid_trigger: enabled ? Math.round(255 * 0.05) : null } })} />
-      </PanelSectionRow>)}
-      <PanelSectionRow>
-        <ToggleField label="Emulate DualSense Edge (0DF2)" checked={profile.edge_persona ?? false}
-          description="Expose Virtual DS5 as DualSense Edge for modded paddles & Edge bindings."
-          onChange={edge_persona => patch({ edge_persona })} />
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ToggleField label="Xbox Impulse Triggers (Series X|S)" checked={impulse}
-          description="In Xbox mode, turn off for compatibility with Xbox 360-only games."
-          onChange={xbox_impulse_triggers => patch({ xbox_impulse_triggers })} />
-      </PanelSectionRow>
-      {impulse && <PanelSectionRow>
-        <SliderField label="Impulse trigger strength" min={0} max={100} step={1} showValue valueSuffix="%"
-          value={draft?.xbox_impulse_strength ?? profile.xbox_impulse_strength ?? 100}
-          onChange={xbox_impulse_strength => adjust({ xbox_impulse_strength })} />
-      </PanelSectionRow>}
-      <NativeTriggerToggle profile={profile} change={change} />
-    </PanelSection>
-    <PanelSection title="Gyro & feel">
-      <Choice label="Gyro mode" value={profile.gyro.mode}
-        options={{ Off: "Off", RightStick: "Right stick", Mouse: "Mouse", FlickStick: "Flick Stick" }}
-        onChange={mode => patch({ gyro: { mode } })} />
-      <Choice label="Gyro activation" value={profile.gyro.activation}
+    <div className="df-grid df-cards">
+      {(["left_stick", "right_stick"] as const).map(side => {
+        const left = side === "left_stick";
+        const stick = { ...profile[side], ...draft?.[side] };
+        const curve = stick.curve;
+        const input = axes && (left ? magnitude(axes.lx, axes.ly) : magnitude(axes.rx, axes.ry));
+        return <section key={side}>
+          <h2>{left ? "Left Stick" : "Right Stick"}</h2>
+          <CurveGraph kind="stick" stick={stick} input={input} />
+          <Choice label="Curve preset" value={typeof curve === "object" ? "Custom" : curve}
+            options={{ Linear: "Linear", Precision: "Precision", Dynamic: "S-Curve", Aggressive: "Aggressive", Custom: "Custom" }}
+            onChange={preset => adjust({ [side]: { curve: preset === "Custom" ? { Custom: 1.5 } : preset } })} />
+          <Slider label="Deadzone" max={50} value={Math.round(stick.deadzone * 100)}
+            onChange={v => adjust({ [side]: { deadzone: v / 100 } })} />
+          <Slider label="Anti-deadzone" value={Math.round(stick.anti_deadzone * 100)}
+            onChange={v => adjust({ [side]: { anti_deadzone: v / 100 } })} />
+          {typeof curve === "object" && <Slider label="Custom Exponent" min={0.1} max={8} step={0.1}
+            suffix="" value={curve.Custom} onChange={Custom => adjust({ [side]: { curve: { Custom } } })} />}
+        </section>;
+      })}
+    </div>
+    <section className="df-deck df-gyro">
+      <Switch label="Swap Sticks" checked={profile.swap_sticks}
+        onChange={swap_sticks => void change(api.profilePatch({ swap_sticks }, profile.id))} />
+      <Choice label="Gyro mode" value={gyro.mode}
+        options={{ Off: "Off", RightStick: "Stick Gyro", Mouse: "Gyro Mouse", FlickStick: "Flick Stick" }}
+        onChange={mode => void change(api.profilePatch({ gyro: { mode } }, profile.id))} />
+      <Slider label="Sensitivity" min={0.1} max={10} step={0.1} suffix="×"
+        value={draft?.gyro?.sensitivity ?? gyro.sensitivity} onChange={sensitivity => adjust({ gyro: { sensitivity } })} />
+      <Choice label="Activation" value={gyro.activation}
         options={{ Always: "Always", HoldL2: "Hold L2", HoldR2: "Hold R2", HoldTouch: "Hold touchpad",
-          HoldTouchLeft: "Hold left touchpad", HoldTouchRight: "Hold right touchpad",
-          ToggleMute: "Toggle with Mute" }}
-        onChange={activation => patch({ gyro: { activation } })} />
-      <Choice label="Gyro trigger mode" value={profile.gyro.trigger_mode}
-        options={{ Hold: "Hold", Suppress: "Suppress while held", Toggle: "Toggle", Always: "Always" }}
-        onChange={trigger_mode => patch({ gyro: { trigger_mode } })} />
-      <PanelSectionRow>
-        <ButtonItem layout="below" description="Hold the controller still."
-          onClick={() => void change(api.calibrateGyro(false), "Gyro calibrated")}>Calibrate gyro</ButtonItem>
-      </PanelSectionRow>
-      <Choice label="Touchpad" value={profile.touchpad.mode}
-        options={{ Native: "Native", Mouse: "Mouse", DialScroll: "Dial scroll" }}
-        onChange={mode => patch({ touchpad: { mode } })} />
-      <PanelSectionRow>
-        <ToggleField label="Split touchpad click" checked={profile.touchpad.touch_split_click}
-          onChange={touch_split_click => patch({ touchpad: { touch_split_click } })} />
-      </PanelSectionRow>
-      <Choice label="Guide method" value={profile.guide_method}
-        options={{ Auto: "Auto", Native: "Native", Disabled: "Disabled" }}
-        onChange={guide_method => patch({ guide_method })} />
-      <Choice label="Lightbar" value={typeof light === "string" ? light : undefined} fallback="Custom RGB"
-        options={{ Off: "Off", Blue: "Blue", Emerald: "Emerald", Purple: "Purple", Red: "Red",
-          BatteryGradient: "Battery gradient" }}
-        onChange={lightbar_mode => patch({ lightbar_mode })} />
-      <PanelSectionRow>
-        <ButtonItem layout="below" description="Replace keyboard bindings and enable touchpad mouse."
-          onClick={() => void change(api.desktopPreset(profile.id), "Desktop preset applied")}>
-          Desktop keyboard & mouse
-        </ButtonItem>
-      </PanelSectionRow>
-    </PanelSection>
+          HoldTouchLeft: "Hold left touchpad", HoldTouchRight: "Hold right touchpad", ToggleMute: "Toggle Mute" }}
+        onChange={activation => void change(api.profilePatch({ gyro: { activation } }, profile.id))} />
+      <Choice label="Gate" value={gyro.trigger_mode}
+        options={{ Hold: "Hold", Suppress: "Suppress", Toggle: "Toggle", Always: "Always" }}
+        onChange={trigger_mode => void change(api.profilePatch({ gyro: { trigger_mode } }, profile.id))} />
+      <DialogButton onClick={() => void change(api.calibrateGyro(false), "Gyro calibrated")}>
+        Calibrate gyro · hold still
+      </DialogButton>
+    </section>
   </>;
 }

@@ -65,7 +65,15 @@ Scope {
                   virtual_ds5: t("虚拟 DS5", "Virtual DS5"), xbox360: "Xbox 360", ds4: "DualShock 4" })[key] ?? key
     }
 
+    readonly property string profileLabel: {
+        const id = snapshot?.active_profile_id
+        if (!id || id === "global")
+            return t("全局默认", "Global")
+        return profiles.find(profile => profile.id === id)?.name || id
+    }
+
     signal quickRemapRequested()
+    signal pillNotification(string kind)
 
     signal diagReportReady(string report)
     signal pulse()
@@ -207,16 +215,25 @@ Scope {
 
     function announce(next: var): void {
         const changes = []
-        if (snapshot.effective_mode !== next.effective_mode)
+        let kind = ""
+        if (snapshot.effective_mode !== next.effective_mode) {
+            kind = "mode"
             changes.push(modeName(next.effective_mode))
+        }
         if (snapshot.paused !== next.paused)
             changes.push(next.paused ? t("输出已暂停", "Output paused") : t("输出已恢复", "Output resumed"))
-        if (snapshot.muted !== next.muted)
+        if (snapshot.muted !== next.muted) {
+            kind = kind || "mic"
             changes.push(next.muted ? t("麦克风已静音", "Mic muted") : t("麦克风已开启", "Mic on"))
-        if (snapshot.active_profile_id !== next.active_profile_id)
+        }
+        if (snapshot.active_profile_id !== next.active_profile_id) {
+            kind = kind || "profile"
             changes.push(t("方案已切换", "Profile switched"))
+        }
         if (!changes.length)
             return
+        if (kind)
+            pillNotification(kind)
         hudTitle = changes.join(" · ")
         hudDetail = next.active_profile_id ?? ""
         hudAccent = accentColor

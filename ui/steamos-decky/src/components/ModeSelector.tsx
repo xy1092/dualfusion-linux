@@ -1,27 +1,17 @@
-import { DropdownItem, PanelSectionRow, ToggleField } from "@decky/ui";
-import { api, modes, type Change, type Snapshot } from "../bridge";
-
-const options = Object.entries(modes).map(([data, mode]) => ({
-  data, label: <span><span style={{ color: mode.color }}>{mode.glyph}</span>　{mode.label}</span>,
-}));
+import { DialogButton } from "@decky/ui";
+import { api, modes, type Change, type Mode, type Snapshot } from "../bridge";
 
 export function ModeSelector({ state, change }: { state: Snapshot; change: Change }) {
-  return <>
-    <PanelSectionRow>
-      <DropdownItem label="Output" layout="below" rgOptions={options} selectedOption={state.effective_mode}
-        description={`USB · ${modes[state.wired_mode].label}   /   BT · ${modes[state.bt_mode].label}`}
-        onChange={({ data }) => void change(api.mode(data, state.transport ?? "auto"))} />
-    </PanelSectionRow>
-    <PanelSectionRow>
-      <ToggleField label="Pause mapping" checked={state.paused}
-        onChange={value => void change(api.pause(value))} />
-    </PanelSectionRow>
-    <PanelSectionRow>
-      <ToggleField label="Hide physical controller" checked={state.hide_physical}
-        description={state.hide_physical && state.isolation_degraded
-          ? "Partial isolation (evdev only). Games may still see the physical controller."
-          : "Prevent double input in virtual modes."}
-        onChange={value => void change(api.hide(value))} />
-    </PanelSectionRow>
-  </>;
+  return <div className="df-modes">
+    {(Object.keys(modes) as Mode[]).map(mode => {
+      const { color, label, glyph } = modes[mode];
+      const active = state.effective_mode === mode;
+      return <DialogButton key={mode} style={{
+        borderColor: color, background: active ? color + "38" : "#222630",
+        boxShadow: active ? "0 0 12px " + color + "66" : "none",
+      }} onClick={() => void change(api.mode(mode, state.transport ?? "auto"))}>
+        <span style={{ color }}>{glyph}</span>{label}
+      </DialogButton>;
+    })}
+  </div>;
 }

@@ -142,6 +142,9 @@ class Plugin:
             return {**_error("start_failed", "Check the DualFusion user service"), "hint": START_HINT}
         return await self.get_state()
 
+    async def get_axes(self):
+        return await self._rpc("subscribe", topic="telemetry", topics=["telemetry"], telemetry_hz=10)
+
     async def get_bt_debug(self):
         return await self._rpc("subscribe", topic="bt_debug", topics=["bt_debug"], telemetry_hz=1)
 

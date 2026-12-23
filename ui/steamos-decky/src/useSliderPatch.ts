@@ -12,8 +12,10 @@ export function useSliderPatch(profileId: string, change: Change) {
   function adjust(fields: ProfilePatch) {
     const previous = pending.current?.patch;
     const patch = { ...previous, ...fields };
-    if (fields.audio_to_haptics) {
+    if (fields.audio_to_haptics)
       patch.audio_to_haptics = { ...previous?.audio_to_haptics, ...fields.audio_to_haptics };
+    for (const side of ["left_stick", "right_stick"] as const) {
+      if (fields[side]) patch[side] = { ...previous?.[side], ...fields[side] };
     }
     setDraft(patch);
     clearTimeout(timer.current);

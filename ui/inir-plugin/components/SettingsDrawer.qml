@@ -8,6 +8,7 @@ import "Modes.js" as Modes
 ColumnLayout {
     id: root
     required property var service
+    required property var pillSettings
     property int tab: 0
     readonly property var prefs: service.appSettings
     readonly property var health: service.systemHealth
@@ -269,6 +270,31 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: root.tab === 1
         spacing: 7
+        Caption { text: root.service.t("药丸停靠位置", "Pill edge") }
+        RowLayout {
+            uniformCellSizes: true
+            Repeater {
+                model: [
+                    [root.service.t("右上", "Top right"), "top-right"],
+                    [root.service.t("顶中", "Top"), "top"],
+                    [root.service.t("底中", "Bottom"), "bottom"],
+                    [root.service.t("左中", "Left"), "left"],
+                    [root.service.t("右中", "Right"), "right"]
+                ]
+                delegate: Chip {
+                    required property var modelData
+                    text: modelData[0]
+                    active: root.pillSettings.pillEdge === modelData[1]
+                    onClicked: root.pillSettings.pillEdge = modelData[1]
+                }
+            }
+        }
+        Chip {
+            active: root.pillSettings.hoverPeekEnabled
+            text: root.service.t("悬停快控", "Hover peek")
+                  + (active ? root.service.t("  ·  开", "  ·  On") : root.service.t("  ·  关", "  ·  Off"))
+            onClicked: root.pillSettings.hoverPeekEnabled = !active
+        }
         Toggle { label: root.service.t("紧凑主面板模式", "Compact panel"); field: "compact_mode" }
         Options {
             label: root.service.t("卡片材质", "Surface")

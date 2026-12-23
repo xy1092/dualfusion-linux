@@ -14,17 +14,20 @@ RowLayout {
     property string autoText: "跟随"
     property color accent: "#DDB898"
     signal commit(real amount)
-    spacing: 10
+    readonly property alias dragging: slider.pressed
+    property bool compact: false
+    spacing: compact ? 4 : 10
 
     Text {
         text: root.label
-        Layout.preferredWidth: 62
-        font.pixelSize: 13
+        Layout.preferredWidth: root.compact ? 52 : 62
+        font.pixelSize: root.compact ? 12 : 13
         color: "#D4D7DF"
     }
     Slider {
         id: slider
         Layout.fillWidth: true
+        Layout.minimumWidth: 34
         Accessible.name: root.label
         to: root.maximum
         stepSize: root.step
@@ -83,10 +86,10 @@ RowLayout {
     Text {
         text: !slider.pressed && root.current < 0 ? root.autoText
               : slider.value.toFixed(root.step < 1 ? 2 : 0) + root.unit
-        Layout.preferredWidth: 48
+        Layout.preferredWidth: root.compact ? 38 : 48
         horizontalAlignment: Text.AlignRight
         color: "#F1F5F9"
-        font.pixelSize: 13
+        font.pixelSize: root.compact ? 12 : 13
         font.weight: Font.Medium
     }
 }

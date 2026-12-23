@@ -2,11 +2,11 @@ import { callable, toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 
 export const modes = {
-  direct: { label: "Direct", color: "#38BDF8", glyph: "◎" },
-  xbox360: { label: "Xbox 360", color: "#10B981", glyph: "A" },
-  ds4: { label: "DS4", color: "#F43F5E", glyph: "○" },
-  keyboard: { label: "Keyboard", color: "#F59E0B", glyph: "K" },
-  virtual_ds5: { label: "Virtual DS5", color: "#6366F1", glyph: "△" },
+  xbox360: { label: "Xbox", color: "#28C76F", glyph: "A" },
+  direct: { label: "Direct", color: "#2DD4BF", glyph: "◎" },
+  virtual_ds5: { label: "DS5", color: "#5B6EF5", glyph: "△" },
+  keyboard: { label: "Keys", color: "#D9822B", glyph: "K" },
+  ds4: { label: "DS4", color: "#E04F7B", glyph: "○" },
 };
 export type Mode = keyof typeof modes;
 export type Transport = "usb" | "bluetooth";
@@ -70,11 +70,25 @@ export interface AppSettings {
 }
 
 export interface ProfileSummary { id: string; name: string; is_global: boolean }
-interface Stick {
+export interface Axes {
+  lx: number; ly: number; rx: number; ry: number; l2: number; r2: number;
+}
+interface Binding {
+  base: number | null;
+  hybrid_key: unknown;
+}
+interface Trigger {
+  hair_trigger: number | null;
+  rapid_trigger: number | null;
+}
+export interface Stick {
   curve: "Linear" | "Precision" | "Dynamic" | "Aggressive" | { Custom: number };
   deadzone: number;
+  anti_deadzone: number;
+  outer_deadzone: number;
 }
 interface Gyro {
+  sensitivity: number;
   mode: "Off" | "RightStick" | "Mouse" | "FlickStick";
   activation: "Always" | "HoldL2" | "HoldR2" | "HoldTouch" | "HoldTouchLeft" | "HoldTouchRight" | "ToggleMute";
   trigger_mode: "Hold" | "Suppress" | "Toggle" | "Always";
@@ -83,8 +97,10 @@ interface Gyro {
 export interface Profile extends ProfileSummary {
   left_stick: Stick;
   right_stick: Stick;
-  l2_trigger: { rapid_trigger: number | null };
-  r2_trigger: { rapid_trigger: number | null };
+  swap_sticks: boolean;
+  button_map: { bindings: Binding[] };
+  l2_trigger: Trigger;
+  r2_trigger: Trigger;
   gyro: Gyro;
   touchpad: { mode: "Native" | "Mouse" | "DialScroll"; touch_split_click: boolean };
   guide_method: "Auto" | "Native" | "Disabled";
@@ -99,8 +115,10 @@ export interface Profile extends ProfileSummary {
 export interface ProfilePatch {
   left_stick?: Partial<Stick>;
   right_stick?: Partial<Stick>;
-  l2_trigger?: Profile["l2_trigger"];
-  r2_trigger?: Profile["r2_trigger"];
+  swap_sticks?: boolean;
+  button_map?: Profile["button_map"];
+  l2_trigger?: Partial<Trigger>;
+  r2_trigger?: Partial<Trigger>;
   gyro?: Partial<Gyro>;
   touchpad?: Partial<Profile["touchpad"]>;
   guide_method?: Profile["guide_method"];
@@ -164,6 +182,7 @@ function method<Args extends unknown[], Result = Ok>(name: string) {
 }
 
 export const api = {
+  axes: method<[], Data<Axes>>("get_axes"),
   state: method<[], State>("get_state"),
   getControlMeta: method<[], Data<ControlMeta>>("get_control_meta"),
   pollInfo: method<[], Data<PollInfo>>("poll_info"),
