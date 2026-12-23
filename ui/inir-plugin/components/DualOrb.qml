@@ -9,6 +9,7 @@ Item {
     id: root
     required property var service
     property bool showArc: true
+    property color cutoutColor: "#181A21"
     signal inspect()
     implicitHeight: 164
     readonly property var stateData: service.snapshot
@@ -68,6 +69,7 @@ Item {
             // Outer 270° battery gauge arc
             Canvas {
                 anchors.fill: parent
+                antialiasing: true
                 readonly property real progress: input.level
                 readonly property color tint: root.paused ? Modes.slate : root.edge ? "#C084FC" : "#60A5FA"
                 readonly property bool connected: root.present
@@ -95,21 +97,43 @@ Item {
                 }
             }
 
-            Rectangle {
+            Canvas {
                 anchors.centerIn: parent
                 width: 82
                 height: 82
-                radius: 41
-                color: root.present ? "transparent" : "#25272F"
-                border.width: root.present ? 0 : 2
-                border.color: "#4C5261"
-                gradient: root.present ? filledGrad : null
-
-                Gradient {
-                    id: filledGrad
-                    GradientStop { position: 0.0; color: Qt.lighter(root.inputColor, 1.18) }
-                    GradientStop { position: 0.62; color: root.inputColor }
-                    GradientStop { position: 1.0; color: Qt.darker(root.inputColor, 1.32) }
+                antialiasing: true
+                readonly property color tint: root.inputColor
+                readonly property bool connected: root.present
+                onTintChanged: requestPaint()
+                onConnectedChanged: requestPaint()
+                Component.onCompleted: requestPaint()
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.reset()
+                    const cx = width / 2
+                    const cy = height / 2
+                    ctx.beginPath()
+                    ctx.arc(cx, cy, 40, 0, Math.PI * 2)
+                    if (connected) {
+                        const gloss = ctx.createRadialGradient(cx - 12, cy - 16, 4, cx, cy, 46)
+                        gloss.addColorStop(0, Qt.lighter(tint, 1.24))
+                        gloss.addColorStop(0.60, tint)
+                        gloss.addColorStop(1, Qt.darker(tint, 1.36))
+                        ctx.fillStyle = gloss
+                        ctx.fill()
+                        ctx.lineWidth = 1
+                        ctx.strokeStyle = "#30FFFFFF"
+                        ctx.stroke()
+                    } else {
+                        const idle = ctx.createRadialGradient(cx - 10, cy - 14, 4, cx, cy, 44)
+                        idle.addColorStop(0, "#2C303B")
+                        idle.addColorStop(1, "#1F222A")
+                        ctx.fillStyle = idle
+                        ctx.fill()
+                        ctx.lineWidth = 2
+                        ctx.strokeStyle = "#4C5261"
+                        ctx.stroke()
+                    }
                 }
 
                 Text {
@@ -175,13 +199,13 @@ Item {
                 easing.type: Easing.InOutCubic
             }
 
-            // Cutout rim separating front orb from back orb cleanly
+            // Cutout rim separating front orb from back orb cleanly (matches active card surface)
             Rectangle {
                 anchors.centerIn: parent
                 width: 92
                 height: 92
                 radius: 46
-                color: "#1E2025"
+                color: root.cutoutColor
             }
 
             Ripple { border.color: root.outputColor }
@@ -189,6 +213,7 @@ Item {
             Canvas {
                 id: orbCanvas
                 anchors.fill: parent
+                antialiasing: true
                 opacity: root.present ? 1.0 : 0.78
                 readonly property var protocol: output.phase < 0.5 ? output.previous : output.shown
                 readonly property color tint: root.paused ? Modes.slate : protocol.color

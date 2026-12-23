@@ -28,13 +28,13 @@ GridLayout {
         Layout.row: 0
         Layout.column: root.portrait ? 0 : 1
         Layout.fillWidth: true
-        Layout.preferredHeight: root.rail ? 164 : 134
+        Layout.preferredHeight: 164
         DualOrb {
             anchors.centerIn: parent
-            width: parent.width / scale
-            scale: root.rail ? 1 : 0.82
+            width: parent.width
             service: root.service
             showArc: false
+            cutoutColor: root.rail ? "#1E2025" : "#181A21"
             onInspect: root.navigate("diagnostics")
         }
     }

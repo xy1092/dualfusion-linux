@@ -421,7 +421,7 @@ Scope {
                 id: peekView
                 name: "peek"
                 width: root.vertical ? 276 : 476
-                height: root.vertical ? 456 : 276
+                height: root.vertical ? 484 : 304
                 KeystonePeek {
                     id: peek
                     anchors.centerIn: parent

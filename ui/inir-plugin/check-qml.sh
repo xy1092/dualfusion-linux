@@ -346,7 +346,7 @@ ShellRoot {
                 panel.peeking = true
                 break
             case 34:
-                if (!settled("peek", 276, 456)) return
+                if (!settled("peek", 276, 484)) return
                 panel.pillPinned = false
                 break
             case 35:
@@ -364,7 +364,7 @@ ShellRoot {
                 panel.peeking = true
                 break
             case 38:
-                if (!settled("peek", 476, 276)) return
+                if (!settled("peek", 476, 304)) return
                 panel.hide()
                 panel.pillPinned = false
                 ipc.control("mock_radial", { open: true })
