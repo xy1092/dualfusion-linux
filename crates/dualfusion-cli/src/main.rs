@@ -14,6 +14,7 @@ const HELP: &str = "dualfusionctl [--socket PATH] COMMAND
   mute-target controller|default|NODE_NAME | audio-route speaker|headset
   mode direct|xbox360|ds4|keyboard|virtual-ds5 [usb|bluetooth|auto]
   pause | resume | hide on|off | edge-persona on|off | rumble 0..100 | speaker 0..100 | mute on|off
+  xbox-impulse on|off [--strength 0..100]
   a2h on|off [--gain GAIN] [--lowpass-hz HZ] [--highpass-hz HZ]
              [--threshold 0..1] [--stereo-separation 0..1]
   test haptics-left|haptics-right|haptics-both|speaker|trigger
@@ -33,6 +34,13 @@ fn toggle(s: &str) -> Result<bool, &'static str> {
 }
 fn byte(s: &str) -> Result<u8, &'static str> {
     s.parse().map_err(|_| "expected 0..255")
+}
+fn percent(s: &str) -> Result<u8, &'static str> {
+    let value = byte(s)?;
+    if value > 100 {
+        return Err("percent exceeds 100");
+    }
+    Ok(value)
 }
 fn command(args: &[&str]) -> Result<Value, &'static str> {
     let mut v = match args {
@@ -73,12 +81,16 @@ fn command(args: &[&str]) -> Result<Value, &'static str> {
         }
         ["pause"] | ["resume"] => json!({"op":"set_paused","paused":args[0]=="pause"}),
         ["edge-persona", t] => json!({"op":"profile_patch","patch":{"edge_persona":toggle(t)?}}),
+        ["xbox-impulse", t] | ["xbox-impulse", t, "--strength", _] => {
+            let mut patch = json!({"xbox_impulse_triggers": toggle(t)?});
+            if let Some(s) = args.get(3) {
+                patch["xbox_impulse_strength"] = percent(s)?.into();
+            }
+            json!({"op":"profile_patch", "patch":patch})
+        }
         ["hide", t] => json!({"op":"set_hide_physical","enabled":toggle(t)?}),
         ["rumble" | "speaker", s] => {
-            let percent = byte(s)?;
-            if percent > 100 {
-                return Err("percent exceeds 100");
-            }
+            let percent = percent(s)?;
             let op = if args[0] == "rumble" {
                 "set_rumble"
             } else {
@@ -297,6 +309,23 @@ mod tests {
         assert!(command(&["profile", "delete"]).is_err());
         assert!(command(&["profile", "reset", "a", "b"]).is_err());
         assert!(command(&["ops-log", "--other"]).is_err());
+    }
+
+    #[test]
+    fn xbox_impulse_patch_preserves_omitted_strength() {
+        assert_eq!(
+            command(&["xbox-impulse", "off"]).unwrap()["patch"],
+            json!({"xbox_impulse_triggers":false})
+        );
+        let request = command(&["xbox-impulse", "on", "--strength", "100"]).unwrap();
+        assert_eq!(request["op"], "profile_patch");
+        assert_eq!(
+            request["patch"],
+            json!({"xbox_impulse_triggers":true,"xbox_impulse_strength":100})
+        );
+        assert!(command(&["xbox-impulse", "on", "--strength", "101"]).is_err());
+        assert!(command(&["xbox-impulse", "on", "--strength"]).is_err());
+        assert!(command(&["xbox-impulse", "bad"]).is_err());
     }
 
     #[test]

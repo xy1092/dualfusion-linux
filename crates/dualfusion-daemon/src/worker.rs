@@ -1,7 +1,7 @@
 //! One reader/mapper/writer owns all device handles. Neither subscriber
 //! backpressure nor IPC serialization reaches this thread.
 use crate::{
-    devices::{Devices, Diagnostics, LocalOutput},
+    devices::{Devices, Diagnostics, EndpointTarget, LocalOutput},
     linux::{
         hidraw::{Device, Identity},
         rt,
@@ -319,7 +319,8 @@ impl Input {
         let mut local = LocalOutput {
             paused: self.paused,
             percent: p.rumble_percent,
-            manual_triggers: mode != OutputMode::VirtualDs5
+            manual_triggers: !(mode == OutputMode::VirtualDs5
+                || (mode == OutputMode::Xbox360 && p.xbox_impulse_triggers))
                 || p.override_native_triggers
                 || self.engine.global_triggers.is_some(),
             ..Default::default()
@@ -508,14 +509,17 @@ pub fn run(bus: Arc<Bus>, profile: Profile, mock: bool, no_acl: bool) {
                     || matches!(p.gyro.mode, GyroMode::Mouse | GyroMode::FlickStick)));
         let before = input.diag.endpoint_status();
         dev.configure(
-            p.mode(id.transport),
-            p.edge_persona,
-            input.engine.hide_physical,
-            pointer,
+            EndpointTarget {
+                mode: p.mode(id.transport),
+                edge_persona: p.edge_persona,
+                xbox_impulse_triggers: p.xbox_impulse_triggers,
+                hide: input.engine.hide_physical,
+                pointer,
+            },
             now,
             &mut input.diag,
         );
-        dev.feedback(input.paused, now / 1000, &mut input.diag);
+        dev.feedback(input.paused, now, p.xbox_impulse_strength, &mut input.diag);
         match dev.read() {
             Ok(Some(raw)) => input.frame(&bus, id, raw, start.elapsed().as_micros() as u64),
             Ok(None) => {

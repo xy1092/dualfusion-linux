@@ -12,6 +12,7 @@ let
     ACTION=="remove", GOTO="dualfusion_end"
     SUBSYSTEM=="misc", KERNEL=="uhid|uinput", GROUP:="dualfusion", MODE:="0660"
     SUBSYSTEM!="hidraw", GOTO="dualfusion_end"
+    KERNELS=="0005:045E:0B13.*", GROUP:="dualfusion", MODE:="0660", TAG+="uaccess"
     ATTRS{phys}=="dualfusion/*", GOTO="dualfusion_end"
     KERNELS=="000[35]:054C:0CE6.*|000[35]:054C:0DF2.*", GROUP:="dualfusion", MODE:="0660", TAG+="uaccess"
     LABEL="dualfusion_end"

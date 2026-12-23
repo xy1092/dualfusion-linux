@@ -93,11 +93,13 @@ ShellRoot {
                 stage++
             } else if (stage === 5 && !ipc.pollingBusy && ipc.pollInfo.active_module_jspoll === 0
                        && peer.online) {
-                peer.patchProfile({name: "Edited externally", speaker_volume: -1, edge_persona: true}, "global")
+                peer.patchProfile({name: "Edited externally", speaker_volume: -1, edge_persona: true,
+                                   xbox_impulse_triggers: false, xbox_impulse_strength: 37}, "global")
                 peer.setAppSettings({language: "en", slider_target: "speaker_vol"})
                 stage++
             } else if (stage === 6 && ipc.editingProfile?.name === "Edited externally"
                        && ipc.snapshot.edge_persona && ipc.snapshot.isolation_degraded === false
+                       && ipc.editingProfile.xbox_impulse_triggers === false && ipc.editingProfile.xbox_impulse_strength === 37
                        && ipc.speaker === -1 && ipc.t("中", "EN") === "EN") {
                 ipc.send("radial_action", {action: "open"})
                 stage++

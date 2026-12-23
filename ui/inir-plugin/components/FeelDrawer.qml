@@ -465,6 +465,18 @@ ColumnLayout {
             onPicked: value => { root.editRight = false; root.scope = value }
         }
         Chip {
+            id: xboxImpulse
+            text: "Xbox 冲击扳机 (Series 0B13 四马达)"
+            active: root.profile?.xbox_impulse_triggers ?? true
+            onClicked: root.patch("xbox_impulse_triggers", !active)
+        }
+        Meter {
+            visible: xboxImpulse.active
+            label: "冲击强度"
+            current: root.profile?.xbox_impulse_strength ?? 100
+            onCommit: amount => root.patch("xbox_impulse_strength", amount)
+        }
+        Chip {
             text: "覆盖原生扳机"
             active: !!root.profile?.override_native_triggers
             onClicked: root.patch("override_native_triggers", !active)

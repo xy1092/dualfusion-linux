@@ -115,22 +115,42 @@ impl OutputArbiter {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct EndpointTarget {
+    pub mode: OutputMode,
+    pub edge_persona: bool,
+    pub xbox_impulse_triggers: bool,
+    pub hide: bool,
+    pub pointer: bool,
+}
+
+impl EndpointTarget {
+    fn same_pad(self, other: Self) -> bool {
+        self.mode == other.mode
+            && match self.mode {
+                OutputMode::VirtualDs5 => self.edge_persona == other.edge_persona,
+                OutputMode::Xbox360 => self.xbox_impulse_triggers == other.xbox_impulse_triggers,
+                _ => true,
+            }
+    }
+}
+
 #[derive(Default)]
 struct EndpointConfig {
-    attempted: Option<(OutputMode, bool, bool, bool)>,
+    attempted: Option<EndpointTarget>,
     retry_at: Option<u64>,
 }
 impl EndpointConfig {
-    fn due(&self, config: (OutputMode, bool, bool, bool), now: u64) -> bool {
+    fn due(&self, config: EndpointTarget, now: u64) -> bool {
         self.attempted != Some(config) || self.retry_at.is_some_and(|t| now >= t)
     }
-    fn finish(&mut self, config: (OutputMode, bool, bool, bool), now: u64, diag: &mut Diagnostics) {
+    fn finish(&mut self, config: EndpointTarget, now: u64, diag: &mut Diagnostics) {
         self.attempted = Some(config);
         self.retry_at = (diag.virtual_failed || diag.auxiliary_failed).then_some(now + 1_000_000);
         diag.effective_mode = Some(if diag.virtual_failed {
             OutputMode::Direct
         } else {
-            config.0
+            config.mode
         });
     }
 }
@@ -138,8 +158,8 @@ impl EndpointConfig {
 pub struct Devices {
     pub physical: Device,
     audio: Arc<Audio>,
-    xbox: Option<Uinput>,
-    sony: Option<Uhid>,
+    classic_xbox: Option<Uinput>,
+    hid: Option<Uhid>,
     keyboard: Option<Uinput>,
     isolation: Option<Isolation>,
     config: EndpointConfig,
@@ -178,8 +198,8 @@ impl Devices {
         Self {
             physical,
             audio: audio.clone(),
-            xbox: None,
-            sony: None,
+            classic_xbox: None,
+            hid: None,
             keyboard: None,
             isolation: None,
             config: EndpointConfig::default(),
@@ -194,40 +214,44 @@ impl Devices {
         }
     }
 
-    pub fn configure(
-        &mut self,
-        mode: OutputMode,
-        edge_persona: bool,
-        hide: bool,
-        pointer: bool,
-        now: u64,
-        diag: &mut Diagnostics,
-    ) {
-        let config = (mode, edge_persona, hide, pointer);
+    pub fn configure(&mut self, config: EndpointTarget, now: u64, diag: &mut Diagnostics) {
+        let EndpointTarget {
+            mode,
+            edge_persona,
+            xbox_impulse_triggers,
+            hide,
+            pointer,
+        } = config;
         if !self.config.due(config, now) {
             if let Some(guard) = &mut self.isolation {
                 diag.isolation_degraded = guard.check(now);
             }
             return;
         }
-        if self
-            .config
-            .attempted
-            .is_none_or(|c| c.0 != mode || (mode == OutputMode::VirtualDs5 && c.1 != edge_persona))
-        {
+        if self.config.attempted.is_none_or(|c| !c.same_pad(config)) {
             self.release_feedback();
-            self.xbox = None;
-            self.sony = None;
+            self.classic_xbox = None;
+            self.hid = None;
             self.keyboard = None;
             self.output = OutputArbiter::default();
         }
         let primary = match mode {
-            OutputMode::Xbox360 if self.xbox.is_none() => {
-                Uinput::create(true).map(|pad| self.xbox = Some(pad))
+            OutputMode::Xbox360 if self.classic_xbox.is_none() && self.hid.is_none() => {
+                if xbox_impulse_triggers {
+                    match Uhid::xbox() {
+                        Ok(pad) => self.hid = Some(pad),
+                        Err(e) => eprintln!("Xbox Series UHID unavailable, trying Xbox 360: {e}"),
+                    }
+                }
+                if self.hid.is_none() {
+                    Uinput::create(true).map(|pad| self.classic_xbox = Some(pad))
+                } else {
+                    Ok(())
+                }
             }
-            OutputMode::Ds4 | OutputMode::VirtualDs5 if self.sony.is_none() => {
+            OutputMode::Ds4 | OutputMode::VirtualDs5 if self.hid.is_none() => {
                 Uhid::create(&self.physical, mode == OutputMode::Ds4, edge_persona)
-                    .map(|pad| self.sony = Some(pad))
+                    .map(|pad| self.hid = Some(pad))
             }
             OutputMode::Keyboard if self.keyboard.is_none() => {
                 Uinput::create(false).map(|kbd| self.keyboard = Some(kbd))
@@ -268,8 +292,8 @@ impl Devices {
     }
 
     fn release_feedback(&mut self) {
-        if self.sony.is_some()
-            || self.xbox.is_some()
+        if self.hid.is_some()
+            || self.classic_xbox.is_some()
             || self.output.rumble_latched
             || self
                 .output
@@ -320,15 +344,15 @@ impl Devices {
         }
         self.physical.read()
     }
-    pub fn feedback(&mut self, paused: bool, now_ms: u64, diag: &mut Diagnostics) {
+    pub fn feedback(&mut self, paused: bool, now_us: u64, strength: u8, diag: &mut Diagnostics) {
         if paused {
             self.output.game = OutputState47::default();
         }
         for _ in 0..16 {
-            let result = if let Some(pad) = &mut self.sony {
-                pad.next()
-            } else if let Some(pad) = &mut self.xbox {
-                pad.feedback(now_ms, paused)
+            let result = if let Some(pad) = &mut self.hid {
+                pad.next(now_us)
+            } else if let Some(pad) = &mut self.classic_xbox {
+                pad.feedback(now_us / 1000, paused)
             } else {
                 break;
             };
@@ -349,9 +373,19 @@ impl Devices {
                 self.output.game.merge(body);
             }
         }
+        if let Some(pad) = &mut self.hid
+            && pad.is_xbox()
+        {
+            // A timed snapshot replaces (never merges) expired trigger ownership.
+            self.output.game = pad.xbox_state(now_us, strength, paused);
+        }
     }
 
-    pub fn reconcile(&mut self, local: LocalOutput, diag: &mut Diagnostics) {
+    pub fn reconcile(&mut self, mut local: LocalOutput, diag: &mut Diagnostics) {
+        // uinput fallback has no native trigger channel.
+        if self.classic_xbox.is_some() {
+            local.manual_triggers = true;
+        }
         let next = self.output.resolve(
             local,
             self.audio.voice_active.load(Acquire),
@@ -384,17 +418,24 @@ impl Devices {
     pub fn neutral(&mut self, frame: &RawFrame) -> io::Result<()> {
         // Attempt every endpoint even if another one is temporarily full.
         let xbox = self
-            .xbox
+            .classic_xbox
             .as_mut()
             .map_or(Ok(()), |pad| pad.gamepad(Default::default()));
-        let sony = self.sony.as_mut().map_or(Ok(()), |pad| pad.send(frame));
+        let hid = self.hid.as_mut().map_or(Ok(()), |pad| {
+            if pad.is_xbox() {
+                pad.send_xbox(Default::default())
+            } else {
+                pad.send(frame)
+            }
+        });
         let keys = self.keyboard.as_mut().map_or(Ok(()), Uinput::release_keys);
-        xbox.and(sony).and(keys)
+        xbox.and(hid).and(keys)
     }
 
     pub fn deliver(&mut self, mapped: &MappedOutput, diag: &mut Diagnostics) {
-        let result = match (mapped.gamepad, &mut self.xbox, &mut self.sony) {
+        let result = match (mapped.gamepad, &mut self.classic_xbox, &mut self.hid) {
             (Some(GamepadOutput::Xbox360(x)), Some(pad), _) => pad.gamepad(x),
+            (Some(GamepadOutput::Xbox360(x)), _, Some(pad)) => pad.send_xbox(x),
             (Some(GamepadOutput::Ds4(x)), _, Some(pad)) => pad.send(&x.frame),
             (Some(GamepadOutput::VirtualDs5(x)), _, Some(pad)) => pad.send(&x.frame),
             _ => Ok(()),
@@ -459,6 +500,83 @@ mod tests {
     }
 
     #[test]
+    fn xbox_uhid_reports_rescale_and_release_through_arbiter() {
+        use std::os::{fd::OwnedFd, unix::net::UnixDatagram};
+
+        let (user, kernel) = UnixDatagram::pair().unwrap();
+        user.set_nonblocking(true).unwrap();
+        kernel.set_nonblocking(true).unwrap();
+        let mut diag = Diagnostics::default();
+        let physical = Device::simulated_usb(std::fs::File::create("/dev/null").unwrap());
+        let mut dev = Devices::attach(physical, true, &mut diag, &Arc::default());
+        dev.hid = Some(Uhid::xbox_on(OwnedFd::from(user).into()).unwrap());
+        let mut buf = [0; 4380];
+        assert_eq!(kernel.recv(&mut buf).unwrap(), 280 + 283);
+        dev.neutral(&RawFrame::default()).unwrap();
+        assert_eq!(kernel.recv(&mut buf).unwrap(), 6 + 17);
+        assert_eq!(&buf[4..6], &17u16.to_ne_bytes());
+        assert_eq!(buf[6], 1);
+
+        // UHID_OUTPUT and UHID_SET_REPORT both update the same four clocks.
+        let mut event = [0; 4103];
+        event[..4].copy_from_slice(&6u32.to_ne_bytes());
+        event[4..13].copy_from_slice(&[3, 15, 100, 50, 20, 40, 2, 0, 0]);
+        event[4100..4102].copy_from_slice(&9u16.to_ne_bytes());
+        kernel.send(&event).unwrap();
+        dev.feedback(false, 0, 100, &mut diag);
+        let mut local = LocalOutput {
+            percent: 50,
+            ..Default::default()
+        };
+        local.state.left_trigger(Off).right_trigger(Off);
+        let first = dev.output.resolve(local, false, false);
+        assert_eq!(first.0[2..4], [51, 25]);
+        assert_eq!(first.0[21..24], [0x26, 255, 3]);
+        assert_eq!(first.0[24..27], [255; 3]);
+        dev.output.commit(first);
+
+        event[..4].copy_from_slice(&13u32.to_ne_bytes());
+        event[4..8].copy_from_slice(&42u32.to_ne_bytes());
+        event[8] = 3;
+        event[10..12].copy_from_slice(&9u16.to_ne_bytes());
+        event[12..21].copy_from_slice(&[3, 3, 0, 0, 100, 0, 3, 0, 0]);
+        kernel.send(&event[..21]).unwrap();
+        dev.feedback(false, 100, 50, &mut diag);
+        assert_eq!(kernel.recv(&mut buf).unwrap(), 10);
+        assert_eq!(&buf[..4], &14u32.to_ne_bytes());
+        assert_eq!(&buf[4..8], &42u32.to_ne_bytes());
+        assert_eq!(&buf[8..10], &[0, 0]);
+        let scaled = dev.output.resolve(local, false, false);
+        assert_eq!(scaled.0[2..4], [0, 127]);
+        assert_eq!((scaled.0[30], scaled.0[19]), (28, 22));
+        assert_eq!(scaled.0[24] & 7, 3);
+        local.manual_triggers = true;
+        assert_eq!(dev.output.resolve(local, false, false).0[21], 5);
+        local.manual_triggers = false;
+
+        event[..4].copy_from_slice(&9u32.to_ne_bytes());
+        event[8] = 5;
+        kernel.send(&event[..10]).unwrap();
+        dev.feedback(false, 200, 4, &mut diag);
+        assert_eq!(kernel.recv(&mut buf).unwrap(), 12);
+        assert_eq!(&buf[..4], &10u32.to_ne_bytes());
+        assert_eq!(&buf[8..10], &(libc::EIO as u16).to_ne_bytes());
+        let left = dev.output.resolve(local, false, false);
+        assert_eq!(left.0[0] & 12, 8);
+        assert_eq!(dev.output.transition(left).0[10], 5);
+        dev.output.commit(left);
+        dev.feedback(false, 20_000, 100, &mut diag);
+        let expired = dev.output.resolve(local, false, false);
+        assert_eq!(expired.0[0] & 12, 0);
+        assert_eq!(dev.output.transition(expired).0[21], 5);
+        assert_eq!(expired.0[3], 127);
+        dev.feedback(true, 20_001, 100, &mut diag);
+        dev.feedback(false, 20_002, 100, &mut diag);
+        assert_eq!(dev.output.game.0[2..4], [0, 0]);
+        assert_eq!(diag.write_errors, 0);
+    }
+
+    #[test]
     fn held_game_rumble_rescales_without_feedback_and_restores_pcm() {
         for enhanced in [false, true] {
             let mut a = OutputArbiter::default();
@@ -499,16 +617,34 @@ mod tests {
             virtual_failed: true,
             ..Default::default()
         };
-        let targets = (OutputMode::Xbox360, false, true, true);
+        let targets = EndpointTarget {
+            mode: OutputMode::Xbox360,
+            edge_persona: false,
+            xbox_impulse_triggers: true,
+            hide: true,
+            pointer: true,
+        };
         c.finish(targets, 0, &mut d);
         assert_eq!(d.effective_mode, Some(OutputMode::Direct));
         assert!(!c.due(targets, 10));
         assert!(c.due(targets, 1_000_000));
-        assert!(c.due((targets.0, false, false, true), 10));
+        assert!(c.due(
+            EndpointTarget {
+                hide: false,
+                ..targets
+            },
+            10
+        ));
+        let classic = EndpointTarget {
+            xbox_impulse_triggers: false,
+            ..targets
+        };
+        assert!(c.due(classic, 10));
+        assert!(!targets.same_pad(classic));
         d.virtual_failed = false;
         d.auxiliary_failed = true;
         c.finish(targets, 1_000_000, &mut d);
-        assert_eq!(d.effective_mode, Some(targets.0));
+        assert_eq!(d.effective_mode, Some(targets.mode));
         assert!(c.due(targets, 2_000_000));
         d.auxiliary_failed = false;
         c.finish(targets, 2_000_000, &mut d);

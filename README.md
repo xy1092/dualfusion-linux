@@ -13,9 +13,10 @@ Driverless `uhid` / `uinput` · Native PipeWire 4ch BT haptics & Opus audio/mic 
 <a id="zh"></a>
 ## 中文简介
 
-原生支持手柄的游戏可以直接读实体设备；只认 Xbox 的游戏一键切到虚拟 Xbox 360；回到桌面则能用触控板当笔记本级鼠标。USB 与蓝牙各自记忆输出模式，**零树外内核驱动**，核心守护进程与交互前端彻底分层解耦。
+原生支持手柄的游戏可以直接读实体设备；只认 Xbox 的游戏一键切到虚拟 Xbox；回到桌面则能用触控板当笔记本级鼠标。USB 与蓝牙各自记忆输出模式，**零树外内核驱动**，核心守护进程与交互前端彻底分层解耦。
 
-- **五种输出模式**：原生直连（`direct`）、Xbox 360（`xbox360`）、DualShock 4（`ds4`）、桌面键鼠（`keyboard`）、虚拟 DualSense / 蓝牙全功能（`virtual_ds5`）。
+- **五种输出模式**：原生直连（`direct`）、Xbox（`xbox360`）、DualShock 4（`ds4`）、桌面键鼠（`keyboard`）、虚拟 DualSense / 蓝牙全功能（`virtual_ds5`）。
+- **Xbox 冲击扳机**：默认模拟 Xbox Series X|S（`045e:0b13`）。支持四马达的游戏可独立驱动 L2、R2 和左右握把。`dualfusionctl xbox-impulse on --strength 70` 调节扳机强度；旧游戏只认 Xbox 360 时用 `dualfusionctl xbox-impulse off` 切回 `045e:028e`。
 - **硬实时零分配核心 (`dualfusiond`)**：Rust 单守护进程（实测常驻 `<10 MB` 内存，热路径 0 堆分配），支持按键组合/长按/连发层、摇杆死区与曲线、Rapid Trigger、陀螺仪 + **Flick Stick**、触控板惯性/45ms 防抖/环绕转盘滚轮、微秒级包间隔直方图，以及 **Niri `event-stream` / Steam `AppId` 零轮询自动切配置**。
 - **PipeWire 原生蓝牙高清触觉与音频**：纯用户态创建 `DualSense Wireless (4ch Haptics + Audio)` 四声道虚拟声卡与无线麦，通过 `10.667ms` `timerfd` + `libopus` CELT-only 驱动 `0x32`/`0x33` 音圈触觉、`0x36` 无线扬声器/耳机与 `0xD4` 无线麦；内置全局 **Audio-to-Haptics 实时 DSP**，让不支持触觉的老游戏也能享受声学振感。
 - **NixOS + Niri + iNiR**：原生 Quickshell/QML 插件（烤漆双圆主控、光圈动效、弧形 5 档轨、`WlrLayer.Overlay` 真无焦点 5 扇区轮盘）+ 按需拆包的 Flake（`packages.daemon` 纯底层零图形依赖）+ 最小权限 `dualfusion-acl-helper`。
@@ -24,7 +25,7 @@ Driverless `uhid` / `uinput` · Native PipeWire 4ch BT haptics & Opus audio/mic 
 <a id="en"></a>
 ## English Overview
 
-Use **Direct** for native DualSense titles, **Xbox 360** for XInput games, **DualShock 4** for legacy PlayStation prompts, **Keyboard & Mouse** for the couch/desktop, or **Virtual DualSense** for wired remapping with `0x02` trigger passthrough and driverless Bluetooth 4ch HD haptics (`0x32`/`0x33`) + Opus speaker/mic (`0x36`/`0xD4`) bridged natively to **PipeWire**.
+Use **Direct** for native DualSense titles, **Xbox** for XInput games (Series X|S with Impulse Triggers by default, Xbox 360 fallback), **DualShock 4** for legacy PlayStation prompts, **Keyboard & Mouse** for the couch/desktop, or **Virtual DualSense** for wired remapping with `0x02` trigger passthrough and driverless Bluetooth 4ch HD haptics (`0x32`/`0x33`) + Opus speaker/mic (`0x36`/`0xD4`) bridged natively to **PipeWire**.
 
 - **Strict Core / UI Split**: A headless zero-GC Rust daemon (`dualfusiond`) owns HID, `uhid`/`uinput`, `EVIOCGRAB`/ACL isolation, PipeWire 4ch audio/haptics, Audio-to-Haptics DSP, and Niri/Steam foreground monitors over `$XDG_RUNTIME_DIR/dualfusion.sock` (NDJSON `v1`).
 - **Two Flagship Frontends**: Native **iNiR (Quickshell/QML)** plugin for NixOS + Niri, plus **Decky Loader** QAM plugin & standalone **`dualfusion-overlay`** (`GAMESCOPE_EXTERNAL_OVERLAY` in SteamOS Gaming Mode, `wlr-layer-shell` on Wayland desktops).

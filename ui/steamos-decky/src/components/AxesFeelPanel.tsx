@@ -29,6 +29,8 @@ function StickControls({ profile, change, side }: Props & { side: "left_stick" |
 
 export function AxesFeelPanel({ profile, change }: Props) {
   const patch = (fields: ProfilePatch) => void change(api.profilePatch(fields, profile.id));
+  const { draft, adjust } = useSliderPatch(profile.id, change);
+  const impulse = profile.xbox_impulse_triggers ?? true;
   const light = profile.lightbar_mode;
   return <>
     <PanelSection title="Sticks & rapid trigger">
@@ -44,6 +46,16 @@ export function AxesFeelPanel({ profile, change }: Props) {
           description="Expose Virtual DS5 as DualSense Edge for modded paddles & Edge bindings."
           onChange={edge_persona => patch({ edge_persona })} />
       </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField label="Xbox Impulse Triggers (Series X|S)" checked={impulse}
+          description="In Xbox mode, turn off for compatibility with Xbox 360-only games."
+          onChange={xbox_impulse_triggers => patch({ xbox_impulse_triggers })} />
+      </PanelSectionRow>
+      {impulse && <PanelSectionRow>
+        <SliderField label="Impulse trigger strength" min={0} max={100} step={1} showValue valueSuffix="%"
+          value={draft?.xbox_impulse_strength ?? profile.xbox_impulse_strength ?? 100}
+          onChange={xbox_impulse_strength => adjust({ xbox_impulse_strength })} />
+      </PanelSectionRow>}
       <NativeTriggerToggle profile={profile} change={change} />
     </PanelSection>
     <PanelSection title="Gyro & feel">

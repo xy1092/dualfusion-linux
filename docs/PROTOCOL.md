@@ -8,6 +8,7 @@ Clean-room technical specification for `dualfusion-proto`, `dualfusion-core`, an
 | :--- | :--- | :--- | :--- |
 | Sony DualSense | `0x054C` | `0x0CE6` | 4ms (250Hz) — overridable to 1ms (1000Hz) |
 | Sony DualSense Edge | `0x054C` | `0x0DF2` | 1ms (1000Hz) native |
+| Virtual Xbox Series X\|S (`uhid`, bus `0005`, version `050F`) | `0x045E` | `0x0B13` | - |
 | Virtual Xbox 360 (`uinput`) | `0x045E` | `0x028E` | - |
 | Virtual DualShock 4 v2 (`uhid`) | `0x054C` | `0x09CC` | - |
 
@@ -85,6 +86,12 @@ Supported modes (first byte `mode`, remaining 10 bytes params):
 - `Multi-Position Feedback` (`0x21`: 10-zone strength bitfield)
 - `Slope Feedback` (`0x22`)
 - `Multi-Position Vibration` (`0x26`)
+
+### 4.5 Virtual Xbox Series X|S (Bluetooth identity, not Sony BT framing)
+
+- Input `01` (17 bytes): four LE u16 axes (down-positive Y), two LE 10-bit triggers in u16 slots, hat (0 neutral, 1–8 clockwise), LE button mask and Share byte.
+- Output `03` (9 bytes): enable mask, LT, RT, strong, weak, on time, gap, repeats. Bits 3..0 replace only the selected motors. Levels saturate at 100; zero duration or level stops a channel. Times are in 10 ms units; repeats ≥ `E0` run until the 10 s safety limit, which also caps finite commands.
+- LT/RT use full-travel `MultiVibration` (`0x26`, 16–40 Hz) above scaled level 2. Grip rumble follows the normal rumble slider. Expired channels relinquish trigger ownership independently.
 
 ## 5. Bluetooth Full-Feature Pacer (`0x32` HD Haptics & `0x36` Opus Audio)
 

@@ -224,12 +224,20 @@ pub enum GuideMethod {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LiveParams {
+    pub xbox_impulse_strength: u8,
     pub rumble_percent: u8,
     pub speaker_volume: i8,
     pub audio_to_haptics: AudioToHapticsConfig,
     pub adaptive_triggers: AdaptiveTriggerProfile,
     pub override_native_triggers: bool,
     pub lightbar_mode: LightbarMode,
+}
+
+fn default_true() -> bool {
+    true
+}
+fn default_hundred() -> u8 {
+    100
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -246,6 +254,10 @@ pub struct Profile {
     pub bt_mode: OutputMode,
     #[serde(default)]
     pub edge_persona: bool,
+    #[serde(default = "default_true")]
+    pub xbox_impulse_triggers: bool,
+    #[serde(default = "default_hundred")]
+    pub xbox_impulse_strength: u8,
     pub rumble_percent: u8,
     pub speaker_volume: i8,
     pub lightbar_mode: LightbarMode,
@@ -281,6 +293,8 @@ impl Default for Profile {
             wired_mode: OutputMode::Direct,
             bt_mode: OutputMode::VirtualDs5,
             edge_persona: false,
+            xbox_impulse_triggers: default_true(),
+            xbox_impulse_strength: default_hundred(),
             rumble_percent: 100,
             speaker_volume: -1,
             lightbar_mode: LightbarMode::Blue,
@@ -321,6 +335,7 @@ pub struct AppIdentity<'a> {
 impl Profile {
     pub fn live_params(&self) -> LiveParams {
         LiveParams {
+            xbox_impulse_strength: self.xbox_impulse_strength,
             rumble_percent: self.rumble_percent,
             speaker_volume: self.speaker_volume,
             audio_to_haptics: self.audio_to_haptics,
@@ -330,6 +345,7 @@ impl Profile {
         }
     }
     pub fn set_live_params(&mut self, params: LiveParams) {
+        self.xbox_impulse_strength = params.xbox_impulse_strength;
         self.rumble_percent = params.rumble_percent;
         self.speaker_volume = params.speaker_volume;
         self.audio_to_haptics = params.audio_to_haptics;
@@ -505,6 +521,7 @@ impl ProfileStore {
                 || p.name.trim().is_empty()
                 || p.name.len() > 256
                 || p.rumble_percent > 100
+                || p.xbox_impulse_strength > 100
                 || !(-1..=100).contains(&p.speaker_volume)
                 || !(20..=250).contains(&p.touchpad.sensitivity_percent)
                 || p.touchpad.inertia_percent > 100

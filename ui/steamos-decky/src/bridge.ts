@@ -89,6 +89,8 @@ export interface Profile extends ProfileSummary {
   touchpad: { mode: "Native" | "Mouse" | "DialScroll"; touch_split_click: boolean };
   guide_method: "Auto" | "Native" | "Disabled";
   edge_persona?: boolean;
+  xbox_impulse_triggers?: boolean;
+  xbox_impulse_strength?: number;
   override_native_triggers: boolean;
   lightbar_mode: "Off" | "Blue" | "Emerald" | "Purple" | "Red" | "BatteryGradient"
     | { CustomRgb: [number, number, number] };
@@ -103,6 +105,8 @@ export interface ProfilePatch {
   touchpad?: Partial<Profile["touchpad"]>;
   guide_method?: Profile["guide_method"];
   edge_persona?: boolean;
+  xbox_impulse_triggers?: boolean;
+  xbox_impulse_strength?: number;
   override_native_triggers?: boolean;
   adaptive_triggers?: Profile["adaptive_triggers"];
   rumble_percent?: number;

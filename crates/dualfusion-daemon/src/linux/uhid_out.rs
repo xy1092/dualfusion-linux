@@ -1,11 +1,15 @@
 //! Packed events from linux/uhid.h. The kernel zero-extends short writes.
 //! Feature sizes: Linux hid-playstation.c and hid-tools sony_gamepad.py.
+mod xbox;
+
 use super::{hidraw::Device, open, report};
+use dualfusion_core::Xbox360Output;
 use dualfusion_proto::{self as proto, ControllerModel, OutputState47, RawFrame, TouchPoint};
 use std::{
     fs::File,
     io::{self, Read},
 };
+use xbox::XBOX_SERIES_BT_DESC;
 
 const DESTROY: u32 = 1;
 const OUTPUT: u32 = 6;
@@ -18,6 +22,7 @@ const SET_REPLY: u32 = 14;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Pad {
+    Xbox,
     Ds4,
     Ds5,
     Edge,
@@ -25,6 +30,7 @@ enum Pad {
 impl Pad {
     fn identity(self) -> (u16, &'static str) {
         match self {
+            Self::Xbox => (0x0b13, "Xbox Wireless Controller"),
             Self::Ds4 => (
                 proto::DS4_V2_PID,
                 "Sony Interactive Entertainment Wireless Controller",
@@ -42,6 +48,9 @@ impl Pad {
     /// Native USB descriptors can be reused verbatim. Build the equivalent
     /// USB collection for wireless devices and DS4 emulation (not BT 0x31).
     fn descriptor(self) -> Vec<u8> {
+        if self == Self::Xbox {
+            return XBOX_SERIES_BT_DESC.to_vec();
+        }
         let ds4 = self == Self::Ds4;
         let mut d = vec![
             0x05, 1, 0x09, 5, 0xa1, 1, 0x85, 1, 0x15, 0, 0x26, 255, 0, 0x75, 8, 0x09, 0x30, 0x09,
@@ -228,15 +237,30 @@ fn create_event(pad: Pad, descriptor: &[u8]) -> Vec<u8> {
     put32(&mut out, 0, CREATE2);
     let (pid, name) = pad.identity();
     out[4..4 + name.len()].copy_from_slice(name.as_bytes());
-    let phys = b"dualfusion/usb";
-    out[132..132 + phys.len()].copy_from_slice(phys);
-    let serial = format!("02:44:46:00:{:02x}:{:02x}", pid >> 8, pid as u8);
+    let (phys, serial, bus, vendor, version) = if pad == Pad::Xbox {
+        (
+            "dualfusion/xbox",
+            "df:04:5e:0b:13:02".to_owned(),
+            5,
+            proto::MICROSOFT_VID,
+            0x050f,
+        )
+    } else {
+        (
+            "dualfusion/usb",
+            format!("02:44:46:00:{:02x}:{:02x}", pid >> 8, pid as u8),
+            3,
+            proto::SONY_VID,
+            0x100,
+        )
+    };
+    out[132..132 + phys.len()].copy_from_slice(phys.as_bytes());
     out[196..196 + serial.len()].copy_from_slice(serial.as_bytes());
     put16(&mut out, 260, descriptor.len() as u16);
-    put16(&mut out, 262, 3);
-    put32(&mut out, 264, proto::SONY_VID.into());
+    put16(&mut out, 262, bus);
+    put32(&mut out, 264, vendor.into());
     put32(&mut out, 268, pid.into());
-    put32(&mut out, 272, 0x100);
+    put32(&mut out, 272, version);
     out[280..].copy_from_slice(descriptor);
     out
 }
@@ -340,6 +364,9 @@ struct Features {
 }
 impl Features {
     fn fill(&self, id: u8, out: &mut [u8]) -> usize {
+        if self.pad == Pad::Xbox {
+            return 0;
+        }
         let ds4 = self.pad == Pad::Ds4;
         out[0] = id;
         match (ds4, id) {
@@ -398,6 +425,7 @@ impl Features {
 pub struct Uhid {
     file: File,
     features: Features,
+    motors: xbox::Motors,
 }
 impl Uhid {
     fn persona(device: &Device, ds4: bool, force_edge: bool) -> (Features, Vec<u8>) {
@@ -429,19 +457,68 @@ impl Uhid {
 
     pub fn create(device: &Device, ds4: bool, force_edge: bool) -> io::Result<Self> {
         let (features, descriptor) = Self::persona(device, ds4, force_edge);
-        let mut file = open("/dev/uhid")?;
-        report(&mut file, &create_event(features.pad, &descriptor))?;
-        Ok(Self { file, features })
+        Self::open(open("/dev/uhid")?, features, &descriptor)
+    }
+
+    pub fn xbox() -> io::Result<Self> {
+        Self::xbox_on(open("/dev/uhid")?)
+    }
+
+    pub(crate) fn xbox_on(file: File) -> io::Result<Self> {
+        let features = Features {
+            pad: Pad::Xbox,
+            calibration: None,
+            firmware: None,
+        };
+        Self::open(file, features, &XBOX_SERIES_BT_DESC)
+    }
+
+    fn open(mut file: File, features: Features, descriptor: &[u8]) -> io::Result<Self> {
+        report(&mut file, &create_event(features.pad, descriptor))?;
+        Ok(Self {
+            file,
+            features,
+            motors: Default::default(),
+        })
+    }
+
+    pub fn is_xbox(&self) -> bool {
+        self.features.pad == Pad::Xbox
+    }
+
+    pub fn send_xbox(&mut self, x: Xbox360Output) -> io::Result<()> {
+        self.send_report(&xbox::input(x))
     }
     pub fn send(&mut self, frame: &RawFrame) -> io::Result<()> {
+        self.send_report(&input(frame, self.features.pad == Pad::Ds4))
+    }
+
+    fn send_report(&mut self, data: &[u8]) -> io::Result<()> {
         let mut event = [0; 70];
         put32(&mut event, 0, INPUT2);
-        put16(&mut event, 4, 64);
-        event[6..].copy_from_slice(&input(frame, self.features.pad == Pad::Ds4));
-        report(&mut self.file, &event)
+        put16(&mut event, 4, data.len() as u16);
+        event[6..6 + data.len()].copy_from_slice(data);
+        report(&mut self.file, &event[..6 + data.len()])
+    }
+
+    fn output(&mut self, data: &[u8], now_us: u64) -> Option<OutputState47> {
+        if self.is_xbox() {
+            self.motors.update(data, now_us);
+            None
+        } else {
+            feedback(data, self.features.pad == Pad::Ds4)
+        }
+    }
+
+    pub fn xbox_state(&mut self, now_us: u64, strength: u8, paused: bool) -> OutputState47 {
+        if paused {
+            self.motors = Default::default();
+            return OutputState47::default();
+        }
+        self.motors.state(now_us, strength)
     }
     /// Poll independently of input: the kernel requests features during probe.
-    pub fn next(&mut self) -> io::Result<Option<OutputState47>> {
+    pub fn next(&mut self, now_us: u64) -> io::Result<Option<OutputState47>> {
         for _ in 0..32 {
             let mut event = [0; 4380];
             match self.file.read(&mut event) {
@@ -451,11 +528,10 @@ impl Uhid {
                 Ok(_) => {}
             }
             let kind = u32::from_ne_bytes(event[..4].try_into().unwrap());
-            let ds4 = self.features.pad == Pad::Ds4;
             match kind {
                 OUTPUT => {
                     let len = get16(&event, 4100).min(4096);
-                    if let Some(body) = feedback(&event[4..4 + len], ds4) {
+                    if let Some(body) = self.output(&event[4..4 + len], now_us) {
                         return Ok(Some(body));
                     }
                 }
@@ -473,8 +549,8 @@ impl Uhid {
                     } else {
                         put32(&mut reply, 0, SET_REPLY);
                         let n = get16(&event, 10).min(4096);
-                        let body = feedback(&event[12..12 + n], ds4);
-                        if body.is_none() {
+                        let body = self.output(&event[12..12 + n], now_us);
+                        if body.is_none() && !self.is_xbox() {
                             put16(&mut reply, 8, libc::EIO as u16);
                         }
                         report(&mut self.file, &reply[..10])?;
@@ -520,7 +596,7 @@ mod tests {
     }
     #[test]
     fn descriptors_cover_all_bits_and_probe_features() {
-        for pad in [Pad::Ds4, Pad::Ds5, Pad::Edge] {
+        for pad in [Pad::Ds4, Pad::Ds5, Pad::Edge, Pad::Xbox] {
             let desc = pad.descriptor();
             let event = create_event(pad, &desc);
             assert_eq!(get16(&event, 260), desc.len());
@@ -542,6 +618,20 @@ mod tests {
                     _ => {}
                 }
                 items = &items[1 + n..];
+            }
+            if pad == Pad::Xbox {
+                assert_eq!(desc.len(), 283);
+                assert_eq!(bits[0][1], 16 * 8);
+                assert_eq!(bits[1][3], 8 * 8);
+                assert_eq!(bits[2], [0; 256]);
+                assert_eq!(&event[4..28], b"Xbox Wireless Controller");
+                assert_eq!(&event[132..147], b"dualfusion/xbox");
+                assert_eq!(&event[196..213], b"df:04:5e:0b:13:02");
+                assert_eq!(get16(&event, 262), 5);
+                for (offset, value) in [(264, 0x045eu32), (268, 0x0b13), (272, 0x050f)] {
+                    assert_eq!(&event[offset..offset + 4], &value.to_ne_bytes());
+                }
+                continue;
             }
             assert_eq!(bits[0][1], 63 * 8);
             let ds4 = pad == Pad::Ds4;
@@ -612,6 +702,84 @@ mod tests {
         assert_eq!(ds4[13..15], (-100i16).to_le_bytes());
         assert_eq!(ds4[35..40], [7, 0x7f, 0xe7, 0x3a, 128]);
     }
+    #[test]
+    fn xbox_input_axes_hat_and_all_buttons() {
+        let mut x = Xbox360Output::default();
+        assert_eq!(
+            xbox::input(x),
+            [1, 0, 128, 0, 128, 0, 128, 0, 128, 0, 0, 0, 0, 0, 0, 0, 0]
+        );
+        x.lx = i16::MIN;
+        x.ly = i16::MAX;
+        x.rx = i16::MAX;
+        x.ry = i16::MIN;
+        x.lt = 128;
+        x.rt = 255;
+        assert_eq!(
+            xbox::input(x),
+            [1, 0, 0, 0, 0, 255, 255, 255, 255, 2, 2, 255, 3, 0, 0, 0, 0]
+        );
+        for (hat, buttons) in [0, 1, 9, 8, 10, 2, 6, 4, 5].into_iter().enumerate() {
+            x.buttons = buttons;
+            assert_eq!(xbox::input(x)[13], hat as u8);
+        }
+        for (mask, hid) in [
+            (0x1000, 1u16),
+            (0x2000, 2),
+            (0x4000, 8),
+            (0x8000, 16),
+            (0x100, 64),
+            (0x200, 128),
+            (0x20, 0x400),
+            (0x10, 0x800),
+            (0x400, 0x1000),
+            (0x40, 0x2000),
+            (0x80, 0x4000),
+        ] {
+            x.buttons = mask;
+            assert_eq!(xbox::input(x)[14..16], hid.to_le_bytes());
+        }
+    }
+
+    #[test]
+    fn xbox_independent_clocks_repeat_stop_and_safety_limit() {
+        let mut motors = xbox::Motors::default();
+        let info = allocation_counter::measure(|| {
+            motors.update(&[3, 15, 255, 50, 100, 20, 2, 1, 1], 100);
+            let first = motors.state(100, 100);
+            assert_eq!(first.0[2..4], [51, 255]);
+            assert_eq!(
+                (first.0[21], first.0[30], first.0[10], first.0[19]),
+                (0x26, 40, 0x26, 28)
+            );
+            motors.update(&[3, 15, 0, 0, 0, 0, 0, 0], 101);
+            motors.update(&[2, 15, 0, 0, 0, 0, 0, 0, 0], 101);
+            assert_eq!(motors.state(101, 100), first);
+            motors.update(&[3, 3, 0, 0, 50, 10, 1, 0, 0], 200);
+            assert_eq!(motors.state(10_199, 100).0[2..4], [26, 128]);
+            assert_eq!(motors.state(10_200, 100).0[2..4], [0, 0]);
+            for (time, flags) in [
+                (20_099, 12),
+                (20_100, 0),
+                (30_099, 0),
+                (30_100, 12),
+                (50_099, 12),
+                (50_100, 0),
+            ] {
+                assert_eq!(motors.state(time, 100).0[0] & 12, flags);
+            }
+            for repeat in [0xdf, 0xe0, 0xff] {
+                motors.update(&[3, 15, 100, 100, 100, 100, 10, 0, repeat], 60_000);
+                motors.update(&[3, 8, 0, 0, 0, 0, 1, 0, 1], 60_001);
+                motors.update(&[3, 4, 0, 100, 0, 0, 0, 0, 255], 60_002);
+                assert_eq!(motors.state(60_002, 100).0[0] & 12, 0);
+                assert_eq!(motors.state(10_059_999, 100).0[2..4], [255, 255]);
+                assert_eq!(motors.state(10_060_000, 100).0[2..4], [0, 0]);
+            }
+        });
+        assert_eq!(info.count_total, 0);
+    }
+
     #[test]
     fn complete_feedback_body_survives() {
         let body = OutputState47(std::array::from_fn(|i| i as u8));

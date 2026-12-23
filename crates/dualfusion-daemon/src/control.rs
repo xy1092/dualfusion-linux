@@ -1664,6 +1664,28 @@ mod tests {
     }
 
     #[test]
+    fn xbox_impulse_strength_is_live_but_persona_switch_is_not() {
+        let legacy: Profile = serde_json::from_value(json!({})).unwrap();
+        assert!(legacy.xbox_impulse_triggers);
+        assert_eq!(legacy.xbox_impulse_strength, 100);
+        let mut hub = control();
+        let strength = |v| json!({"op":"profile_patch","patch":{"xbox_impulse_strength":v}});
+        assert!(hub.request(1, strength(101)).is_err());
+        hub.request(2, strength(0)).unwrap();
+        assert!(
+            matches!(hub.bus.commands.pop(), Some(Update::LiveParams(p)) if p.xbox_impulse_strength == 0)
+        );
+        hub.request(
+            3,
+            json!({"op":"profile_patch","patch":{"xbox_impulse_triggers":false}}),
+        )
+        .unwrap();
+        assert!(
+            matches!(hub.bus.commands.pop(), Some(Update::Profile(p)) if !p.xbox_impulse_triggers && p.xbox_impulse_strength == 0)
+        );
+    }
+
+    #[test]
     fn hot_settings_gate_mic_independently_and_keep_radial_override_after_edits() {
         use dualfusion_core::radial::RadialTrigger;
         let mut hub = control();

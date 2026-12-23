@@ -4,7 +4,7 @@
 
 ## 1. Design Goals (10,000x Upgrade Over Windows)
 
-1. **Zero Out-of-Tree Drivers**: Linux `uhid` (virtual DualSense/Edge with `0x02` trigger/lightbar/haptics passthrough) + `uinput` (virtual Xbox 360 / DS4 / Keyboard+Mouse) + `EVIOCGRAB` & dynamic `hidraw` ACL ("Linux HidHide").
+1. **Zero Out-of-Tree Drivers**: Linux `uhid` (virtual DualSense/Edge, DS4 and Xbox Series X|S) + `uinput` (classic Xbox 360 / Keyboard+Mouse) + `EVIOCGRAB` & dynamic `hidraw` ACL ("Linux HidHide").
 2. **Driverless Bluetooth Full Features**: Native **PipeWire** 4-channel virtual sink (`FL/FR` speaker/headset + `RL/RR` voice-coil haptics) + virtual mic source, driven by a hard-RT Rust `10.667ms` pacer emitting `0x32` (3kHz HD haptics), `0x36` (Opus 48kHz 160kbps CELT-only audio+haptics), and decoding `0xD4` wireless mic.
 3. **Beyond-Original Differentiators**:
    - **Global Audio-to-Haptics DSP**: Tap any game's 2ch PipeWire audio stream and drive DualSense voice-coil haptics in real time (configurable crossover, gain, threshold, stereo separation).
@@ -67,8 +67,9 @@ dualfusion-linux/
 1. **`direct` (Native Direct / 默认)**
    - Releases virtual devices and restores full user ACL on physical `hidraw`/`evdev`.
    - Zero-latency native game access; keeps passive read-only monitor (only when permitted & non-exclusive) for battery, mute LED sync, 4ch audio guard, and radial trigger.
-2. **`xbox360` (Virtual Xbox 360 via `uinput`)**
-   - Emulates standard Xbox 360 gamepad (`0x045e:0x028e`), full remapping/curves/gyro/combos/touchpad-mouse, PS/Guide action configurable (`none`, `guide`, `steam_overlay`, `niri_overview`).
+2. **`xbox360` (Virtual Xbox, unchanged v1 mode name)**
+   - Defaults to a Bluetooth Xbox Series X|S identity (`045e:0b13` via `uhid`) with four independent motors. The daemon translates trigger vibration to DualSense effects. Native trigger overrides follow Virtual DS5 policy.
+   - Profile patch `xbox_impulse_strength` (0–100, default 100) rescales live. Set `xbox_impulse_triggers` to false for classic Xbox 360 (`045e:028e` via `uinput`), also used if UHID creation fails. Both paths share the XInput mapper and Guide settings.
 3. **`ds4` (Virtual DualShock 4 via `uhid` or `uinput`)**
    - Emulates DS4 v2 (`0x054c:0x09cc`) with 6-axis gyro/accel + dual-finger touchpad coordinate scaling (`1920x1080 -> 1920x943`), suppressing touchpad contacts while touchpad-mouse is active.
 4. **`keyboard` (Desktop Keyboard & Mouse via `uinput`)**
