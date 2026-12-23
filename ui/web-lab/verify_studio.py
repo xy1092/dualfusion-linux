@@ -174,7 +174,7 @@ CHECK = r"""
   if (surface) {
     const state=surface.dataset.pill, edge=surface.parentElement.dataset.edge
     const [w,h]={rest:['left','right'].includes(edge)?[58,96]:[108,48],
-      peek:[660,198],hub:[920,616],toast:[320,56]}[state]
+      peek:[460,276],hub:[920,616],toast:[320,56]}[state]
     if (surface.offsetWidth!==w || surface.offsetHeight!==h) errors.push('pill size')
     const a=surface.getBoundingClientRect()
     for (const other of ['.kp-clock','.kp-selector']) {
@@ -458,14 +458,14 @@ def interactions(browser, base, mock):
         move(".kpill")
         wait(650)
         check(".kpill[data-pill=peek]")
-        assert browser.js("original.offsetWidth>500")
+        assert browser.js("original.offsetWidth>440")
         move(".kp-clock")
         wait(100)
         assert browser.js("original.dataset.pill==='peek'")
         move(".kpill")
         wait(300)
         check(".kpill[data-pill=peek]")
-        drag('.kp-right [data-act="pill:hub"]', 0, 0)
+        drag('.kp-corner [data-act="pill:hub"]', 0, 0)
         wait(560)
         check(".kpill[data-pill=hub]")
         assert browser.js("original.offsetWidth>860")

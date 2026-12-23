@@ -26,9 +26,14 @@ function badge() {
 }
 
 function peek() {
-  return `<div class="stack kp-left">${jewels()+row(poll(false),profile())+row(pill('edge','Edge · 0DF2'),pill('a2h',t('A2H 触觉','A2H haptics')))}</div>
-    <div class="kp-venn">${orb('','next')}</div>
-    <div class="stack kp-right">${levels()+row(hide(),btn('pill:hub',t('展开大舱','Open hub')+' ↘','primary'))}</div>`
+  return `<div class="kp-hero">
+      <div class="stack kp-meta">${profile()}${poll(false)}</div>
+      <div class="kp-venn">${orb('','next')}</div>
+      <div class="stack kp-corner">${hide()}${btn('pill:hub',t('展开大舱','Open hub')+' ↘','primary')}</div>
+    </div>
+    ${jewels()}
+    <div class="kp-sliders">${levels()}</div>
+    <div class="row kp-foot">${pill('edge','Edge · 0DF2')}${pill('a2h',t('A2H 触觉','A2H haptics'))}</div>`
 }
 
 function impulse() {

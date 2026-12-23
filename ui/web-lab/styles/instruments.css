@@ -213,7 +213,7 @@ kbd {padding:4px 8px;color:var(--gold);background:#ddb89812;border:1px solid #dd
   --motion:var(--close)
 }
 .keystone:is([data-edge=left],[data-edge=right])[data-pill=rest] {--w:58px;--h:96px}
-.keystone[data-pill=peek] {--w:660px;--h:198px;--motion:var(--open)}
+.keystone[data-pill=peek] {--w:460px;--h:276px;--motion:var(--open)}
 .keystone[data-pill=hub] {--w:920px;--h:616px;--motion:var(--open)}
 .keystone[data-pill=toast] {--w:320px;--h:56px;--radius:28px;--motion:var(--hover)}
 .kpill,.kp-clock,.kp-selector {
@@ -277,23 +277,25 @@ kbd {padding:4px 8px;color:var(--gold);background:#ddb89812;border:1px solid #dd
 :is([data-edge=left],[data-edge=right]) .kp-rest .kp-badge {rotate:90deg}
 :is([data-edge=left],[data-edge=right]) .kp-rest .gem {rotate:-90deg}
 .kp-peek {
-  width:658px;height:196px;grid-template-columns:236px 150px 236px;gap:12px;
-  padding:14px 12px;align-items:center
+  width:458px;height:274px;grid-template-rows:auto auto auto auto;gap:10px;
+  padding:14px 16px;align-content:space-between
 }
-.kp-venn {display:grid;place-items:center;padding:0 6px;border-inline:1px solid var(--line)}
-.kp-venn .orb {--ratio:.88;gap:4px}
-.kp-venn .caption {gap:4px;font-size:12px;text-align:center}
-.kp-left,.kp-right {height:166px;justify-content:space-between;gap:8px;min-width:0}
-.kp-left .jewels {gap:3px}
-.kp-left .jewels button {padding:3px 2px;min-height:34px;font-size:11px;gap:3px}
-.kp-left .poll,.kp-left .profile {font-size:11px;padding:4px 7px;gap:4px;min-height:32px;white-space:nowrap}
-.kp-left .poll {flex:none}
-.kp-left .profile {border-color:var(--line);flex:1;min-width:0}
-.kp-left .row,.kp-right .row {gap:6px}
-.kp-left .row>button,.kp-right .row>button {flex:1;min-height:34px;font-size:12px;padding:4px 6px;border-radius:14px}
-.kp-right .level {gap:8px}
-.kp-right .level label {gap:2px;font-size:12px}
-.kp-right .level .ib {width:30px;min-height:30px}
+.kp-hero {display:grid;grid-template-columns:116px 1fr 116px;align-items:start;gap:8px}
+.kp-meta,.kp-corner {gap:7px;min-width:0}
+.kp-meta .profile {font-size:12px;padding:4px 8px;min-height:30px;border-color:var(--line);justify-content:flex-start}
+.kp-meta .poll {font-size:11px;padding:4px 8px;min-height:30px;white-space:nowrap;justify-content:flex-start}
+.kp-corner button {min-height:32px;font-size:12px;padding:4px 8px;border-radius:14px;width:100%}
+.kp-venn {display:grid;place-items:center}
+.kp-venn .orb {--ratio:.86;gap:3px}
+.kp-venn .caption {gap:5px;font-size:12px;white-space:nowrap}
+.kp-peek .jewels {gap:5px}
+.kp-peek .jewels button {min-height:32px;padding:4px;font-size:12px;gap:5px}
+.kp-sliders {display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.kp-sliders .level {gap:6px}
+.kp-sliders .level label {gap:2px;font-size:12px}
+.kp-sliders .level .ib {width:28px;min-height:28px}
+.kp-foot {gap:8px}
+.kp-foot button {flex:1;min-height:30px;font-size:12px;padding:4px 8px;border-radius:12px}
 .kp-hub {width:918px;height:614px;grid-template-rows:62px 1fr}
 .kp-tabs {
   display:flex;align-items:center;gap:4px;padding:0 14px;border-bottom:1px solid var(--line)
