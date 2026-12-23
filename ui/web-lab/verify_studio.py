@@ -286,8 +286,13 @@ def interactions(browser, base, mock):
     click("edition:steamos")
     click("studio:0")
     click("tab:1")
+    click("ui:side:0")
     check("[data-bind=Leffect]")
     assert browser.js("document.querySelector('[data-bind=Leffect]').value") == "4"
+    drag("#range", 0, 0)
+    wait(360)
+    assert int(browser.js("document.querySelector('#range').dataset.shots")) > 0
+    click("toggle:xbox_impulse_triggers")
     for key, selector in [("e", "[data-bind=Lcurve]"), ("Escape", ".qam"), (" ", ".wheel"), ("Enter", ".qam")]:
         browser.js(f"document.body.dispatchEvent(new KeyboardEvent('keydown',{{bubbles:true,key:{key!r}}}))")
         check(selector)

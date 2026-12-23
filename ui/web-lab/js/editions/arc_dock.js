@@ -96,6 +96,7 @@ function scenery() {
 
 export function startRange(root) {
   const canvas=root.querySelector('#range')
+  if (!canvas) return
   const ctx=canvas.getContext('2d')
   const rail=root.querySelector('.trace i')
   const background=scenery()
@@ -174,7 +175,7 @@ export function startRange(root) {
       game.x=clamp(game.x,8,1272)
       game.y=clamp(game.y,8,520)
     } else flickAngle=null
-    const side=ui.slot==='triggers'?ui.side:'R'
+    const side=(ui.edition==='steamos'?ui.tab==='1':ui.slot==='triggers')?ui.side:'R'
     const wall=triggerWall(side)
     const threshold=!s[side+'effect'] ? .1 : wall.breaks ? wall.end : Math.max(.1,wall.start)
     let amount=input.R

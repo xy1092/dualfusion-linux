@@ -136,7 +136,7 @@ function render() {
   fit()
   drawAll()
   if (!ui.closed) {
-    const start={orbital:startOrbital,console:startRack,arc_dock:startRange,palette_ide:startPalette}[ui.edition]
+    const start={orbital:startOrbital,console:startRack,arc_dock:startRange,steamos:startRange,palette_ide:startPalette}[ui.edition]
     start?.(stage.firstElementChild,locationSync)
   }
   locationSync()
