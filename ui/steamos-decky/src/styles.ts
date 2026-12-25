@@ -100,6 +100,8 @@ export const styles = `
   padding: 1.6em 1em; background: #1c202a; border-right: 1px solid var(--line);
   overflow-y: auto; font-size: min(1em,16px);
 }
+.df-studio .df-rail-nav { flex: auto; display: flex; flex-direction: column; min-height: 0; }
+.df-studio .df-footer-wrap { display: contents; }
 .df-studio .df-header { display: flex; flex-direction: column; text-align: center; gap: .4em; }
 .df-studio .df-header svg { width: 7.8em; }
 .df-studio .df-pills { display: none; }

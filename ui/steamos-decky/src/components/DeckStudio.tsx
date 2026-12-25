@@ -103,18 +103,20 @@ export function DeckStudio({ closeModal }: { closeModal?: () => void }) {
         }}>
         <aside>
           {snapshot && <DualOrbHeader state={snapshot} appid={appid} name={profile?.name} />}
-          <nav ref={rail} onKeyDown={event => {
-            if (event.key === "ArrowRight") {
-              event.preventDefault();
-              content.current?.querySelector<HTMLElement>("button:not(:disabled), select")?.focus();
-            } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-              event.preventDefault();
-              step(event.key === "ArrowUp" ? -1 : 1);
-            }
-          }}>
-            {tabs.map((title, i) => <DialogButton key={i} className={tab === i ? "df-active" : ""}
-              preferredFocus={tab === i} onClick={() => setTab(i)}><b>0{i + 1}</b> {title}</DialogButton>)}
-          </nav>
+          <Focusable flow-children="column" className="df-rail-nav">
+            <nav ref={rail} onKeyDown={event => {
+              if (event.key === "ArrowRight") {
+                event.preventDefault();
+                content.current?.querySelector<HTMLElement>("button:not(:disabled), select")?.focus();
+              } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+                event.preventDefault();
+                step(event.key === "ArrowUp" ? -1 : 1);
+              }
+            }}>
+              {tabs.map((title, i) => <DialogButton key={i} className={tab === i ? "df-active" : ""}
+                preferredFocus={tab === i} onClick={() => setTab(i)}><b>0{i + 1}</b> {title}</DialogButton>)}
+            </nav>
+          </Focusable>
           <DialogButton onClick={closeModal}>{t("关闭工作台", "Close Studio")}</DialogButton>
         </aside>
         <div className="df-work">
@@ -144,16 +146,18 @@ export function DeckStudio({ closeModal }: { closeModal?: () => void }) {
               }
             }}>{panel()}</main>
         </div>
-        <footer>
-          <DialogButton onClick={() => step(1)}>{t("L1 / R1 切组", "L1 / R1 Switch Group")}</DialogButton>
-          <DialogButton onClick={() => {
-            if (selected.current?.isConnected) selected.current.click();
-            else content.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
-          }}>{t("A 确认", "A Select")}</DialogButton>
-          <DialogButton onClick={closeModal}>{t("B 返回快捷栏", "B Back to QAM")}</DialogButton>
-          <DialogButton onClick={pulse}>{t("X 硬件自检", "X Test Pulse")}</DialogButton>
-          <DialogButton disabled={!snapshot?.foreground} onClick={save}>{t("Y 保存方案", "Y Save Profile")}</DialogButton>
-        </footer>
+        <Focusable flow-children="row" className="df-footer-wrap">
+          <footer>
+            <DialogButton onClick={() => step(1)}>{t("L1 / R1 切组", "L1 / R1 Switch Group")}</DialogButton>
+            <DialogButton onClick={() => {
+              if (selected.current?.isConnected) selected.current.click();
+              else content.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
+            }}>{t("A 确认", "A Select")}</DialogButton>
+            <DialogButton onClick={closeModal}>{t("B 返回快捷栏", "B Back to QAM")}</DialogButton>
+            <DialogButton onClick={pulse}>{t("X 硬件自检", "X Test Pulse")}</DialogButton>
+            <DialogButton disabled={!snapshot?.foreground} onClick={save}>{t("Y 保存方案", "Y Save Profile")}</DialogButton>
+          </footer>
+        </Focusable>
       </Focusable>
     </ModalRoot>
   </LangProvider>;

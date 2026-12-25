@@ -78,13 +78,14 @@ const GamepadButton = { BUMPER_LEFT: 4, BUMPER_RIGHT: 5 };
 
 function Focusable({ onButtonDown, onSecondaryButton, onOptionsButton, onCancel, ...props }) {
   React.useEffect(() => {
+    if (!onButtonDown && !onSecondaryButton && !onOptionsButton && !onCancel) return;
     function press(event) {
       if (stack.length !== 1) return;
       switch (event.detail.button) {
-        case 1: return onCancel();
-        case 2: return onSecondaryButton();
-        case 3: return onOptionsButton();
-        default: onButtonDown(event);
+        case 1: return onCancel?.();
+        case 2: return onSecondaryButton?.();
+        case 3: return onOptionsButton?.();
+        default: onButtonDown?.(event);
       }
     }
     window.addEventListener("deckbutton", press);
@@ -112,29 +113,35 @@ render();
 function move(delta) {
   const items = [...active().querySelectorAll(controls)];
   const pos = items.indexOf(document.activeElement);
-  items[pos < 0 ? 0 : (pos + delta + items.length) % items.length]?.focus();
+  const next = items[pos < 0 ? 0 : (pos + delta + items.length) % items.length];
+  next?.focus();
+  next?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
 function press(button) {
   const el = document.activeElement;
   if (button === 1 && stack.length > 1) return stack.at(-1).close();
   if (button === 0) {
-    if (!el.matches(controls)) return move(1);
+    if (!el || !el.matches(controls)) return move(1);
     if (el.matches("button")) el.click();
     return;
   }
   if (button >= 12 && button <= 15) {
     const delta = button === 12 || button === 14 ? -1 : 1;
-    if (button >= 14 && el.matches("select")) {
+    if (button >= 14 && el?.matches("select")) {
       const next = el.selectedIndex + delta;
       if (el.options[next] && !el.options[next].disabled) {
         el.selectedIndex = next;
         el.dispatchEvent(new Event("change", { bubbles: true }));
       }
-    } else if (button >= 14 && el.matches("input")) {
-      el.stepUp(delta);
+    } else if (button >= 14 && el?.matches("input[type=range]")) {
+      const span = Number(el.max) - Number(el.min);
+      const step = Number(el.step) || 1;
+      const jumps = span >= 50 ? Math.max(1, Math.round(span / 25 / step)) : 1;
+      for (let k = 0; k < jumps; k++) delta > 0 ? el.stepUp() : el.stepDown();
       el.dispatchEvent(new Event("input", { bubbles: true }));
-    } else if (!el.closest("nav") || el.dispatchEvent(new KeyboardEvent("keydown", {
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    } else if (!el?.closest("nav, main") || el.dispatchEvent(new KeyboardEvent("keydown", {
       key: ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"][button - 12], bubbles: true, cancelable: true,
     }))) move(delta);
     return;
@@ -153,17 +160,38 @@ window.addEventListener("keydown", event => {
   }
 });
 
-let held = new Set();
-function tick() {
+const held = new Map();
+function tick(now = performance.now()) {
   const down = new Set();
   for (const pad of navigator.getGamepads()) {
     if (!pad) continue;
     pad.buttons.forEach(({ pressed }, i) => {
-      if (pressed && !held.has(i) && !down.has(i) && document.hasFocus()) press(i);
       if (pressed) down.add(i);
     });
+    const axes = pad.axes || [];
+    if ((axes[1] ?? 0) < -0.55) down.add(12);
+    if ((axes[1] ?? 0) > 0.55) down.add(13);
+    if ((axes[0] ?? 0) < -0.55) down.add(14);
+    if ((axes[0] ?? 0) > 0.55) down.add(15);
+    const ry = axes[3] ?? 0;
+    if (Math.abs(ry) > 0.25 && document.hasFocus()) {
+      const box = active()?.querySelector("main") || active();
+      if (box) box.scrollTop += ry * 12;
+    }
   }
-  held = down;
+  for (const btn of down) {
+    const nextAt = held.get(btn);
+    if (nextAt === undefined) {
+      if (document.hasFocus()) press(btn);
+      held.set(btn, btn >= 12 && btn <= 15 ? now + 300 : Infinity);
+    } else if (now >= nextAt) {
+      if (document.hasFocus()) press(btn);
+      held.set(btn, now + 95);
+    }
+  }
+  for (const btn of [...held.keys()]) {
+    if (!down.has(btn)) held.delete(btn);
+  }
   requestAnimationFrame(tick);
 }
 tick();

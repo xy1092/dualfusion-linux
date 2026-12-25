@@ -137,6 +137,22 @@ impl Swipe {
     }
 }
 
+const TOUCHDOWN_DEADBAND: f32 = 26.0;
+const SPIKE_FAST_DT: f32 = 0.008;
+const SPIKE_FAST_MAX: f32 = 180.0;
+const SPIKE_HARD_MAX: f32 = 260.0;
+const EDGE_MARGIN_X: u16 = 64;
+const EDGE_MARGIN_Y: u16 = 48;
+const PAD_WIDTH: u16 = 1920;
+const PAD_HEIGHT: u16 = 1080;
+
+fn in_edge_guard(p: TouchPoint) -> bool {
+    p.x < EDGE_MARGIN_X
+        || p.x > PAD_WIDTH - EDGE_MARGIN_X
+        || p.y < EDGE_MARGIN_Y
+        || p.y > PAD_HEIGHT - EDGE_MARGIN_Y
+}
+
 #[derive(Default)]
 pub struct Touchpad {
     previous: [TouchPoint; 2],
@@ -144,6 +160,9 @@ pub struct Touchpad {
     pressed: Option<MouseButton>,
     lock_until: u64,
     tap_start: Option<u64>,
+    anchor: Option<[f32; 2]>,
+    moving: bool,
+    ignored_edge: bool,
     two_fingers: bool,
     motion: f32,
     velocity: Stick,
@@ -203,7 +222,11 @@ impl Touchpad {
         if !points[0].active {
             self.dial = Dial::default();
             self.dial_center = None;
-            if let Some(start) = self.tap_start.take()
+            self.anchor = None;
+            self.moving = false;
+            let was_ignored = std::mem::take(&mut self.ignored_edge);
+            if !was_ignored
+                && let Some(start) = self.tap_start.take()
                 && now.saturating_sub(start) <= 200_000
                 && self.motion <= 25.0
             {
@@ -212,6 +235,8 @@ impl Touchpad {
                 } else if !self.two_fingers && cfg.tap_to_click {
                     out.mouse_buttons = MouseButton::Left as u8;
                 }
+            } else {
+                self.tap_start = None;
             }
             if out.mouse_buttons != 0 || now < self.lock_until || cfg.inertia_percent == 0 {
                 self.velocity = [0.0; 2];
@@ -242,9 +267,15 @@ impl Touchpad {
             self.swipe = [0.0; 2];
             if !prev[0].active {
                 self.motion = 0.0;
-                self.tap_start =
-                    (!click && now >= self.lock_until && cfg.mode == TouchpadMode::Mouse)
-                        .then_some(now);
+                self.ignored_edge =
+                    !click && !two && cfg.mode == TouchpadMode::Mouse && in_edge_guard(points[0]);
+                self.anchor = Some([f32::from(points[0].x), f32::from(points[0].y)]);
+                self.moving = click;
+                self.tap_start = (!click
+                    && !self.ignored_edge
+                    && now >= self.lock_until
+                    && cfg.mode == TouchpadMode::Mouse)
+                    .then_some(now);
                 self.two_fingers = false;
                 self.gesture_sent = false;
                 let x = points[0].x;
@@ -260,8 +291,18 @@ impl Touchpad {
                     .any(|p| p.active && prev.iter().any(|q| q.active && q.id == p.id))
             {
                 self.tap_start = None;
+                self.anchor = Some([f32::from(points[0].x), f32::from(points[0].y)]);
+                self.moving = click;
             }
             self.two_fingers |= two;
+        }
+        // Ignore accidental bezel grazes until the finger lifts or explicitly clicks.
+        if self.ignored_edge && !click {
+            return out;
+        }
+        if click {
+            self.ignored_edge = false;
+            self.moving = true;
         }
         // A long hold becomes a drag after the initial stabilization period.
         if now < self.lock_until || (click && two) {
@@ -316,6 +357,22 @@ impl Touchpad {
                 });
             }
         } else {
+            let step = x.hypot(y);
+            if (dt > 0.0 && dt <= SPIKE_FAST_DT && step > SPIKE_FAST_MAX) || step > SPIKE_HARD_MAX {
+                self.velocity = [0.0; 2];
+                self.anchor = Some([f32::from(points[0].x), f32::from(points[0].y)]);
+                return out;
+            }
+            if !self.moving {
+                let [ax, ay] = self
+                    .anchor
+                    .unwrap_or([f32::from(points[0].x), f32::from(points[0].y)]);
+                let dist = (f32::from(points[0].x) - ax).hypot(f32::from(points[0].y) - ay);
+                if dist <= TOUCHDOWN_DEADBAND {
+                    return out;
+                }
+                self.moving = true;
+            }
             out.dx = x * gain;
             out.dy = y * gain;
             if !click && dt > 0.0 {

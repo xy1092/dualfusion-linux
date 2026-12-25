@@ -110,6 +110,38 @@ fn tap_vs_two_finger_tap_and_non_tap() {
 }
 
 #[test]
+fn touchdown_rollover_spike_and_edge_guard_prevent_drift() {
+    let mut pad = Touchpad::default();
+    let cfg = mouse();
+    let none = [TouchPoint::default(); 2];
+
+    // 1. Fingertip -> finger-pad rollover within 26 units emits zero cursor drift or inertia.
+    pad.update(&cfg, single(500, 500), false, 0);
+    for (i, (x, y)) in [(506, 504), (514, 510), (520, 512)].into_iter().enumerate() {
+        let out = pad.update(&cfg, single(x, y), false, (i as u64 + 1) * 4_000);
+        assert_eq!((out.dx, out.dy), (0.0, 0.0));
+    }
+    let lift = pad.update(&cfg, none, false, 20_000);
+    assert_eq!((lift.dx, lift.dy), (0.0, 0.0));
+
+    // 2. Deliberate breakout past 26 units moves cleanly without dumping the anchor offset,
+    //    and a sudden single-frame capacitive snap (>180u in <=8ms) is rejected.
+    pad.update(&cfg, single(500, 500), false, 30_000);
+    assert_eq!(pad.update(&cfg, single(520, 500), false, 34_000).dx, 0.0);
+    let breakout = pad.update(&cfg, single(532, 500), false, 38_000);
+    assert_eq!(breakout.dx, 12.0);
+    let spike = pad.update(&cfg, single(760, 500), false, 42_000);
+    assert_eq!((spike.dx, spike.dy), (0.0, 0.0));
+    let coast_after_spike = pad.update(&cfg, none, false, 46_000);
+    assert_eq!((coast_after_spike.dx, coast_after_spike.dy), (0.0, 0.0));
+
+    // 3. Accidental outer bezel graze is ignored until lifted.
+    pad.update(&cfg, single(20, 500), false, 50_000);
+    assert_eq!(pad.update(&cfg, single(80, 500), false, 54_000).dx, 0.0);
+    assert_eq!(pad.update(&cfg, none, false, 60_000).mouse_buttons, 0);
+}
+
+#[test]
 fn centroid_scroll_slot_swap_and_one_shot_gesture() {
     let mut pad = Touchpad::default();
     let cfg = TouchpadConfig {
