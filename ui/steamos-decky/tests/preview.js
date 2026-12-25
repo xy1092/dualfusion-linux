@@ -227,7 +227,12 @@ function adjustFocused(delta) {
   }
 }
 
+function isTestLocked() {
+  return !!document.querySelector('[data-test-lock="true"]');
+}
+
 function press(button) {
+  if (isTestLocked()) return;
   if (adjusting && !adjusting.isConnected) setAdjusting(null);
   const el = document.activeElement;
 
@@ -280,6 +285,15 @@ function press(button) {
 window.addEventListener("keydown", event => {
   if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
   const key = event.key.toLowerCase();
+  if (isTestLocked()) {
+    if (key === "escape") {
+      event.preventDefault();
+      document.querySelector(".df-lock-btn")?.click();
+    } else if (["arrowup", "arrowdown", "arrowleft", "arrowright", "q", "e", "x", "y", " ", "enter"].includes(key)) {
+      event.preventDefault();
+    }
+    return;
+  }
   const button = { escape: 1, enter: 0, " ": 0, x: 2, y: 3, q: 4, e: 5 }[key];
   if (button !== undefined && !event.repeat) {
     if (button === 0 && event.target.matches("select, input") && !adjusting) {
@@ -307,6 +321,15 @@ window.addEventListener("keydown", event => {
 
 const held = new Map();
 function tick(now = performance.now()) {
+  const locked = isTestLocked();
+  const banner = document.querySelector("#adjust-banner");
+  if (locked) {
+    if (adjusting) setAdjusting(null);
+    if (banner) banner.textContent = "🔒 按键检测锁定中 · 任意按键不触发界面 · 长按 ○ 1.2 秒或按 Esc 退出";
+  } else if (!adjusting && banner && banner.textContent.startsWith("🔒")) {
+    banner.textContent = "";
+  }
+
   const down = new Set();
   for (const pad of navigator.getGamepads()) {
     if (!pad) continue;
@@ -319,7 +342,7 @@ function tick(now = performance.now()) {
     if ((axes[0] ?? 0) < -0.55) down.add(14);
     if ((axes[0] ?? 0) > 0.55) down.add(15);
     const ry = axes[3] ?? 0;
-    if (Math.abs(ry) > 0.25 && document.hasFocus()) {
+    if (!locked && Math.abs(ry) > 0.25 && document.hasFocus()) {
       const box = active()?.querySelector("main") || active();
       if (box) box.scrollTop += ry * 12;
     }
@@ -328,9 +351,9 @@ function tick(now = performance.now()) {
   for (const btn of down) {
     const nextAt = held.get(btn);
     if (nextAt === undefined) {
-      if (document.hasFocus()) press(btn);
+      if (!locked && document.hasFocus()) press(btn);
       held.set(btn, btn >= 12 && btn <= 15 ? now + 300 : Infinity);
-    } else if (now >= nextAt) {
+    } else if (!locked && now >= nextAt) {
       if (document.hasFocus()) press(btn);
       held.set(btn, now + 95);
     }

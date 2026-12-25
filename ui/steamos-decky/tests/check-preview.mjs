@@ -144,13 +144,29 @@ try {
   await check("03", "main h2");
   await pad(5);
   await check("04", ".df-padmap svg");
+  // Test Input Test Lock: pressing R1/L1/Circle/D-pad must NOT leave 04 检测 or close drawer.
+  await click(".df-lock-btn");
+  await wait("document.querySelector('.df-drawer')?.getAttribute('data-test-lock') === 'true'");
+  await pad(5);
+  await pad(4);
+  await pad(1);
+  await pad(13);
+  await sleep(120);
+  const stillLocked = await js("document.querySelector('.df-drawer')?.getAttribute('data-test-lock') === 'true' && document.querySelector('.df-ch.df-active')?.textContent === '检测'");
+  assert.ok(stillLocked, "Input Test Lock must swallow R1/L1/Circle/D-pad without switching tabs or closing drawer");
+  // Holding Circle (button 1) for 1.3s exits Input Test Lock WITHOUT closing the drawer.
+  await js("window.pressed = 1");
+  await wait("document.querySelector('.df-drawer') && !document.querySelector('.df-drawer').hasAttribute('data-test-lock')");
+  await js("window.pressed = -1");
+  await sleep(120);
+  assert.ok(await js("!!document.querySelector('.df-drawer')"), "Holding Circle to exit lock must keep drawer open");
   await pad(4);
   await wait("document.querySelector('.df-ch.df-active')?.textContent === '音频'");
   // B closes drawer back to QAM.
   await pad(1);
   await wait("!document.querySelector('.df-drawer') && document.querySelector('.df-tiles')?.innerText.includes('模拟')");
   assert.deepEqual(errors, []);
-  console.log("PASS SteamOS slim QAM + 4-drawer 676px studio + live ControllerMap + 2D spatial nav + adjust lock");
+  console.log("PASS SteamOS slim QAM + 4-drawer studio + live ControllerMap + Input Test Lock + hold-Circle exit");
 } finally {
   for (const child of children.reverse()) {
     if (child.exitCode !== null || child.signalCode) continue;

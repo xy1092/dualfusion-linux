@@ -180,7 +180,15 @@ export const styles = `
 }
 .df-stat-strip span { font-size: 11.5px; color: var(--muted); }
 .df-stat-strip b { font: 700 14px monospace; color: #F5F3F0; }
-.df-padmap { padding: 13px 16px !important; gap: 9px !important; }
+.df-padmap { padding: 12px 16px !important; gap: 8px !important; }
+.df-padmap-locked { border-color: var(--gold) !important; box-shadow: 0 0 0 1px #ddb89844, 0 8px 24px #0005 !important; }
+.df-padmap-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 6px; border-bottom: 1px solid #ffffff0d; }
+.df-padmap-top h2 { border: none; padding: 0; margin: 0; }
+.df-padmap-top small { margin-top: 2px; font-size: 11.5px; }
+.df-lock-btn { flex: none; width: auto !important; min-height: 32px !important; padding: 5px 11px !important; font-size: 12px !important; white-space: nowrap !important; }
+.df-lock-bar { height: 4px; border-radius: 99px; background: #ffffff14; overflow: hidden; }
+.df-lock-fill { height: 100%; background: var(--gold); transition: width 40ms linear; }
+.df-lock-hint { color: var(--gold); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .df-padmap-body { display: grid; grid-template-columns: 1fr 188px; align-items: center; gap: 16px; }
 .df-padmap svg { display: block; width: 100%; max-width: 392px; height: auto; margin: 0 auto; }
 .df-padmap-readout {

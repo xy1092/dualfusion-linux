@@ -1,7 +1,19 @@
+import { DialogButton } from "@decky/ui";
+import { useEffect, useRef, useState } from "react";
 import { api, useLive, type Axes, type Profile, type Snapshot } from "../bridge";
 import { useT } from "../i18n";
 
 const norm = (v: number) => Math.max(-1, Math.min(1, (v - 128) / 127));
+const HOLD_MS = 1200;
+
+const keyLabels: [number, string][] = [
+  [0, "↑"], [1, "→"], [2, "↓"], [3, "←"],
+  [4, "□"], [5, "×"], [6, "○"], [7, "△"],
+  [8, "L1"], [9, "R1"], [10, "L2"], [11, "R2"],
+  [12, "Create"], [13, "Options"], [14, "L3"], [15, "R3"],
+  [16, "PS"], [17, "Touch"], [18, "Mute"],
+  [20, "FnL"], [21, "FnR"], [22, "PL"], [23, "PR"],
+];
 
 function lightbarColor(mode: Profile["lightbar_mode"], battery?: number): string {
   if (mode === "Off") return "#2A303E";
@@ -17,16 +29,52 @@ function lightbarColor(mode: Profile["lightbar_mode"], battery?: number): string
   return `rgb(${r}, ${g}, ${b})`;
 }
 
-export function ControllerMap({ state, profile, pulseKind }: {
+export function ControllerMap({ state, profile, pulseKind, locked, onToggleLock }: {
   state: Snapshot; profile: Profile; pulseKind: string | null;
+  locked: boolean; onToggleLock: (next: boolean) => void;
 }) {
   const { t } = useT();
   const online = state.model !== "none";
-  const sample = useLive(api.axes, online, 80);
+  const sample = useLive(api.axes, online, locked ? 40 : 85);
   const a: Axes | undefined = online && !sample.error && sample.value?.status === "ok" ? sample.value.data : undefined;
 
   const bits = a?.buttons ?? 0;
   const down = (bit: number) => (bits & (1 << bit)) !== 0;
+  const circleDownRef = useRef(false);
+  circleDownRef.current = down(6);
+  const [exitProgress, setExitProgress] = useState(0);
+
+  // While locked, holding Circle (○) continuously for 1.2s cleanly exits Input Test Mode.
+  useEffect(() => {
+    if (!locked) {
+      setExitProgress(0);
+      return;
+    }
+    let start: number | null = null;
+    const id = window.setInterval(() => {
+      let browserCircle = false;
+      try {
+        for (const pad of navigator.getGamepads?.() ?? []) {
+          if (pad?.buttons?.[1]?.pressed) browserCircle = true;
+        }
+      } catch { /* headless or restricted */ }
+      if (circleDownRef.current || browserCircle) {
+        if (start === null) start = performance.now();
+        const pct = Math.min(1, (performance.now() - start) / HOLD_MS);
+        setExitProgress(pct);
+        if (pct >= 1) {
+          start = null;
+          setExitProgress(0);
+          onToggleLock(false);
+        }
+      } else if (start !== null) {
+        start = null;
+        setExitProgress(0);
+      }
+    }, 40);
+    return () => window.clearInterval(id);
+  }, [locked, onToggleLock]);
+
   const lx = a ? norm(a.lx) : 0;
   const ly = a ? norm(a.ly) : 0;
   const rx = a ? norm(a.rx) : 0;
@@ -35,7 +83,7 @@ export function ControllerMap({ state, profile, pulseKind }: {
   const r2 = a ? a.r2 / 255 : 0;
   const touches = (a?.touch ?? []).filter(pt => pt.active);
   const edge = state.model === "dualsense_edge" || state.edge_persona;
-  const activeCount = Array.from({ length: 24 }, (_, i) => i).filter(down).length;
+  const pressedKeys = keyLabels.filter(([bit]) => down(bit)).map(([, label]) => label);
   const barColor = lightbarColor(profile.lightbar_mode, state.battery?.percent);
 
   const fillBtn = (bit: number, color = "#DDB898") => down(bit) ? color : "#252A36";
@@ -46,13 +94,28 @@ export function ControllerMap({ state, profile, pulseKind }: {
       ? t("扳机脉冲中", "Triggers pulsing")
       : pulseKind === "speaker"
         ? t("扬声器测试音", "Speaker chime")
-        : online ? t("实时采集中", "Live telemetry") : t("未连接", "Offline");
+        : locked
+          ? t("按键已锁定 · 随意测试不触发界面", "UI locked · press any button freely")
+          : online ? t("实时采集中", "Live telemetry") : t("未连接", "Offline");
 
-  return <section className="df-padmap">
-    <h2>
-      {t("手柄实时检测图", "Live Controller Map")}
-      <small>{pulseBadge} · {t("按键", "Keys")} {activeCount}</small>
-    </h2>
+  return <section className={locked ? "df-padmap df-padmap-locked" : "df-padmap"}>
+    <div className="df-padmap-top">
+      <div>
+        <h2>{t("手柄实时检测图", "Live Controller Map")}</h2>
+        <small>{pulseBadge}{pressedKeys.length > 0 ? ` · ${pressedKeys.join(" ")}` : ""}</small>
+      </div>
+      <DialogButton className={locked ? "df-primary df-lock-btn" : "df-lock-btn"}
+        onClick={() => onToggleLock(!locked)}>
+        {locked
+          ? (exitProgress > 0
+            ? t(`长按 ○ 退出 ${Math.round(exitProgress * 100)}%`, `Hold ○ ${Math.round(exitProgress * 100)}%`)
+            : t("🔓 退出检测（长按 ○）", "🔓 Unlock (Hold ○)"))
+          : t("🔒 锁定界面开始检测", "🔒 Lock UI to Test")}
+      </DialogButton>
+    </div>
+    {locked && <div className="df-lock-bar">
+      <div className="df-lock-fill" style={{ width: `${Math.round(exitProgress * 100)}%` }} />
+    </div>}
     <div className="df-padmap-body">
       <svg viewBox="0 0 360 156" role="img" aria-label={t("DualSense 实时按键与摇杆检测图", "DualSense live controller test map")}>
         {/* L2 / R2 analog trigger bars */}
@@ -77,11 +140,9 @@ export function ControllerMap({ state, profile, pulseKind }: {
 
         {/* DualSense shell */}
         <path d="M 76 28 H 284 Q 312 28 322 68 L 332 126 Q 334 148 310 148 Q 292 148 278 122 L 260 106 H 100 L 82 122 Q 68 148 50 148 Q 26 148 28 126 L 38 68 Q 48 28 76 28 Z"
-          fill="#191D28" stroke={pulseKind === "haptics_both" ? "#DDB898" : "#444C5E"} strokeWidth={pulseKind === "haptics_both" ? 2.2 : 1.4} />
-        {/* Lower dark faceplate trim */}
+          fill="#191D28" stroke={pulseKind === "haptics_both" || locked ? "#DDB898" : "#444C5E"} strokeWidth={pulseKind === "haptics_both" ? 2.2 : 1.4} />
         <path d="M 102 104 Q 130 82 180 82 Q 230 82 258 104 L 250 109 H 110 Z" fill="#12151E" opacity="0.72" />
 
-        {/* Haptic grip waves during pulse */}
         {pulseKind === "haptics_both" && <>
           <ellipse cx="56" cy="116" rx="18" ry="25" fill="#DDB898" opacity="0.3" />
           <ellipse cx="304" cy="116" rx="18" ry="25" fill="#DDB898" opacity="0.3" />
@@ -107,7 +168,7 @@ export function ControllerMap({ state, profile, pulseKind }: {
         <rect x="90" y="57" width="14" height="12" rx="3" fill={fillBtn(1)} stroke={strokeBtn(1)} strokeWidth="1" />
         <circle cx="84" cy="63" r="3" fill="#151822" />
 
-        {/* Face buttons (Triangle=7, Circle=6, Cross=5, Square=4) */}
+        {/* Face buttons */}
         <circle cx="276" cy="49" r="8.5" fill={fillBtn(7, "#22C55E")} stroke={strokeBtn(7, "#22C55E88")} strokeWidth="1.1" />
         <text x="276" y="52.5" fontSize="9.5" textAnchor="middle" fill="#fff">△</text>
         <circle cx="294" cy="64" r="8.5" fill={fillBtn(6, "#EF4444")} stroke={strokeBtn(6, "#EF444488")} strokeWidth="1.1" />
@@ -117,7 +178,7 @@ export function ControllerMap({ state, profile, pulseKind }: {
         <circle cx="258" cy="64" r="8.5" fill={fillBtn(4, "#A855F7")} stroke={strokeBtn(4, "#A855F788")} strokeWidth="1.1" />
         <text x="258" y="67.5" fontSize="9.5" textAnchor="middle" fill="#fff">□</text>
 
-        {/* Left & Right Analog Sticks + crosshairs + L3(14) / R3(15) */}
+        {/* Sticks */}
         <circle cx="132" cy="92" r="19" fill="#11141C" stroke={down(14) ? "#DDB898" : "#394050"} strokeWidth="1.3" />
         <line x1="120" y1="92" x2="144" y2="92" stroke="#ffffff14" strokeWidth="1" />
         <line x1="132" y1="80" x2="132" y2="104" stroke="#ffffff14" strokeWidth="1" />
@@ -130,7 +191,7 @@ export function ControllerMap({ state, profile, pulseKind }: {
         <circle cx={228 + rx * 10} cy={92 + ry * 10} r="10"
           fill={down(15) ? "#DDB898" : "#2B3140"} stroke={Math.hypot(rx, ry) > 0.08 ? "#C084FC" : "#5A6377"} strokeWidth="1.5" />
 
-        {/* PS Button (16), Speaker grille & Mute LED (18) */}
+        {/* PS, Speaker & Mute */}
         <circle cx="180" cy="87" r="7" fill={fillBtn(16, "#60A5FA")} stroke={strokeBtn(16)} strokeWidth="1.1" />
         <text x="180" y="90" fontSize="6.5" fontWeight="700" textAnchor="middle" fill="#fff">PS</text>
         {pulseKind === "speaker" && <>
@@ -140,7 +201,6 @@ export function ControllerMap({ state, profile, pulseKind }: {
         <rect x="171" y="98" width="18" height="4" rx="2"
           fill={state.muted || down(18) ? "#F97316" : "#384052"} />
 
-        {/* Edge Fn & Back Paddles */}
         {edge && <>
           <rect x="122" y="116" width="20" height="7" rx="3" fill={fillBtn(20, "#A855F7")} stroke={strokeBtn(20)} strokeWidth="1" />
           <rect x="218" y="116" width="20" height="7" rx="3" fill={fillBtn(21, "#A855F7")} stroke={strokeBtn(21)} strokeWidth="1" />

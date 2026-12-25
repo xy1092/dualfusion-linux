@@ -36,6 +36,7 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
   const shortTabs = tabPairs.map(([, , zh, en]) => t(zh, en));
   const [tab, setTab] = useState(Math.max(0, Math.min(tabPairs.length - 1, initialTab)));
   const [compatOpen, setCompatOpen] = useState(false);
+  const [testLock, setTestLock] = useState(false);
   const [pulseKind, setPulseKind] = useState<string | null>(null);
   const content = useRef<HTMLElement>(null);
   const pulseTimer = useRef<number | undefined>(undefined);
@@ -45,17 +46,26 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
     pulseTimer.current = window.setTimeout(() => setPulseKind(null), 700);
   };
   useEffect(() => () => window.clearTimeout(pulseTimer.current), []);
+  useEffect(() => { if (tab !== 3 && testLock) setTestLock(false); }, [tab, testLock]);
 
   // Strict separation: L1/R1 switches drawers and drops focus directly into the new drawer's controls.
   useEffect(() => {
+    if (testLock) return;
     const raf = requestAnimationFrame(() => {
       content.current?.querySelector<HTMLElement>(
         "button:not(:disabled):not([data-no-spatial]), select:not(:disabled), input:not(:disabled)")?.focus();
     });
     return () => cancelAnimationFrame(raf);
-  }, [tab, profile?.id]);
+  }, [tab, profile?.id, testLock]);
 
-  const step = (delta: number) => setTab(n => (n + delta + shortTabs.length) % shortTabs.length);
+  const swallow = (event?: { stopPropagation?: () => void; preventDefault?: () => void }) => {
+    event?.stopPropagation?.();
+    event?.preventDefault?.();
+  };
+  const step = (delta: number) => {
+    if (testLock) return;
+    setTab(n => (n + delta + shortTabs.length) % shortTabs.length);
+  };
   const pulse = () => {
     const kind = tab === 1 ? "triggers" : "haptics_both";
     flash(kind);
@@ -116,7 +126,8 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
       case 1: return <LiveTriggers {...props} state={snapshot} />;
       case 2: return <HapticsAudioPanel {...props} state={snapshot} />;
       case 3: return <>
-        <ControllerMap state={snapshot} profile={profile} pulseKind={pulseKind} />
+        <ControllerMap state={snapshot} profile={profile} pulseKind={pulseKind}
+          locked={testLock} onToggleLock={setTestLock} />
         <Diagnostics state={snapshot} onTest={flash} />
       </>;
     }
@@ -133,12 +144,23 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
 
   const LangProvider = langContext().Provider;
   return <LangProvider value={english}>
-    <ModalRoot closeModal={closeModal} onCancel={closeModal} bAllowFullSize bHideCloseIcon
+    <ModalRoot closeModal={closeModal} onCancel={testLock ? () => {} : closeModal} bAllowFullSize bHideCloseIcon
       className="df-modal" modalClassName="df-modal">
       <style>{styles}</style>
-      <div className="df-backdrop" onClick={event => { if (event.target === event.currentTarget) closeModal?.(); }}>
-        <Focusable className="df df-studio df-drawer" onCancel={closeModal} onSecondaryButton={pulse} onOptionsButton={save}
+      <div className="df-backdrop" onClick={event => { if (event.target === event.currentTarget && !testLock) closeModal?.(); }}>
+        <Focusable className="df df-studio df-drawer" data-test-lock={testLock ? "true" : undefined}
+          onCancel={testLock ? () => {} : closeModal}
+          onCancelButton={testLock ? swallow : undefined}
+          onOKButton={testLock ? swallow : undefined}
+          onMenuButton={testLock ? swallow : undefined}
+          onGamepadDirection={testLock ? swallow : undefined}
+          onSecondaryButton={testLock ? swallow : pulse}
+          onOptionsButton={testLock ? swallow : save}
           onButtonDown={event => {
+            if (testLock) {
+              swallow(event);
+              return;
+            }
             const { button } = event.detail;
             if (button === GamepadButton.BUMPER_LEFT || button === GamepadButton.BUMPER_RIGHT) {
               event.stopPropagation();
@@ -148,23 +170,28 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
           onKeyDown={event => {
             if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
             const key = event.key.toLowerCase();
+            if (key === "escape") {
+              event.preventDefault();
+              if (testLock) setTestLock(false);
+              else closeModal?.();
+              return;
+            }
+            if (testLock) return;
             if (key === "q" || key === "e") {
               event.preventDefault();
               step(key === "q" ? -1 : 1);
-            } else if (key === "escape") {
-              event.preventDefault();
-              closeModal?.();
             }
           }}>
           <div className="df-drawer-top" data-no-spatial="1">
-            <button type="button" tabIndex={-1} data-no-spatial="1" className="df-bumper" onClick={() => step(-1)}>L1</button>
+            <button type="button" tabIndex={-1} data-no-spatial="1" disabled={testLock} className="df-bumper" onClick={() => step(-1)}>L1</button>
             <div className="df-channel-strip">
               {shortTabs.map((label, i) => <button type="button" key={i} tabIndex={-1} data-no-spatial="1"
-                className={tab === i ? "df-ch df-active" : "df-ch"} onClick={() => setTab(i)}>
+                disabled={testLock && i !== tab}
+                className={tab === i ? "df-ch df-active" : "df-ch"} onClick={() => { setTestLock(false); setTab(i); }}>
                 {label}
               </button>)}
             </div>
-            <button type="button" tabIndex={-1} data-no-spatial="1" className="df-bumper" onClick={() => step(1)}>R1</button>
+            <button type="button" tabIndex={-1} data-no-spatial="1" disabled={testLock} className="df-bumper" onClick={() => step(1)}>R1</button>
             <div className="df-status-chip">
               <DualOrbIcon />
               <i style={{ background: modeColor }} />
@@ -178,12 +205,20 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
             </div>}
           <main ref={content} key={`${tab}-${profile?.id}`}>{panel()}</main>
           <footer data-no-spatial="1">
-            <button type="button" tabIndex={-1} data-no-spatial="1" onClick={() => step(1)}>{t("L1/R1 抽屉", "L1/R1")}</button>
-            <span className="df-hint-chip">{t("十字键/左摇杆 移框", "Move")}</span>
-            <span className="df-hint-chip">{t("× 确认/调值", "× Edit")}</span>
-            <button type="button" tabIndex={-1} data-no-spatial="1" onClick={closeModal}>{t("○ 返回", "○ Back")}</button>
-            <button type="button" tabIndex={-1} data-no-spatial="1" onClick={pulse}>{t("□ 自检", "□ Test")}</button>
-            <button type="button" tabIndex={-1} data-no-spatial="1" disabled={!snapshot?.foreground} onClick={save}>{t("△ 保存", "△ Save")}</button>
+            {testLock
+              ? <>
+                <span className="df-lock-hint">{t("🔒 检测锁定中 · 任意按键/摇杆只测硬件不触发界面 · 长按 ○ 1.2 秒或按 Esc 退出",
+                  "🔒 Input Test Locked · Press any button freely · Hold ○ 1.2s or Esc to exit")}</span>
+                <button type="button" tabIndex={-1} data-no-spatial="1" onClick={() => setTestLock(false)}>{t("退出检测", "Unlock")}</button>
+              </>
+              : <>
+                <button type="button" tabIndex={-1} data-no-spatial="1" onClick={() => step(1)}>{t("L1/R1 抽屉", "L1/R1")}</button>
+                <span className="df-hint-chip">{t("十字键/左摇杆 移框", "Move")}</span>
+                <span className="df-hint-chip">{t("× 确认/调值", "× Edit")}</span>
+                <button type="button" tabIndex={-1} data-no-spatial="1" onClick={closeModal}>{t("○ 返回", "○ Back")}</button>
+                <button type="button" tabIndex={-1} data-no-spatial="1" onClick={pulse}>{t("□ 自检", "□ Test")}</button>
+                <button type="button" tabIndex={-1} data-no-spatial="1" disabled={!snapshot?.foreground} onClick={save}>{t("△ 保存", "△ Save")}</button>
+              </>}
           </footer>
         </Focusable>
       </div>
