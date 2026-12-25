@@ -8,6 +8,7 @@ import { AppSettingsPanel } from "./AppSettingsPanel";
 import { AxesFeelPanel } from "./AxesFeelPanel";
 import { BindingsPanel } from "./BindingsPanel";
 import { Isolation, Levels, Switch, UsbPolling, type ProfileProps } from "./Controls";
+import { ControllerMap } from "./ControllerMap";
 import { Diagnostics } from "./DiagnosticsModal";
 import { DualOrbIcon } from "./DualOrbHeader";
 import { HapticsAudioPanel } from "./HapticsAudioPanel";
@@ -19,7 +20,8 @@ const tabPairs: [string, string, string, string][] = [
   ["自适应扳机", "Adaptive Triggers", "扳机", "Triggers"],
   ["摇杆与体感", "Sticks & Gyro", "摇杆", "Sticks"],
   ["映射与背键", "Bindings & Paddles", "映射", "Bindings"],
-  ["蓝牙 4ch 与诊断", "BT 4ch & Diagnostics", "诊断", "Diag"],
+  ["音频与触觉", "Audio & Haptics", "音频", "Audio"],
+  ["硬件检测", "Hardware Test", "检测", "Test"],
 ];
 
 function LiveCurves({ state, triggers, ...props }: ProfileProps & { state: Snapshot; triggers: boolean }) {
@@ -39,7 +41,15 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
   const tabs = tabPairs.map(([zh, en]) => t(zh, en));
   const shortTabs = tabPairs.map(([, , zh, en]) => t(zh, en));
   const [tab, setTab] = useState(Math.max(0, Math.min(tabPairs.length - 1, initialTab)));
+  const [pulseKind, setPulseKind] = useState<string | null>(null);
   const content = useRef<HTMLElement>(null);
+  const pulseTimer = useRef<number | undefined>(undefined);
+  const flash = (kind: string) => {
+    setPulseKind(kind);
+    window.clearTimeout(pulseTimer.current);
+    pulseTimer.current = window.setTimeout(() => setPulseKind(null), 700);
+  };
+  useEffect(() => () => window.clearTimeout(pulseTimer.current), []);
 
   // Strict separation: L1/R1 switches drawers and drops focus directly into the new drawer's controls.
   useEffect(() => {
@@ -51,7 +61,11 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
   }, [tab, profile?.id]);
 
   const step = (delta: number) => setTab(n => (n + delta + tabs.length) % tabs.length);
-  const pulse = () => void run(api.test(tab === 1 ? "triggers" : "haptics_both"));
+  const pulse = () => {
+    const kind = tab === 1 ? "triggers" : "haptics_both";
+    flash(kind);
+    void run(api.test(kind));
+  };
 
   function panel() {
     if (error) return <DialogButton onClick={retry}>{error} · {t("重试", "Retry")}</DialogButton>;
@@ -72,10 +86,11 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
       case 1:
       case 2: return <LiveCurves {...props} state={snapshot} triggers={tab === 1} />;
       case 3: return <BindingsPanel {...props} />;
-      case 4: return <div className="df-grid df-cards">
-        <HapticsAudioPanel {...props} state={snapshot} />
-        <Diagnostics state={snapshot} change={change} />
-      </div>;
+      case 4: return <HapticsAudioPanel {...props} state={snapshot} />;
+      case 5: return <>
+        <ControllerMap state={snapshot} profile={profile} pulseKind={pulseKind} />
+        <Diagnostics state={snapshot} onTest={flash} />
+      </>;
     }
   }
 

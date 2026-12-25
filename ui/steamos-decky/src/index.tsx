@@ -79,7 +79,7 @@ function QuickAccess() {
           <DialogButton onClick={() => openDrawer(1)}>{t("扳机", "Triggers")}</DialogButton>
           <DialogButton onClick={() => openDrawer(2)}>{t("摇杆", "Sticks")}</DialogButton>
           <DialogButton onClick={() => openDrawer(3)}>{t("映射", "Bindings")}</DialogButton>
-          <DialogButton onClick={() => openDrawer(4)}>{t("诊断", "Diag")}</DialogButton>
+          <DialogButton onClick={() => openDrawer(5)}>{t("检测", "Test")}</DialogButton>
         </div>
         <DialogButton disabled={!snapshot.foreground} onClick={save}>{t("保存为当前游戏方案", "Save Foreground Profile")}</DialogButton>
         <small>{t("长按手柄静音键打开游戏内罗盘", "Hold Mute for the in-game radial compass")}</small>

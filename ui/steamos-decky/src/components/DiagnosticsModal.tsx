@@ -1,12 +1,14 @@
 import { DialogBody, DialogButton, DialogHeader, ModalRoot, showModal } from "@decky/ui";
 import { useState } from "react";
-import { api, notify, run, useLive, type Change, type Snapshot } from "../bridge";
+import { api, notify, run, useLive, type Snapshot } from "../bridge";
 import { langContext, useT } from "../i18n";
-import { Isolation, UsbPolling } from "./Controls";
+import { UsbPolling } from "./Controls";
 
 const row = { display: "flex", gap: 8, marginTop: 12 };
 
-export function Diagnostics({ state, change }: { state: Snapshot; change: Change }) {
+export function Diagnostics({ state, onTest }: {
+  state: Snapshot; onTest?: (kind: string) => void;
+}) {
   const { english, t } = useT();
   const debug = useLive(api.debug, true, 750);
   const health = useLive(api.health, true, 0);
@@ -18,47 +20,52 @@ export function Diagnostics({ state, change }: { state: Snapshot; change: Change
   const error = [debug, health, system].map(r => r.error ||
     (r.value?.status === "error" ? r.value.message : "")).find(Boolean);
 
-  return <section className="df-diagnostics">
-    <h2>{t("硬件自检与诊断", "Hardware self-test")}</h2>
-    <Isolation state={state} change={change} />
-    <UsbPolling detail />
-    {error && <small role="alert">{error}</small>}
-    <div className="df-metrics">
-      <div><strong>{polling.hz} Hz</strong> · p50 {polling.p50_us} μs · p99 {polling.p99_us} μs</div>
-      <div>{t("轮盘叠加服务 · ", "Overlay service · ")}{status?.overlay ?? t("未知", "unknown")}</div>
-      <div className="df-link">{t("蓝牙满血 · 4ch · ", "Bluetooth · 4ch · ")}{bt?.opus_version ?? "—"}</div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
-        <span>0x31 · {t("状态", "State")}　{bt?.packets_31 ?? "—"}</span>
-        <span>0x32 · {t("HD 触觉", "HD haptics")}　{bt?.packets_32 ?? "—"}</span>
-        <span>0x36 · {t("扬声器", "Audio")}　{bt?.packets_36 ?? "—"}</span>
-        <span>0xD4 · {t("麦克风", "Mic")}　{bt?.mic_packets ?? "—"}</span>
+  return <div className="df-grid df-cards">
+    <section className="df-diagnostics">
+      <h2>{t("硬件脉冲与轮询", "Pulse Self-Test")}</h2>
+      <div className="df-test-row">
+        <DialogButton onClick={() => { onTest?.("haptics_both"); void run(api.test("haptics_both")); }}>{t("双侧触觉", "Haptics")}</DialogButton>
+        <DialogButton onClick={() => { onTest?.("triggers"); void run(api.test("triggers")); }}>{t("扳机脉冲", "Triggers")}</DialogButton>
+        <DialogButton onClick={() => { onTest?.("speaker"); void run(api.chime()); }}>{t("扬声器音", "Speaker")}</DialogButton>
       </div>
-      <div>{t("写入错误 · ", "Write errors · ")}{bt?.write_errors ?? "—"}</div>
-      {status?.warnings.map(warning => <div key={warning} style={{ color: "#FDBA74" }}>{warning}</div>)}
-    </div>
-    {checks && <>
-      <h4>{t("系统健康 · v", "System health · v")}{checks.version}</h4>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-        <Check label="uhid" ok={checks.uhid_accessible} />
-        <Check label="uinput" ok={checks.uinput_accessible} />
-        <Check label={`hidraw · ${checks.hidraw_count}`} ok={checks.hidraw_count > 0} />
-        <Check label="PipeWire" ok={checks.pipewire_online} />
-        <Check label="acl-helper" ok={checks.acl_helper_present} />
-        <Check label="jspoll" ok={checks.jspoll_ready} />
-        <Check label={t("USB 音频输出", "USB audio sink")} ok={checks.usb_sink_ready} />
+      {error && <small role="alert">{error}</small>}
+      <div className="df-metrics">
+        <div><strong>{polling.hz} Hz</strong> · p50 {polling.p50_us} μs · p99 {polling.p99_us} μs</div>
+        <div>{t("轮盘叠加服务 · ", "Overlay · ")}{status?.overlay ?? t("未知", "unknown")}</div>
+        <div className="df-link">{t("蓝牙 4ch · ", "BT 4ch · ")}{bt?.opus_version ?? "—"}</div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 3 }}>
+          <span>0x31 {t("状态", "State")} {bt?.packets_31 ?? "—"}</span>
+          <span>0x32 {t("触觉", "Haptic")} {bt?.packets_32 ?? "—"}</span>
+          <span>0x36 {t("音频", "Audio")} {bt?.packets_36 ?? "—"}</span>
+          <span>0xD4 {t("麦", "Mic")} {bt?.mic_packets ?? "—"}</span>
+        </div>
+        <div>{t("写入错误 · ", "Write errors · ")}{bt?.write_errors ?? "—"}</div>
+        {status?.warnings.map(warning => <div key={warning} style={{ color: "#FDBA74" }}>{warning}</div>)}
       </div>
-    </>}
-    <div className="df-grid">
-      <DialogButton onClick={() => void run(api.test("haptics_both"))}>{t("双侧触觉脉冲", "Test Pulse")}</DialogButton>
-      <DialogButton onClick={() => void run(api.chime())}>{t("扬声器测试音", "Test Speaker")}</DialogButton>
-    </div>
-    <DialogButton onClick={() => {
-      const LangProvider = langContext().Provider;
-      showModal(<LangProvider value={english}><DiagnosticsModal /></LangProvider>);
-    }}>
-      {t("查看 / 复制诊断报告与日志", "View / Copy Diagnostic Report & Logs")}
-    </DialogButton>
-  </section>;
+    </section>
+    <section className="df-diagnostics">
+      <h2>{t("系统健康与诊断", "System Health")}</h2>
+      <UsbPolling detail />
+      {checks && <>
+        <h4>{t("通道检查 · v", "Checks · v")}{checks.version}</h4>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5 }}>
+          <Check label="uhid" ok={checks.uhid_accessible} />
+          <Check label="uinput" ok={checks.uinput_accessible} />
+          <Check label={`hidraw · ${checks.hidraw_count}`} ok={checks.hidraw_count > 0} />
+          <Check label="PipeWire" ok={checks.pipewire_online} />
+          <Check label="acl-helper" ok={checks.acl_helper_present} />
+          <Check label="jspoll" ok={checks.jspoll_ready} />
+          <Check label={t("USB 音频", "USB sink")} ok={checks.usb_sink_ready} />
+        </div>
+      </>}
+      <DialogButton onClick={() => {
+        const LangProvider = langContext().Provider;
+        showModal(<LangProvider value={english}><DiagnosticsModal /></LangProvider>);
+      }}>
+        {t("查看 / 复制诊断报告与日志", "View / Copy Report & Logs")}
+      </DialogButton>
+    </section>
+  </div>;
 }
 
 function Check({ label, ok }: { label: string; ok: boolean }) {

@@ -123,7 +123,7 @@ export const styles = `
   flex: none; width: auto; min-height: 28px; padding: 3px 8px;
   font: 700 11.5px monospace; color: var(--gold); border-color: #ddb89855; background: #ddb89814;
 }
-.df-channel-strip { flex: 1; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 4px; }
+.df-channel-strip { flex: 1; display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 3px; }
 .df-channel-strip .df-ch {
   min-height: 30px; padding: 4px 2px; font-size: 12.5px;
   display: flex; align-items: center; justify-content: center;
@@ -161,6 +161,18 @@ export const styles = `
 .df-drawer h2 small { font-size: 11.5px; font-weight: normal; }
 .df-drawer h4 { font-size: 13px; margin-top: 4px; }
 .df-drawer .df-diagnostics { font-size: 12.5px; gap: 8px; }
+.df-padmap { padding: 11px 14px !important; gap: 8px !important; }
+.df-padmap-body { display: grid; grid-template-columns: 1fr 182px; align-items: center; gap: 14px; }
+.df-padmap svg { display: block; width: 100%; max-width: 344px; height: auto; margin: 0 auto; }
+.df-padmap-readout {
+  display: flex; flex-direction: column; gap: 5px;
+  padding: 9px 11px; border-radius: 10px; background: #13161fdd; border: 1px solid #ffffff0d;
+  font: 11.5px monospace; color: var(--muted);
+}
+.df-padmap-readout > div { display: flex; justify-content: space-between; gap: 8px; }
+.df-padmap-readout b { color: var(--gold); font-weight: 600; }
+.df-test-row { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+.df-test-row button { padding: 6px 4px; font-size: 12px; }
 .df-metrics {
   display: flex; flex-direction: column; gap: 4px; padding: 9px 10px;
   border-radius: 10px; background: #13161fdd; border: 1px solid #ffffff0d; overflow-wrap: anywhere;

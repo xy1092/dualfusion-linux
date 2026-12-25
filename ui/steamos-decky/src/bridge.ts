@@ -71,8 +71,12 @@ export interface AppSettings {
 }
 
 export interface ProfileSummary { id: string; name: string; is_global: boolean }
+export interface TouchSample { active: boolean; x: number; y: number }
 export interface Axes {
   lx: number; ly: number; rx: number; ry: number; l2: number; r2: number;
+  buttons?: number;
+  touch?: TouchSample[];
+  gyro?: [number, number, number];
 }
 interface Binding {
   base: number | null;
