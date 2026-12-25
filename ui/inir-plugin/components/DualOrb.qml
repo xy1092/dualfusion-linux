@@ -4,7 +4,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import "Modes.js" as Modes
 
-// Overlapping Tactile Jewel dual-orb stage matching DualFusion's signature Venn composition.
+// Overlapping optical-jewel dual-orb stage for DualFusion.
 Item {
     id: root
     required property var service
@@ -16,7 +16,7 @@ Item {
     readonly property bool present: service.present
     readonly property bool paused: stateData?.paused ?? false
     readonly property bool edge: stateData?.model === "dualsense_edge"
-    readonly property color inputColor: paused ? Modes.slate : !present ? "#4B5263" : edge ? "#9333EA" : "#4285F4"
+    readonly property color inputColor: paused ? Modes.slate : !present ? "#4B5263" : edge ? "#9333EA" : "#3B82F6"
     readonly property string mode: stateData?.effective_mode ?? "direct"
     readonly property var protocol: Modes.find(mode)
     readonly property color outputColor: paused ? Modes.slate : protocol.color
@@ -28,7 +28,7 @@ Item {
     component Ripple: Rectangle {
         id: ripple
         anchors.centerIn: parent
-        width: 86
+        width: 82
         height: width
         radius: width / 2
         color: "transparent"
@@ -40,33 +40,63 @@ Item {
         }
         ParallelAnimation {
             id: wave
-            NumberAnimation { target: ripple; property: "scale"; from: 1; to: 1.7; duration: 540; easing.type: Easing.OutQuad }
-            NumberAnimation { target: ripple; property: "opacity"; from: 0.9; to: 0; duration: 540 }
+            NumberAnimation { target: ripple; property: "scale"; from: 1; to: 1.72; duration: 540; easing.type: Easing.OutQuad }
+            NumberAnimation { target: ripple; property: "opacity"; from: 0.88; to: 0; duration: 540 }
         }
     }
 
-    // Centered overlapping Venn pair
+    // Balanced interlocking Venn stage
     Item {
         id: orbs
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 6
-        width: 158
-        height: 128
+        y: 4
+        width: 164
+        height: 126
 
-        // Left-back Input Orb (DualSense cobalt / Edge orchid / waiting hollow ring)
+        // Ambient optical bloom behind both orbs
+        Canvas {
+            anchors.fill: parent
+            antialiasing: true
+            readonly property color leftTint: root.inputColor
+            readonly property color rightTint: root.outputColor
+            readonly property bool connected: root.present
+            onLeftTintChanged: requestPaint()
+            onRightTintChanged: requestPaint()
+            onConnectedChanged: requestPaint()
+            Component.onCompleted: requestPaint()
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.reset()
+                if (!connected)
+                    return
+                const lg = ctx.createRadialGradient(54, 58, 8, 54, 58, 58)
+                lg.addColorStop(0, Qt.alpha(leftTint, 0.24))
+                lg.addColorStop(1, "transparent")
+                ctx.fillStyle = lg
+                ctx.fillRect(0, 0, width, height)
+
+                const rg = ctx.createRadialGradient(110, 62, 8, 110, 62, 56)
+                rg.addColorStop(0, Qt.alpha(rightTint, 0.22))
+                rg.addColorStop(1, "transparent")
+                ctx.fillStyle = rg
+                ctx.fillRect(0, 0, width, height)
+            }
+        }
+
+        // Left-back Input Orb (DualSense sapphire / Edge amethyst glass sphere)
         Item {
             id: input
-            x: 10 - root.split
-            y: 4 - root.split
-            width: 104
-            height: 104
+            x: 4 - root.split
+            y: 8
+            width: 100
+            height: 100
             readonly property var battery: root.stateData?.battery
             property real level: (battery?.percent ?? 0) / 100
             Behavior on level { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
 
             Ripple { border.color: root.inputColor }
 
-            // Outer 270° battery gauge arc
+            // Outer precision battery gauge ring with luminous tip
             Canvas {
                 anchors.fill: parent
                 antialiasing: true
@@ -80,71 +110,150 @@ Item {
                 onPaint: {
                     const ctx = getContext("2d")
                     ctx.reset()
-                    ctx.lineWidth = 3.6
+                    const cx = 50, cy = 50, r = 46.5
+                    const start = Math.PI * 0.72
+                    const span = Math.PI * 1.44
+                    ctx.lineWidth = 2.8
                     ctx.lineCap = "round"
-                    const start = Math.PI * 0.62
-                    const span = Math.PI * 1.48
-                    ctx.strokeStyle = "#393D47"
+                    ctx.strokeStyle = "#2E3340"
                     ctx.beginPath()
-                    ctx.arc(52, 52, 49, start, start + span)
+                    ctx.arc(cx, cy, r, start, start + span)
                     ctx.stroke()
                     if (connected && progress > 0) {
-                        ctx.strokeStyle = tint
+                        const end = start + span * Math.min(1, progress)
+                        const grad = ctx.createLinearGradient(8, 88, 92, 12)
+                        grad.addColorStop(0, Qt.darker(tint, 1.15))
+                        grad.addColorStop(1, Qt.lighter(tint, 1.25))
+                        ctx.strokeStyle = grad
                         ctx.beginPath()
-                        ctx.arc(52, 52, 49, start, start + span * Math.min(1, progress))
+                        ctx.arc(cx, cy, r, start, end)
                         ctx.stroke()
+
+                        const tx = cx + Math.cos(end) * r
+                        const ty = cy + Math.sin(end) * r
+                        const tip = ctx.createRadialGradient(tx, ty, 0.5, tx, ty, 5.5)
+                        tip.addColorStop(0, "#FFFFFF")
+                        tip.addColorStop(0.45, tint)
+                        tip.addColorStop(1, "transparent")
+                        ctx.fillStyle = tip
+                        ctx.beginPath()
+                        ctx.arc(tx, ty, 5.5, 0, Math.PI * 2)
+                        ctx.fill()
                     }
                 }
             }
 
+            // Glass jewel sphere + subtle DualSense silhouette
             Canvas {
                 anchors.centerIn: parent
-                width: 82
-                height: 82
+                width: 80
+                height: 80
                 antialiasing: true
                 readonly property color tint: root.inputColor
                 readonly property bool connected: root.present
+                readonly property bool isEdge: root.edge
                 onTintChanged: requestPaint()
                 onConnectedChanged: requestPaint()
+                onIsEdgeChanged: requestPaint()
                 Component.onCompleted: requestPaint()
                 onPaint: {
                     const ctx = getContext("2d")
                     ctx.reset()
-                    const cx = width / 2
-                    const cy = height / 2
+                    const cx = 40, cy = 40, r = 38
+                    ctx.save()
                     ctx.beginPath()
-                    ctx.arc(cx, cy, 40, 0, Math.PI * 2)
+                    ctx.arc(cx, cy, r, 0, Math.PI * 2)
+                    ctx.clip()
+
                     if (connected) {
-                        const gloss = ctx.createRadialGradient(cx - 12, cy - 16, 4, cx, cy, 46)
-                        gloss.addColorStop(0, Qt.lighter(tint, 1.24))
-                        gloss.addColorStop(0.60, tint)
-                        gloss.addColorStop(1, Qt.darker(tint, 1.36))
-                        ctx.fillStyle = gloss
+                        const base = ctx.createRadialGradient(cx - 12, cy - 16, 4, cx + 6, cy + 10, 48)
+                        base.addColorStop(0, Qt.lighter(tint, 1.38))
+                        base.addColorStop(0.46, tint)
+                        base.addColorStop(0.84, Qt.darker(tint, 1.55))
+                        base.addColorStop(1, "#0B1020")
+                        ctx.fillStyle = base
+                        ctx.fillRect(0, 0, width, height)
+
+                        // Studio upper-left glass specular crescent
+                        const sheen = ctx.createLinearGradient(cx - 26, cy - 34, cx + 10, cy + 4)
+                        sheen.addColorStop(0, "#70FFFFFF")
+                        sheen.addColorStop(0.48, "#18FFFFFF")
+                        sheen.addColorStop(1, "transparent")
+                        ctx.fillStyle = sheen
+                        ctx.beginPath()
+                        ctx.ellipse(cx - 26, cy - 34, 42, 24)
                         ctx.fill()
-                        ctx.lineWidth = 1
-                        ctx.strokeStyle = "#30FFFFFF"
-                        ctx.stroke()
+
+                        // Subtle lower bounce light
+                        const bounce = ctx.createRadialGradient(cx + 12, cy + 28, 2, cx + 10, cy + 24, 24)
+                        bounce.addColorStop(0, Qt.alpha(Qt.lighter(tint, 1.6), 0.34))
+                        bounce.addColorStop(1, "transparent")
+                        ctx.fillStyle = bounce
+                        ctx.fillRect(0, 0, width, height)
                     } else {
-                        const idle = ctx.createRadialGradient(cx - 10, cy - 14, 4, cx, cy, 44)
-                        idle.addColorStop(0, "#2C303B")
-                        idle.addColorStop(1, "#1F222A")
+                        const idle = ctx.createRadialGradient(cx - 10, cy - 14, 4, cx, cy, 42)
+                        idle.addColorStop(0, "#2C313E")
+                        idle.addColorStop(0.68, "#1B1F29")
+                        idle.addColorStop(1, "#12151C")
                         ctx.fillStyle = idle
-                        ctx.fill()
-                        ctx.lineWidth = 2
-                        ctx.strokeStyle = "#4C5261"
-                        ctx.stroke()
+                        ctx.fillRect(0, 0, width, height)
                     }
+
+                    // Minimalist DualSense silhouette (centered slightly left for Venn balance)
+                    if (connected) {
+                        ctx.strokeStyle = "#E8F1FF"
+                        ctx.fillStyle = "#E8F1FF"
+                        ctx.lineWidth = 2.0
+                        ctx.lineCap = "round"
+                        ctx.lineJoin = "round"
+                        ctx.globalAlpha = 0.88
+                        const ox = cx - 6, oy = cy - 1
+                        ctx.beginPath()
+                        ctx.moveTo(ox - 11, oy - 7)
+                        ctx.lineTo(ox + 11, oy - 7)
+                        ctx.quadraticCurveTo(ox + 16, oy - 7, ox + 17, oy + 4)
+                        ctx.quadraticCurveTo(ox + 18, oy + 12, ox + 12, oy + 11)
+                        ctx.lineTo(ox + 7, oy + 4)
+                        ctx.lineTo(ox - 7, oy + 4)
+                        ctx.lineTo(ox - 12, oy + 11)
+                        ctx.quadraticCurveTo(ox - 18, oy + 12, ox - 17, oy + 4)
+                        ctx.quadraticCurveTo(ox - 16, oy - 7, ox - 11, oy - 7)
+                        ctx.stroke()
+                        // Subtle analog sticks
+                        ctx.beginPath()
+                        ctx.arc(ox - 6, oy - 1, 2.2, 0, Math.PI * 2)
+                        ctx.arc(ox + 6, oy - 1, 2.2, 0, Math.PI * 2)
+                        ctx.fill()
+                        if (isEdge) {
+                            ctx.strokeStyle = "#F5D0FE"
+                            ctx.lineWidth = 1.6
+                            ctx.beginPath()
+                            ctx.moveTo(ox - 9, oy + 9)
+                            ctx.lineTo(ox - 5, oy + 9)
+                            ctx.moveTo(ox + 5, oy + 9)
+                            ctx.lineTo(ox + 9, oy + 9)
+                            ctx.stroke()
+                        }
+                        ctx.globalAlpha = 1.0
+                    }
+                    ctx.restore()
+
+                    // Crisp glass rim
+                    ctx.beginPath()
+                    ctx.arc(cx, cy, r - 0.5, 0, Math.PI * 2)
+                    ctx.lineWidth = 1.2
+                    ctx.strokeStyle = connected ? "#48FFFFFF" : "#384152"
+                    ctx.stroke()
                 }
 
                 Text {
                     anchors.centerIn: parent
                     anchors.horizontalCenterOffset: -6
-                    anchors.verticalCenterOffset: -4
-                    visible: !root.present || root.edge
-                    text: !root.present ? "···" : "E"
+                    visible: !root.present
+                    text: "···"
                     font.pixelSize: 18
                     font.bold: true
-                    color: root.present ? "#F8FAFC" : "#7E8699"
+                    color: "#7E8699"
                 }
             }
 
@@ -162,21 +271,31 @@ Item {
             }
         }
 
-        // Crisp battery percentage under left orb
-        Text {
-            x: 36 - root.split
-            y: 108
-            text: input.battery ? input.battery.percent + "%" + (input.battery.charging ? "⚡" : "") : "—"
-            color: root.present ? (root.edge ? "#C084FC" : "#60A5FA") : "#6B7280"
-            font.pixelSize: 12
-            font.bold: true
+        // Sleek battery pill integrated cleanly beneath left orb
+        Rectangle {
+            x: 24 - root.split
+            y: 103
+            height: 20
+            width: Math.max(46, batLabel.implicitWidth + 14)
+            radius: 10
+            color: "#CC12151C"
+            border.width: 1
+            border.color: root.present ? Qt.alpha(root.edge ? "#C084FC" : "#60A5FA", 0.35) : "#2C313D"
+            Text {
+                id: batLabel
+                anchors.centerIn: parent
+                text: input.battery ? input.battery.percent + "%" + (input.battery.charging ? " ⚡" : "") : "—"
+                color: root.present ? (root.edge ? "#D8B4FE" : "#93C5FD") : "#6B7280"
+                font.pixelSize: 11
+                font.bold: true
+            }
         }
 
-        // Right-front Output Orb (overlapping lower-right with dark cutout rim)
+        // Right-front Output Orb (optical lens for Direct, faceted jewel for virtual protocols)
         Item {
             id: output
-            x: 66 + root.split
-            y: 36 + root.split
+            x: 68 + root.split
+            y: 22
             width: 88
             height: 88
             property var shown: Modes.find(root.mode)
@@ -199,17 +318,33 @@ Item {
                 property: "phase"
                 from: 0
                 to: 1
-                duration: 270
+                duration: 260
                 easing.type: Easing.InOutCubic
             }
 
-            // Cutout rim separating front orb from back orb cleanly (matches active card surface)
-            Rectangle {
+            // Soft Z-depth shadow + sleek dark bezel separating front orb cleanly
+            Canvas {
                 anchors.centerIn: parent
-                width: 92
-                height: 92
-                radius: 46
-                color: root.cutoutColor
+                width: 100
+                height: 100
+                antialiasing: true
+                readonly property color rimBg: root.cutoutColor
+                onRimBgChanged: requestPaint()
+                Component.onCompleted: requestPaint()
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.reset()
+                    const shadow = ctx.createRadialGradient(47, 52, 34, 47, 52, 50)
+                    shadow.addColorStop(0, "#B0000000")
+                    shadow.addColorStop(1, "transparent")
+                    ctx.fillStyle = shadow
+                    ctx.fillRect(0, 0, width, height)
+
+                    ctx.beginPath()
+                    ctx.arc(50, 50, 44.5, 0, Math.PI * 2)
+                    ctx.fillStyle = rimBg
+                    ctx.fill()
+                }
             }
 
             Ripple { border.color: root.outputColor }
@@ -218,48 +353,119 @@ Item {
                 id: orbCanvas
                 anchors.fill: parent
                 antialiasing: true
-                opacity: root.present ? 1.0 : 0.78
+                opacity: root.present ? 1.0 : 0.82
                 readonly property var protocol: output.phase < 0.5 ? output.previous : output.shown
                 readonly property color tint: root.paused ? Modes.slate : protocol.color
-                scale: 0.20 + 0.80 * Math.abs(2 * output.phase - 1)
+                scale: 0.24 + 0.76 * Math.abs(2 * output.phase - 1)
                 onProtocolChanged: requestPaint()
                 onTintChanged: requestPaint()
                 Component.onCompleted: requestPaint()
                 onPaint: {
                     const ctx = getContext("2d")
                     ctx.reset()
-                    const cx = width / 2
-                    const cy = height / 2
+                    const cx = 44, cy = 44, r = 40.5
+                    ctx.save()
+                    ctx.beginPath()
+                    ctx.arc(cx, cy, r, 0, Math.PI * 2)
+                    ctx.clip()
+
                     if (protocol.key === "direct") {
-                        // Exact DualFusion Direct style: dark smoked core + aurora cyan ring + center dot
-                        ctx.fillStyle = "#262B30"
+                        // Smoked sapphire optical lens + luminous metallic ring + glowing core pin
+                        const lens = ctx.createRadialGradient(cx - 10, cy - 14, 4, cx + 4, cy + 8, 46)
+                        lens.addColorStop(0, "#262E3E")
+                        lens.addColorStop(0.55, "#151923")
+                        lens.addColorStop(1, "#0B0E14")
+                        ctx.fillStyle = lens
+                        ctx.fillRect(0, 0, width, height)
+
+                        // Soft inner aurora halo
+                        const innerGlow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 34)
+                        innerGlow.addColorStop(0, Qt.alpha(tint, 0.30))
+                        innerGlow.addColorStop(0.65, Qt.alpha(tint, 0.08))
+                        innerGlow.addColorStop(1, "transparent")
+                        ctx.fillStyle = innerGlow
+                        ctx.fillRect(0, 0, width, height)
+
+                        // Upper-left glass lens reflection
+                        const sheen = ctx.createLinearGradient(cx - 26, cy - 34, cx + 10, cy + 2)
+                        sheen.addColorStop(0, "#38FFFFFF")
+                        sheen.addColorStop(0.55, "#0CFFFFFF")
+                        sheen.addColorStop(1, "transparent")
+                        ctx.fillStyle = sheen
                         ctx.beginPath()
-                        ctx.arc(cx, cy, 40, 0, Math.PI * 2)
+                        ctx.ellipse(cx - 26, cy - 34, 44, 22)
                         ctx.fill()
-                        ctx.lineWidth = 7.5
-                        ctx.strokeStyle = tint
+
+                        // Precision metallic-glow ring
+                        const ringGrad = ctx.createLinearGradient(cx - 34, cy - 34, cx + 34, cy + 34)
+                        ringGrad.addColorStop(0, Qt.lighter(tint, 1.35))
+                        ringGrad.addColorStop(0.5, tint)
+                        ringGrad.addColorStop(1, Qt.darker(tint, 1.2))
+                        ctx.lineWidth = 4.2
+                        ctx.strokeStyle = ringGrad
                         ctx.beginPath()
-                        ctx.arc(cx, cy, 37.5, 0, Math.PI * 2)
+                        ctx.arc(cx, cy, 34.5, 0, Math.PI * 2)
                         ctx.stroke()
-                        ctx.fillStyle = tint
+
+                        // Delicate inner precision reticle ring
+                        ctx.lineWidth = 1.0
+                        ctx.strokeStyle = Qt.alpha("#FFFFFF", 0.16)
                         ctx.beginPath()
-                        ctx.arc(cx, cy, 5.5, 0, Math.PI * 2)
+                        ctx.arc(cx, cy, 24, 0, Math.PI * 2)
+                        ctx.stroke()
+
+                        // Central luminous jewel pin
+                        const pinGlow = ctx.createRadialGradient(cx, cy, 1, cx, cy, 13)
+                        pinGlow.addColorStop(0, "#FFFFFF")
+                        pinGlow.addColorStop(0.35, tint)
+                        pinGlow.addColorStop(1, "transparent")
+                        ctx.fillStyle = pinGlow
+                        ctx.beginPath()
+                        ctx.arc(cx, cy, 13, 0, Math.PI * 2)
+                        ctx.fill()
+
+                        ctx.fillStyle = "#F0F9FF"
+                        ctx.beginPath()
+                        ctx.arc(cx, cy, 4.2, 0, Math.PI * 2)
                         ctx.fill()
                     } else {
+                        const base = ctx.createRadialGradient(cx - 12, cy - 16, 4, cx + 6, cy + 10, 48)
+                        base.addColorStop(0, Qt.lighter(tint, 1.36))
+                        base.addColorStop(0.48, tint)
+                        base.addColorStop(0.84, Qt.darker(tint, 1.52))
+                        base.addColorStop(1, "#0B0E18")
+                        ctx.fillStyle = base
+                        ctx.fillRect(0, 0, width, height)
+
+                        // Curved top-left specular glass sheen
+                        const sheen = ctx.createLinearGradient(cx - 26, cy - 34, cx + 10, cy + 2)
+                        sheen.addColorStop(0, "#68FFFFFF")
+                        sheen.addColorStop(0.5, "#16FFFFFF")
+                        sheen.addColorStop(1, "transparent")
+                        ctx.fillStyle = sheen
                         ctx.beginPath()
-                        ctx.arc(cx, cy, 41, 0, Math.PI * 2)
-                        ctx.clip()
-                        const gloss = ctx.createRadialGradient(cx - 12, cy - 16, 4, cx, cy, 48)
-                        gloss.addColorStop(0, Qt.lighter(tint, 1.24))
-                        gloss.addColorStop(0.62, tint)
-                        gloss.addColorStop(1, Qt.darker(tint, 1.35))
-                        ctx.fillStyle = gloss
+                        ctx.ellipse(cx - 26, cy - 34, 44, 24)
+                        ctx.fill()
+
+                        // Lower bounce rim
+                        const bounce = ctx.createRadialGradient(cx + 12, cy + 28, 2, cx + 10, cy + 24, 24)
+                        bounce.addColorStop(0, Qt.alpha(Qt.lighter(tint, 1.55), 0.34))
+                        bounce.addColorStop(1, "transparent")
+                        ctx.fillStyle = bounce
                         ctx.fillRect(0, 0, width, height)
                     }
+                    ctx.restore()
+
+                    // Crisp glass edge bevel
+                    ctx.beginPath()
+                    ctx.arc(cx, cy, r - 0.5, 0, Math.PI * 2)
+                    ctx.lineWidth = 1.2
+                    ctx.strokeStyle = protocol.key === "direct" ? Qt.alpha(tint, 0.55) : "#4CFFFFFF"
+                    ctx.stroke()
                 }
             }
 
-            // Rolling pure-white protocol glyph (hidden for Direct since ring+dot is the glyph)
+            // Rolling pure-white protocol glyph (hidden for Direct since optical lens is the glyph)
             Item {
                 anchors.centerIn: parent
                 width: 58
@@ -277,7 +483,9 @@ Item {
                         visible: itemMode.key !== "direct"
                         text: itemMode.glyph
                         color: "#FFFFFF"
-                        font.pixelSize: 34
+                        style: Text.Raised
+                        styleColor: "#66000000"
+                        font.pixelSize: 32
                         font.bold: true
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
@@ -330,18 +538,18 @@ Item {
         Text {
             text: !root.present ? root.service.t("等待连接", "Waiting") : root.edge ? "DualSense Edge" : "DualSense"
             color: root.present ? "#F3F4F6" : "#9CA3AF"
-            font.pixelSize: 15
+            font.pixelSize: 14
             font.bold: true
         }
         Text {
             text: "→"
             color: "#6B7280"
-            font.pixelSize: 14
+            font.pixelSize: 13
         }
         Text {
-            text: root.service.modeName(root.protocol.key)
+            text: Modes.label(root.protocol, root.service.english)
             color: root.outputColor
-            font.pixelSize: 15
+            font.pixelSize: 14
             font.bold: true
         }
     }
