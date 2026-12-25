@@ -71,22 +71,34 @@ export const styles = `
   gap: 7px; padding: 8px 8px; font-size: 13.5px; min-height: 40px;
 }
 .df-modes i { display: block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
-.df-qam-block { display: flex; flex-direction: column; gap: 7px; }
-.df-qam-label { font-size: 12px; color: var(--muted); letter-spacing: .02em; }
-.df-qam-triggers { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
-.df-qam-triggers button { min-height: 36px; padding: 5px 2px; font-size: 12.5px; border-radius: 9px; }
+.df-qam-block { display: flex; flex-direction: column; gap: 6px; }
+.df-qam-label { font-size: 11.5px; color: var(--muted); letter-spacing: .02em; }
+.df-qam-triggers { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; }
+.df-qam-triggers button { min-height: 34px; padding: 4px 2px; font-size: 12.5px; border-radius: 9px; }
+.df-qam-lights { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 5px; }
+.df-qam-lights button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-height: 44px; padding: 5px 2px; font-size: 11px; border-radius: 9px;
+}
+.df-qam-lights i { display: block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid #ffffff30; }
+.df-qam-lights button.df-light-active { border-color: var(--gold); background: #ddb89824; color: #FFF0DC; }
 
 /* Unified full-height right-edge SteamOS sidebar (360px) -> smoothly widens into 676px drawer. */
 .df-qam {
-  --gap: 12px;
-  display: flex; flex-direction: column; gap: var(--gap); font-size: 14px;
-  padding: 18px 16px 16px; width: 100%; max-width: 360px; min-height: 100%; margin: auto;
+  --gap: 10px;
+  display: flex; flex-direction: column; gap: 11px; font-size: 13.5px;
+  padding: 14px 14px; width: 100%; max-width: 360px; min-height: 100%; margin: auto;
   background: linear-gradient(165deg, #1b202cf8, #11141cfb);
 }
-.df-qam-switches { display: flex; flex-direction: column; gap: 9px; }
-.df-qam-switches .df-switch { min-height: 48px; padding: 9px 12px; border-radius: 12px; background: #1f2431d9; }
-.df-qam-bottom { display: flex; flex-direction: column; gap: 8px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); }
-.df-qam button.df-primary { min-height: 46px; font-size: 15px; }
+.df-qam-card {
+  display: flex; flex-direction: column; gap: 11px;
+  padding: 13px 13px; border-radius: 14px;
+  border: 1px solid var(--line); background: #1e222ee0;
+}
+.df-qam-switches { display: flex; flex-direction: column; gap: 8px; }
+.df-qam-switches .df-switch { min-height: 44px; padding: 8px 11px; border-radius: 11px; background: #151923d9; }
+.df-qam-entry { gap: 8px; }
+.df-qam button.df-primary { min-height: 44px; font-size: 14.5px; }
 .df-drawer-jumps { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
 .df-drawer-jumps button { min-height: 36px; padding: 5px 2px; font-size: 13px; border-radius: 10px; }
 

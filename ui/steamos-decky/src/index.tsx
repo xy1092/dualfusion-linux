@@ -1,7 +1,7 @@
 import { definePlugin } from "@decky/api";
 import { ButtonItem, DialogButton, PanelSection, PanelSectionRow, showModal, useQuickAccessVisible } from "@decky/ui";
 import { useState } from "react";
-import { api, notify, type StoredEffect } from "./bridge";
+import { api, notify, run, type Profile, type StoredEffect } from "./bridge";
 import { Switch, UsbPolling } from "./components/Controls";
 import { DeckStudio } from "./components/DeckStudio";
 import { DualOrbHeader, DualOrbIcon } from "./components/DualOrbHeader";
@@ -17,6 +17,15 @@ const quickTriggers: { id: string; zh: string; en: string; effect: StoredEffect 
   { id: "Bow", zh: "弓弦", en: "Bow", effect: { Bow: { start_zone: 2, end_zone: 6, force: 6, snap: 5 } } },
 ];
 
+const quickLights: { mode: Extract<Profile["lightbar_mode"], string>; zh: string; en: string; swatch: string }[] = [
+  { mode: "BatteryGradient", zh: "电量", en: "Batt", swatch: "linear-gradient(135deg,#22C55E,#F59E0B)" },
+  { mode: "Blue", zh: "蓝", en: "Blue", swatch: "#3B82F6" },
+  { mode: "Emerald", zh: "绿", en: "Green", swatch: "#10B981" },
+  { mode: "Purple", zh: "紫", en: "Purple", swatch: "#A855F7" },
+  { mode: "Red", zh: "红", en: "Red", swatch: "#EF4444" },
+  { mode: "Off", zh: "关", en: "Off", swatch: "#2A303E" },
+];
+
 function triggerKind(effect: StoredEffect | undefined): string {
   if (!effect || effect === "Off") return "Off";
   return Object.keys(effect)[0] ?? "";
@@ -24,7 +33,7 @@ function triggerKind(effect: StoredEffect | undefined): string {
 
 function QuickAccess() {
   const visible = useQuickAccessVisible();
-  const { state, snapshot, profile, appid, change, error, retry } = useController(visible);
+  const { state, snapshot, profile, appid, change, save, error, retry } = useController(visible);
   const settings = useSettings(snapshot?.state_revision ?? 0);
   const english = isEnglish(settings.data?.language);
   const t = (zh: string, en: string) => (english ? en : zh);
@@ -66,15 +75,18 @@ function QuickAccess() {
   const openDrawer = (initialTab = 0) => showModal(<DeckStudio initialTab={initialTab} />, undefined,
     { bNeverPopOut: true, bHideActionIcons: true, fnOnClose: retry });
   const activeTrigger = triggerKind(snapshot.global_triggers?.left ?? profile?.adaptive_triggers.left);
+  const activeLight = typeof profile?.lightbar_mode === "string" ? profile.lightbar_mode : "";
 
   const LangProvider = langContext().Provider;
   return <LangProvider value={english}>
     <PanelSection>
       <style>{styles}</style>
       <div className="df df-qam">
-        <DualOrbHeader state={snapshot} name={profile?.name} appid={appid} />
-        <ModeSelector state={snapshot} change={change} />
-        {profile && <>
+        <div className="df-qam-card">
+          <DualOrbHeader state={snapshot} name={profile?.name} appid={appid} />
+        </div>
+        {profile && <div className="df-qam-card">
+          <ModeSelector state={snapshot} change={change} />
           <div className="df-qam-block">
             <span className="df-qam-label">{t("自适应扳机", "Adaptive Triggers")}</span>
             <div className="df-qam-triggers">
@@ -87,6 +99,16 @@ function QuickAccess() {
               </DialogButton>)}
             </div>
           </div>
+          <div className="df-qam-block">
+            <span className="df-qam-label">{t("灯条颜色", "Lightbar")}</span>
+            <div className="df-qam-lights">
+              {quickLights.map(item => <DialogButton key={item.mode}
+                className={activeLight === item.mode ? "df-light-active" : undefined}
+                onClick={() => void change(api.profilePatch({ lightbar_mode: item.mode }, profile.id))}>
+                <i style={{ background: item.swatch }} />{t(item.zh, item.en)}
+              </DialogButton>)}
+            </div>
+          </div>
           <div className="df-qam-switches df-tiles">
             <Switch icon="audio" label={t("桌面触觉 A2H", "Desktop A2H")} checked={snapshot.audio_to_haptics.enabled}
               onChange={enabled => void change(api.profilePatch({ audio_to_haptics: { enabled } }, profile.id))} />
@@ -94,8 +116,8 @@ function QuickAccess() {
             <Switch label={t("硬件静音 · 橙灯", "Hardware Mute · LED")} checked={snapshot.muted}
               onChange={muted => void change(api.mute(muted, snapshot.mute_target))} />
           </div>
-        </>}
-        <div className="df-qam-bottom">
+        </div>}
+        <div className="df-qam-card df-qam-entry">
           <DialogButton className="df-primary" onClick={() => openDrawer(0)}>
             {t("◂ 展开详细调校", "◂ Open Full Studio")}
           </DialogButton>
@@ -103,6 +125,14 @@ function QuickAccess() {
             <DialogButton onClick={() => openDrawer(1)}>{t("扳机", "Triggers")}</DialogButton>
             <DialogButton onClick={() => openDrawer(2)}>{t("音频", "Audio")}</DialogButton>
             <DialogButton onClick={() => openDrawer(3)}>{t("检测", "Test")}</DialogButton>
+          </div>
+          <div className="df-grid">
+            <DialogButton onClick={() => void run(api.test("haptics_both"), t("已发送触觉脉冲", "Pulse sent"))}>
+              {t("脉冲自检", "Test Pulse")}
+            </DialogButton>
+            <DialogButton disabled={!snapshot.foreground} onClick={save}>
+              {t("保存方案", "Save Game")}
+            </DialogButton>
           </div>
         </div>
       </div>
