@@ -100,24 +100,9 @@ export const styles = `
 .df-backdrop {
   position: fixed; inset: 0; width: 100%; height: 100%; box-sizing: border-box;
   display: flex; justify-content: flex-end; align-items: stretch;
-  padding: 18px; gap: 18px;
-  background: linear-gradient(90deg, #07090e1c 0%, #07090e68 48%, #07090ea8 100%);
+  padding: 18px;
+  background: linear-gradient(90deg, #07090e10 0%, #07090e52 52%, #07090e99 100%);
 }
-.df-scrim-left {
-  flex: 1; min-width: 0; display: flex; align-items: flex-end; justify-content: flex-start; padding: 12px;
-}
-.df-side-wheel {
-  display: flex; flex-direction: column; align-items: center; gap: .35em;
-  padding: .7em .8em .55em; border-radius: 1.25em;
-  background: #131620cc; border: 1px solid #ffffff20;
-  backdrop-filter: blur(18px) saturate(1.25);
-  box-shadow: 0 14px 36px #00000066;
-  color: #F5F3F0; text-align: center;
-}
-.df-side-wheel svg { width: 176px; height: auto; display: block; }
-.df-side-wheel .df-sector { cursor: pointer; transition: filter .14s; }
-.df-side-wheel .df-sector:hover { filter: brightness(1.18); }
-.df-side-wheel small { color: #B4B9C6; font-size: .74em; }
 .df-drawer {
   flex: none; width: min(700px, 56vw); height: 100%;
   display: flex; flex-direction: column; gap: .55em;

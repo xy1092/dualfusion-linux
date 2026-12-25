@@ -110,14 +110,13 @@ try {
         title: root.querySelector(".df-ch.df-active")?.textContent ?? "QAM",
         cards: root.querySelectorAll("main section").length,
         width: root.offsetWidth,
-        wheel: !!document.querySelector(".df-side-wheel svg"),
       };
     } + ')()');
     if (process.env.SCREENSHOTS) writeFileSync(join(process.env.SCREENSHOTS, name + ".png"),
       Buffer.from((await call("Page.captureScreenshot")).data, "base64"));
     console.log(name, layout);
     assert.equal(layout.width, name === "qam" ? 360 : 700);
-    assert.ok(name === "qam" || (layout.cards >= 2 && layout.wheel));
+    assert.ok(name === "qam" || layout.cards >= 2);
     assert.equal(layout.issues.length, 0);
   }
   await check("qam", ".df-qam .df-primary");
@@ -149,16 +148,11 @@ try {
   await check("05", ".df-diagnostics h4");
   await pad(4);
   await wait("!!document.querySelector(\"select[aria-label='灯条颜色']\")");
-  // Test right-stick side protocol wheel aiming & release commit.
-  await js("navigator.getGamepads = () => [{buttons:Array.from({length:16},(_,i)=>({pressed:i===window.pressed})), axes:[0,0,0,-0.9]}]");
-  await wait("!!document.querySelector('.df-side-wheel .df-sector.aimed')");
-  await js("navigator.getGamepads = () => [{buttons:Array.from({length:16},(_,i)=>({pressed:i===window.pressed})), axes:[0,0,0,0]}]");
-  await wait("!document.querySelector('.df-side-wheel .df-sector.aimed')");
   // B closes drawer back to QAM.
   await pad(1);
   await wait("!document.querySelector('.df-drawer') && document.querySelector('.df-tiles')?.innerText.includes('模拟')");
   assert.deepEqual(errors, []);
-  console.log("PASS sliding drawer + side wheel + 2D spatial nav + adjust lock + strict L1/R1");
+  console.log("PASS slim 700px floating drawer + 2D spatial nav + adjust lock + strict L1/R1");
 } finally {
   for (const child of children.reverse()) {
     if (child.exitCode !== null || child.signalCode) continue;

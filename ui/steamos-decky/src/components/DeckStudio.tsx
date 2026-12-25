@@ -1,7 +1,7 @@
 import { DialogButton, Focusable, GamepadButton, ModalRoot } from "@decky/ui";
 import { useEffect, useRef, useState } from "react";
-import { api, modes, run, useLive, type Mode, type Snapshot, type Transport } from "../bridge";
-import { isEnglish, langContext, useT } from "../i18n";
+import { api, modes, run, useLive, type Snapshot } from "../bridge";
+import { isEnglish, langContext } from "../i18n";
 import { styles } from "../styles";
 import { useController, useSettings } from "../useController";
 import { AppSettingsPanel } from "./AppSettingsPanel";
@@ -22,54 +22,6 @@ const tabPairs: [string, string, string, string][] = [
   ["蓝牙 4ch 与诊断", "BT 4ch & Diagnostics", "诊断", "Diag"],
 ];
 
-// Clockwise from top (-90°): matches DualFusion's radial compass sector order.
-const wheelOrder: Mode[] = ["xbox360", "direct", "virtual_ds5", "keyboard", "ds4"];
-
-function sectorPath(index: number, rIn: number, rOut: number) {
-  const step = (Math.PI * 2) / wheelOrder.length;
-  const a0 = -Math.PI / 2 - step / 2 + index * step + 0.035;
-  const a1 = a0 + step - 0.07;
-  const pt = (r: number, a: number) => `${(110 + r * Math.cos(a)).toFixed(1)} ${(110 + r * Math.sin(a)).toFixed(1)}`;
-  return `M ${pt(rOut, a0)} A ${rOut} ${rOut} 0 0 1 ${pt(rOut, a1)} L ${pt(rIn, a1)} A ${rIn} ${rIn} 0 0 0 ${pt(rIn, a0)} Z`;
-}
-
-function SideWheel({ state, aimed, onPick }: {
-  state: Snapshot; aimed: Mode | null; onPick: (mode: Mode) => void;
-}) {
-  const { t, modeLabel } = useT();
-  const focusMode = aimed ?? state.effective_mode;
-  const step = (Math.PI * 2) / wheelOrder.length;
-  return <div className="df-side-wheel" data-no-spatial="1">
-    <svg viewBox="0 0 220 220" role="group" aria-label={t("侧边协议轮盘", "Side Protocol Wheel")}>
-      {wheelOrder.map((mode, i) => {
-        const meta = modes[mode];
-        const active = state.effective_mode === mode;
-        const preview = aimed === mode;
-        const angle = -Math.PI / 2 + i * step;
-        const lx = 110 + 73 * Math.cos(angle);
-        const ly = 110 + 73 * Math.sin(angle);
-        return <g key={mode} className={"df-sector" + (active ? " active" : "") + (preview ? " aimed" : "")}
-          onClick={() => onPick(mode)}>
-          <path d={sectorPath(i, 42, 102)}
-            fill={preview ? meta.color : active ? meta.color + "cc" : meta.color + "28"}
-            stroke={preview || active ? "#FFF0DC" : meta.color + "77"}
-            strokeWidth={preview ? 2.5 : active ? 2 : 1.1} />
-          <text x={lx} y={ly - 4} textAnchor="middle" fontSize="14" fontWeight="800" fill="#fff">{meta.glyph}</text>
-          <text x={lx} y={ly + 11} textAnchor="middle" fontSize="11" fontWeight="700" fill="#fff">{modeLabel(mode)}</text>
-        </g>;
-      })}
-      <circle cx="110" cy="110" r="36" fill="#131620f0" stroke={modes[focusMode].color} strokeWidth="2.2" />
-      <text x="110" y="106" textAnchor="middle" fontSize="12" fontWeight="700" fill="#DDB898">
-        {aimed ? t("松开确认", "Release") : "R"}
-      </text>
-      <text x="110" y="122" textAnchor="middle" fontSize="11.5" fontWeight="700" fill="#F5F3F0">
-        {modeLabel(focusMode)}
-      </text>
-    </svg>
-    <small>{t("右摇杆切协议", "R-Stick protocol")}</small>
-  </div>;
-}
-
 function LiveCurves({ state, triggers, ...props }: ProfileProps & { state: Snapshot; triggers: boolean }) {
   const online = state.model !== "none";
   const sample = useLive(api.axes, online, 100);
@@ -87,12 +39,7 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
   const tabs = tabPairs.map(([zh, en]) => t(zh, en));
   const shortTabs = tabPairs.map(([, , zh, en]) => t(zh, en));
   const [tab, setTab] = useState(Math.max(0, Math.min(tabPairs.length - 1, initialTab)));
-  const [aimedMode, setAimedMode] = useState<Mode | null>(null);
   const content = useRef<HTMLElement>(null);
-  const transportRef = useRef<Transport | "auto">(snapshot?.transport ?? "auto");
-  transportRef.current = snapshot?.transport ?? "auto";
-  const changeRef = useRef(change);
-  changeRef.current = change;
 
   // Strict separation: L1/R1 switches drawers and drops focus directly into the new drawer's controls.
   useEffect(() => {
@@ -102,22 +49,6 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
     });
     return () => cancelAnimationFrame(raf);
   }, [tab, profile?.id]);
-
-  // Listen for right-stick radial wheel events from gamepad host (preview & SteamOS).
-  useEffect(() => {
-    function onWheel(event: Event) {
-      const detail = (event as CustomEvent<{ mode: Mode | null; commit?: boolean }>).detail;
-      if (!detail) return;
-      if (detail.commit && detail.mode) {
-        setAimedMode(null);
-        void changeRef.current(api.mode(detail.mode, transportRef.current));
-      } else {
-        setAimedMode(detail.mode);
-      }
-    }
-    window.addEventListener("deckwheel", onWheel);
-    return () => window.removeEventListener("deckwheel", onWheel);
-  }, []);
 
   const step = (delta: number) => setTab(n => (n + delta + tabs.length) % tabs.length);
   const pulse = () => void run(api.test(tab === 1 ? "triggers" : "haptics_both"));
@@ -165,10 +96,6 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
       className="df-modal" modalClassName="df-modal">
       <style>{styles}</style>
       <div className="df-backdrop" onClick={event => { if (event.target === event.currentTarget) closeModal?.(); }}>
-        <div className="df-scrim-left" onClick={event => { if (event.target === event.currentTarget) closeModal?.(); }}>
-          {snapshot && <SideWheel state={snapshot} aimed={aimedMode}
-            onPick={mode => void change(api.mode(mode, snapshot.transport ?? "auto"))} />}
-        </div>
         <Focusable className="df df-studio df-drawer" onCancel={closeModal} onSecondaryButton={pulse} onOptionsButton={save}
           onButtonDown={event => {
             const { button } = event.detail;
@@ -214,8 +141,7 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
           <main ref={content} key={`${tab}-${profile?.id}`}>{panel()}</main>
           <footer data-no-spatial="1">
             <button type="button" tabIndex={-1} data-no-spatial="1" onClick={() => step(1)}>{t("L1/R1 抽屉", "L1/R1")}</button>
-            <span className="df-hint-chip">{t("十字键/L 移框", "Move")}</span>
-            <span className="df-hint-chip">{t("R 轮盘", "Wheel")}</span>
+            <span className="df-hint-chip">{t("十字键/左摇杆 移框", "Move")}</span>
             <span className="df-hint-chip">{t("× 确认/调值", "× Edit")}</span>
             <button type="button" tabIndex={-1} data-no-spatial="1" onClick={closeModal}>{t("○ 返回", "○ Back")}</button>
             <button type="button" tabIndex={-1} data-no-spatial="1" onClick={pulse}>{t("□ 自检", "□ Test")}</button>

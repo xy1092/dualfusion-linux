@@ -305,21 +305,9 @@ window.addEventListener("keydown", event => {
   }
 });
 
-// Right stick drives the floating Side Protocol Wheel (clockwise from top).
-const wheelOrder = ["xbox360", "direct", "virtual_ds5", "keyboard", "ds4"];
-let wheelAimed = null;
-function rightStickMode(rx, ry) {
-  if (Math.hypot(rx, ry) < 0.58) return null;
-  let angle = Math.atan2(ry, rx) + Math.PI / 2;
-  if (angle < 0) angle += Math.PI * 2;
-  const step = (Math.PI * 2) / wheelOrder.length;
-  return wheelOrder[Math.floor((angle + step / 2) / step) % wheelOrder.length];
-}
-
 const held = new Map();
 function tick(now = performance.now()) {
   const down = new Set();
-  let rAim = null;
   for (const pad of navigator.getGamepads()) {
     if (!pad) continue;
     pad.buttons.forEach(({ pressed }, i) => {
@@ -330,27 +318,11 @@ function tick(now = performance.now()) {
     if ((axes[1] ?? 0) > 0.55) down.add(13);
     if ((axes[0] ?? 0) < -0.55) down.add(14);
     if ((axes[0] ?? 0) > 0.55) down.add(15);
-    if (stack.length === 1 && document.hasFocus()) {
-      const m = rightStickMode(axes[2] ?? 0, axes[3] ?? 0);
-      if (m) rAim = m;
+    const ry = axes[3] ?? 0;
+    if (Math.abs(ry) > 0.25 && document.hasFocus()) {
+      const box = active()?.querySelector("main") || active();
+      if (box) box.scrollTop += ry * 12;
     }
-  }
-
-  // Right-stick side protocol wheel: tilt to highlight, release to switch immediately!
-  if (stack.length === 1 && document.hasFocus()) {
-    if (rAim !== wheelAimed) {
-      if (rAim) {
-        wheelAimed = rAim;
-        window.dispatchEvent(new CustomEvent("deckwheel", { detail: { mode: rAim, commit: false } }));
-      } else if (wheelAimed) {
-        const committed = wheelAimed;
-        wheelAimed = null;
-        window.dispatchEvent(new CustomEvent("deckwheel", { detail: { mode: committed, commit: true } }));
-      }
-    }
-  } else if (wheelAimed) {
-    wheelAimed = null;
-    window.dispatchEvent(new CustomEvent("deckwheel", { detail: { mode: null, commit: false } }));
   }
 
   for (const btn of down) {
