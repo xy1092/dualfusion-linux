@@ -181,9 +181,9 @@ export function TriggerPanel({ profile, global, change, axes }: ProfileProps & {
             onChange={value => update(presets[value])} />
           {effect !== "Off" && <div className="df-grid df-params">{parameters(effect, update, t)}</div>}
           <div className="df-grid">
-            <Switch label={t("短行程触发", "Hair trigger")} checked={profile[key].hair_trigger != null}
+            <Switch label={t("短行程", "Hair")} checked={profile[key].hair_trigger != null}
               onChange={v => toggle("hair_trigger", v)} />
-            <Switch label={t("快速连发 RT", "Rapid trigger")} checked={profile[key].rapid_trigger != null}
+            <Switch label={t("连发 RT", "Rapid RT")} checked={profile[key].rapid_trigger != null}
               onChange={v => toggle("rapid_trigger", v)} />
           </div>
         </section>;

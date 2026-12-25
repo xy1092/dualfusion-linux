@@ -2,7 +2,7 @@ import { definePlugin } from "@decky/api";
 import { ButtonItem, DialogButton, PanelSection, PanelSectionRow, showModal, useQuickAccessVisible } from "@decky/ui";
 import { useState } from "react";
 import { api, notify, type StoredEffect } from "./bridge";
-import { Levels, Switch, UsbPolling } from "./components/Controls";
+import { Switch, UsbPolling } from "./components/Controls";
 import { DeckStudio } from "./components/DeckStudio";
 import { DualOrbHeader, DualOrbIcon } from "./components/DualOrbHeader";
 import { ModeSelector } from "./components/ModeSelector";
@@ -24,7 +24,7 @@ function triggerKind(effect: StoredEffect | undefined): string {
 
 function QuickAccess() {
   const visible = useQuickAccessVisible();
-  const { state, snapshot, profile, appid, change, save, error, retry } = useController(visible);
+  const { state, snapshot, profile, appid, change, error, retry } = useController(visible);
   const settings = useSettings(snapshot?.state_revision ?? 0);
   const english = isEnglish(settings.data?.language);
   const t = (zh: string, en: string) => (english ? en : zh);
@@ -76,7 +76,7 @@ function QuickAccess() {
         <ModeSelector state={snapshot} change={change} />
         {profile && <>
           <div className="df-qam-block">
-            <span className="df-qam-label">{t("自适应扳机快选", "Quick Triggers")}</span>
+            <span className="df-qam-label">{t("自适应扳机", "Adaptive Triggers")}</span>
             <div className="df-qam-triggers">
               {quickTriggers.map(item => <DialogButton key={item.id}
                 className={activeTrigger === item.id ? "df-active" : undefined}
@@ -87,24 +87,24 @@ function QuickAccess() {
               </DialogButton>)}
             </div>
           </div>
-          <Levels key={profile.id} profile={profile} state={snapshot} change={change} />
-          <div className="df-grid df-tiles">
+          <div className="df-qam-switches df-tiles">
             <Switch icon="audio" label={t("桌面触觉 A2H", "Desktop A2H")} checked={snapshot.audio_to_haptics.enabled}
               onChange={enabled => void change(api.profilePatch({ audio_to_haptics: { enabled } }, profile.id))} />
             {visible && <UsbPolling />}
-            <Switch label={t("硬件静音 · 橙灯联动", "Hardware Mute · LED Sync")} checked={snapshot.muted}
+            <Switch label={t("硬件静音 · 橙灯", "Hardware Mute · LED")} checked={snapshot.muted}
               onChange={muted => void change(api.mute(muted, snapshot.mute_target))} />
           </div>
         </>}
-        <DialogButton className="df-primary" onClick={() => openDrawer(0)}>
-          {t("◂ 展开调校抽屉", "◂ Open Tuning Drawer")}
-        </DialogButton>
-        <div className="df-drawer-jumps">
-          <DialogButton onClick={() => openDrawer(1)}>{t("扳机", "Triggers")}</DialogButton>
-          <DialogButton onClick={() => openDrawer(2)}>{t("音频", "Audio")}</DialogButton>
-          <DialogButton onClick={() => openDrawer(3)}>{t("检测", "Test")}</DialogButton>
+        <div className="df-qam-bottom">
+          <DialogButton className="df-primary" onClick={() => openDrawer(0)}>
+            {t("◂ 展开详细调校", "◂ Open Full Studio")}
+          </DialogButton>
+          <div className="df-drawer-jumps">
+            <DialogButton onClick={() => openDrawer(1)}>{t("扳机", "Triggers")}</DialogButton>
+            <DialogButton onClick={() => openDrawer(2)}>{t("音频", "Audio")}</DialogButton>
+            <DialogButton onClick={() => openDrawer(3)}>{t("检测", "Test")}</DialogButton>
+          </div>
         </div>
-        <DialogButton disabled={!snapshot.foreground} onClick={save}>{t("保存为当前游戏方案", "Save Foreground Profile")}</DialogButton>
       </div>
     </PanelSection>
   </LangProvider>;
