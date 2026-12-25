@@ -96,7 +96,7 @@ try {
     await wait('document.querySelector("' + selector + '") !== null');
     await sleep(250);
     const layout = await js('(' + function () {
-      const root = document.querySelector(".df-studio") || document.querySelector("#qam");
+      const root = document.querySelector(".df-drawer") || document.querySelector("#qam");
       const issues = [];
       for (const el of [document.documentElement, root, ...root.querySelectorAll("*")]) {
         if (!el.clientWidth || el.matches("input, select, svg *")) continue;
@@ -105,33 +105,60 @@ try {
         if (r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.left < -1 || r.top < -1 || dx > 1 || dy > 1)
           issues.push([el.tagName, el.className, dx, dy, el.textContent.slice(0, 50)]);
       }
-      return { issues, title: root.querySelector("h1")?.textContent ?? "QAM",
-        cards: root.querySelectorAll("main section").length, width: root.clientWidth };
+      return {
+        issues,
+        title: root.querySelector("h1")?.textContent ?? "QAM",
+        cards: root.querySelectorAll("main section").length,
+        width: root.offsetWidth,
+        wheel: !!document.querySelector(".df-side-wheel svg"),
+      };
     } + ')()');
     if (process.env.SCREENSHOTS) writeFileSync(join(process.env.SCREENSHOTS, name + ".png"),
       Buffer.from((await call("Page.captureScreenshot")).data, "base64"));
     console.log(name, layout);
-    assert.equal(layout.width, name === "qam" ? 360 : 1280);
-    assert.ok(name === "qam" || layout.cards >= 2);
+    assert.equal(layout.width, name === "qam" ? 360 : 900);
+    assert.ok(name === "qam" || (layout.cards >= 2 && layout.wheel));
     assert.equal(layout.issues.length, 0);
   }
   await check("qam", ".df-qam .df-primary");
   await click(".df-qam .df-primary");
   await check("01", "main .df-modes");
+  // Test strict 2D spatial movement: pressing Right from Left card jumps across into Right card.
+  const movedRight = await js(`(() => {
+    const first = document.querySelector(".df-drawer main section:first-child button:not(:disabled), .df-drawer main section:first-child select");
+    first?.focus();
+    const before = first?.closest("section");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    return document.activeElement?.closest("section") !== before;
+  })()`);
+  assert.ok(movedRight, "ArrowRight should move freely from left card to right card");
+  // Test explicit × adjust mode on select/slider: × enters, ○ exits without closing drawer.
+  await js(`document.querySelector(".df-drawer main select")?.focus()`);
+  await pad(0);
+  await wait("document.activeElement?.getAttribute('data-adjusting') === 'true'");
+  await pad(1);
+  await wait("!document.activeElement?.hasAttribute('data-adjusting') && !!document.querySelector('.df-drawer')");
+  // Strict L1 / R1 drawer switching across all 5 drawers.
   await pad(5);
   await check("02", ".df-graph svg path[stroke=white]");
   await key("e");
   await check("03", ".df-graph svg circle");
-  await key("ArrowDown");
+  await pad(5);
   await check("04", "select[aria-label='灯条颜色']");
-  await click(".df-studio nav button:last-child");
+  await pad(5);
   await check("05", ".df-diagnostics h4");
   await pad(4);
   await wait("!!document.querySelector(\"select[aria-label='灯条颜色']\")");
+  // Test right-stick side protocol wheel aiming & release commit.
+  await js("navigator.getGamepads = () => [{buttons:Array.from({length:16},(_,i)=>({pressed:i===window.pressed})), axes:[0,0,0,-0.9]}]");
+  await wait("!!document.querySelector('.df-side-wheel .df-sector.aimed')");
+  await js("navigator.getGamepads = () => [{buttons:Array.from({length:16},(_,i)=>({pressed:i===window.pressed})), axes:[0,0,0,0]}]");
+  await wait("!document.querySelector('.df-side-wheel .df-sector.aimed')");
+  // B closes drawer back to QAM.
   await pad(1);
-  await wait("!document.querySelector('.df-studio') && document.querySelector('.df-tiles')?.innerText.includes('模拟')");
+  await wait("!document.querySelector('.df-drawer') && document.querySelector('.df-tiles')?.innerText.includes('模拟')");
   assert.deepEqual(errors, []);
-  console.log("PASS zh QAM + five groups, navigation, live axes, no console/page errors or overflow");
+  console.log("PASS sliding drawer + side wheel + 2D spatial nav + adjust lock + strict L1/R1");
 } finally {
   for (const child of children.reverse()) {
     if (child.exitCode !== null || child.signalCode) continue;

@@ -34,7 +34,21 @@ window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIIn
 const stack = [];
 const root = ReactDOM.createRoot(document.querySelector("#root"));
 const active = () => document.querySelector(".layer:not([inert]), #qam:not([inert])");
-const controls = "button:enabled, input:enabled, select:enabled";
+const focusableSelector = "button:enabled:not([data-no-spatial]), input:enabled:not([data-no-spatial]), select:enabled:not([data-no-spatial])";
+
+// Explicit adjust mode for sliders and dropdowns: × enters adjust mode, Left/Right edits, ×/○ exits.
+let adjusting = null;
+function setAdjusting(el) {
+  if (adjusting && adjusting !== el) adjusting.removeAttribute("data-adjusting");
+  adjusting = el;
+  const banner = document.querySelector("#adjust-banner");
+  if (adjusting) {
+    adjusting.setAttribute("data-adjusting", "true");
+    if (banner) banner.textContent = "调整中 · 左右改值 · × / ○ 退出";
+  } else if (banner) {
+    banner.textContent = "";
+  }
+}
 
 function render() {
   root.render(h(React.Fragment, null,
@@ -45,9 +59,11 @@ function render() {
 }
 
 function showModal(element, parent, options) {
+  setAdjusting(null);
   const previous = document.activeElement;
   function close() {
     if (stack.at(-1)?.close !== close) return;
+    setAdjusting(null);
     stack.pop();
     render();
     options?.fnOnClose?.();
@@ -55,7 +71,13 @@ function showModal(element, parent, options) {
   }
   stack.push({ element, close });
   render();
-  requestAnimationFrame(() => active()?.querySelector(".df-active, .dialog button")?.focus());
+  requestAnimationFrame(() => {
+    const scope = active();
+    const target = scope?.querySelector("main " + focusableSelector)
+      || scope?.querySelector(".dialog " + focusableSelector)
+      || scope?.querySelector(focusableSelector);
+    target?.focus();
+  });
 }
 
 function Dropdown({ menuLabel, selectedOption, strDefaultLabel, rgOptions, onChange }) {
@@ -110,59 +132,194 @@ const { default: register } = await import("/dist/index.js");
 const plugin = register();
 render();
 
-function move(delta) {
-  const items = [...active().querySelectorAll(controls)];
-  const pos = items.indexOf(document.activeElement);
-  const next = items[pos < 0 ? 0 : (pos + delta + items.length) % items.length];
-  next?.focus();
-  next?.scrollIntoView({ block: "nearest", inline: "nearest" });
+function visibleControls() {
+  const scope = active();
+  if (!scope) return [];
+  const rootEl = scope.querySelector(".df-drawer main") || scope.querySelector(".dialog") || scope;
+  return [...rootEl.querySelectorAll(focusableSelector)].filter(el => {
+    if (el.closest("[data-no-spatial]")) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  });
+}
+
+// True 2D geometric spatial navigation: freely move focus Up/Down/Left/Right across cards & rows.
+function spatialMove(dir) {
+  const items = visibleControls();
+  if (!items.length) return;
+  const current = document.activeElement;
+  if (!current || !items.includes(current)) {
+    items[0].focus();
+    items[0].scrollIntoView({ block: "nearest", inline: "nearest" });
+    return;
+  }
+  const a = current.getBoundingClientRect();
+  const acx = a.left + a.width / 2;
+  const acy = a.top + a.height / 2;
+
+  let best = null;
+  let bestScore = Infinity;
+
+  for (const el of items) {
+    if (el === current) continue;
+    const b = el.getBoundingClientRect();
+    const bcx = b.left + b.width / 2;
+    const bcy = b.top + b.height / 2;
+
+    let primary = 0;
+    let secondary = 0;
+    let overlap = false;
+
+    if (dir === "up") {
+      if (b.bottom > a.top + 4 && bcy >= acy - 2) continue;
+      primary = Math.max(0, a.top - b.bottom) + Math.max(0, acy - bcy) * 0.35;
+      overlap = !(b.right < a.left + 2 || b.left > a.right - 2);
+      secondary = overlap ? Math.abs(bcx - acx) * 0.45 : Math.abs(bcx - acx);
+    } else if (dir === "down") {
+      if (b.top < a.bottom - 4 && bcy <= acy + 2) continue;
+      primary = Math.max(0, b.top - a.bottom) + Math.max(0, bcy - acy) * 0.35;
+      overlap = !(b.right < a.left + 2 || b.left > a.right - 2);
+      secondary = overlap ? Math.abs(bcx - acx) * 0.45 : Math.abs(bcx - acx);
+    } else if (dir === "left") {
+      if (b.right > a.left + 4 && bcx >= acx - 2) continue;
+      primary = Math.max(0, a.left - b.right) + Math.max(0, acx - bcx) * 0.35;
+      overlap = !(b.bottom < a.top + 2 || b.top > a.bottom - 2);
+      secondary = overlap ? Math.abs(bcy - acy) * 0.45 : Math.abs(bcy - acy);
+    } else if (dir === "right") {
+      if (b.left < a.right - 4 && bcx <= acx + 2) continue;
+      primary = Math.max(0, b.left - a.right) + Math.max(0, bcx - acx) * 0.35;
+      overlap = !(b.bottom < a.top + 2 || b.top > a.bottom - 2);
+      secondary = overlap ? Math.abs(bcy - acy) * 0.45 : Math.abs(bcy - acy);
+    }
+
+    const score = primary + secondary * 2.4 + (overlap ? 0 : 40);
+    if (score < bestScore) {
+      bestScore = score;
+      best = el;
+    }
+  }
+
+  if (best) {
+    best.focus();
+    best.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+}
+
+function adjustFocused(delta) {
+  if (!adjusting || !adjusting.isConnected) {
+    setAdjusting(null);
+    return;
+  }
+  if (adjusting.matches("select")) {
+    let next = adjusting.selectedIndex + delta;
+    while (adjusting.options[next] && adjusting.options[next].disabled) next += delta;
+    if (adjusting.options[next]) {
+      adjusting.selectedIndex = next;
+      adjusting.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  } else if (adjusting.matches("input[type=range]")) {
+    const span = Number(adjusting.max) - Number(adjusting.min);
+    const step = Number(adjusting.step) || 1;
+    const jumps = span >= 50 ? Math.max(1, Math.round(span / 25 / step)) : 1;
+    for (let k = 0; k < jumps; k++) delta > 0 ? adjusting.stepUp() : adjusting.stepDown();
+    adjusting.dispatchEvent(new Event("input", { bubbles: true }));
+    adjusting.dispatchEvent(new Event("change", { bubbles: true }));
+  }
 }
 
 function press(button) {
+  if (adjusting && !adjusting.isConnected) setAdjusting(null);
   const el = document.activeElement;
-  if (button === 1 && stack.length > 1) return stack.at(-1).close();
+
+  // B / Circle: exit adjust mode first, then close top modal/drawer.
+  if (button === 1) {
+    if (adjusting) {
+      setAdjusting(null);
+      return;
+    }
+    if (stack.length > 1) return stack.at(-1).close();
+    window.dispatchEvent(new CustomEvent("deckbutton", { detail: { button: 1 } }));
+    return;
+  }
+
+  // A / Cross: confirm button, or toggle explicit adjust mode on slider / select.
   if (button === 0) {
-    if (!el || !el.matches(controls)) return move(1);
+    if (adjusting) {
+      setAdjusting(null);
+      return;
+    }
+    if (!el || !el.matches(focusableSelector)) {
+      spatialMove("down");
+      return;
+    }
+    if (el.matches("input[type=range], select")) {
+      setAdjusting(el);
+      return;
+    }
     if (el.matches("button")) el.click();
     return;
   }
+
+  // D-Pad / Left-Stick: edit value only when adjusting; otherwise pure 2D free movement.
   if (button >= 12 && button <= 15) {
-    const delta = button === 12 || button === 14 ? -1 : 1;
-    if (button >= 14 && el?.matches("select")) {
-      const next = el.selectedIndex + delta;
-      if (el.options[next] && !el.options[next].disabled) {
-        el.selectedIndex = next;
-        el.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-    } else if (button >= 14 && el?.matches("input[type=range]")) {
-      const span = Number(el.max) - Number(el.min);
-      const step = Number(el.step) || 1;
-      const jumps = span >= 50 ? Math.max(1, Math.round(span / 25 / step)) : 1;
-      for (let k = 0; k < jumps; k++) delta > 0 ? el.stepUp() : el.stepDown();
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-      el.dispatchEvent(new Event("change", { bubbles: true }));
-    } else if (!el?.closest("nav, main") || el.dispatchEvent(new KeyboardEvent("keydown", {
-      key: ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"][button - 12], bubbles: true, cancelable: true,
-    }))) move(delta);
+    const dir = ["up", "down", "left", "right"][button - 12];
+    if (adjusting) {
+      if (dir === "left" || dir === "right") adjustFocused(dir === "left" ? -1 : 1);
+      else if (adjusting.matches("select") && (dir === "up" || dir === "down")) adjustFocused(dir === "up" ? -1 : 1);
+      return;
+    }
+    spatialMove(dir);
     return;
   }
+
+  // L1 / R1 strictly switch drawers (and exit adjust mode cleanly).
+  if (button === 4 || button === 5) setAdjusting(null);
   window.dispatchEvent(new CustomEvent("deckbutton", { detail: { button } }));
 }
 
 window.addEventListener("keydown", event => {
   if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
   const key = event.key.toLowerCase();
-  const button = { escape: 1, x: 2, y: 3, q: 4, e: 5 }[key];
-  if (button !== undefined && !event.repeat) press(button);
-  if ((key === "arrowup" || key === "arrowdown") && !event.target.matches("select,input")) {
+  const button = { escape: 1, enter: 0, " ": 0, x: 2, y: 3, q: 4, e: 5 }[key];
+  if (button !== undefined && !event.repeat) {
+    if (button === 0 && event.target.matches("select, input") && !adjusting) {
+      event.preventDefault();
+      press(0);
+      return;
+    }
+    if (button === 1 && adjusting) {
+      event.preventDefault();
+      press(1);
+      return;
+    }
+    if (button !== 0) {
+      event.preventDefault();
+      press(button);
+      return;
+    }
+  }
+  const arrow = { arrowup: 12, arrowdown: 13, arrowleft: 14, arrowright: 15 }[key];
+  if (arrow !== undefined) {
     event.preventDefault();
-    move(key === "arrowup" ? -1 : 1);
+    press(arrow);
   }
 });
+
+// Right stick drives the floating Side Protocol Wheel (clockwise from top).
+const wheelOrder = ["xbox360", "direct", "virtual_ds5", "keyboard", "ds4"];
+let wheelAimed = null;
+function rightStickMode(rx, ry) {
+  if (Math.hypot(rx, ry) < 0.58) return null;
+  let angle = Math.atan2(ry, rx) + Math.PI / 2;
+  if (angle < 0) angle += Math.PI * 2;
+  const step = (Math.PI * 2) / wheelOrder.length;
+  return wheelOrder[Math.floor((angle + step / 2) / step) % wheelOrder.length];
+}
 
 const held = new Map();
 function tick(now = performance.now()) {
   const down = new Set();
+  let rAim = null;
   for (const pad of navigator.getGamepads()) {
     if (!pad) continue;
     pad.buttons.forEach(({ pressed }, i) => {
@@ -173,12 +330,29 @@ function tick(now = performance.now()) {
     if ((axes[1] ?? 0) > 0.55) down.add(13);
     if ((axes[0] ?? 0) < -0.55) down.add(14);
     if ((axes[0] ?? 0) > 0.55) down.add(15);
-    const ry = axes[3] ?? 0;
-    if (Math.abs(ry) > 0.25 && document.hasFocus()) {
-      const box = active()?.querySelector("main") || active();
-      if (box) box.scrollTop += ry * 12;
+    if (stack.length === 1 && document.hasFocus()) {
+      const m = rightStickMode(axes[2] ?? 0, axes[3] ?? 0);
+      if (m) rAim = m;
     }
   }
+
+  // Right-stick side protocol wheel: tilt to highlight, release to switch immediately!
+  if (stack.length === 1 && document.hasFocus()) {
+    if (rAim !== wheelAimed) {
+      if (rAim) {
+        wheelAimed = rAim;
+        window.dispatchEvent(new CustomEvent("deckwheel", { detail: { mode: rAim, commit: false } }));
+      } else if (wheelAimed) {
+        const committed = wheelAimed;
+        wheelAimed = null;
+        window.dispatchEvent(new CustomEvent("deckwheel", { detail: { mode: committed, commit: true } }));
+      }
+    }
+  } else if (wheelAimed) {
+    wheelAimed = null;
+    window.dispatchEvent(new CustomEvent("deckwheel", { detail: { mode: null, commit: false } }));
+  }
+
   for (const btn of down) {
     const nextAt = held.get(btn);
     if (nextAt === undefined) {

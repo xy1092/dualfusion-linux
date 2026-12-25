@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DualFusion · Live Decky Preview</title>
+<title>DualFusion · SteamOS 抽屉与侧边轮盘实测台</title>
 <link rel="icon" href="data:,">
 <style>
   :root { color-scheme: dark; font: 16px system-ui; background: #080a10; color: #e2e6ef; }
@@ -10,33 +10,49 @@
   #screen {
     position: absolute; width: 1280px; height: 800px; left: 50%; top: 50%;
     transform: translate(-50%, -50%) scale(var(--scale));
-    background: radial-gradient(ellipse at 18% 30%, #26435c, #12151d 65%);
+    background: radial-gradient(ellipse at 22% 28%, #2a4966, #141926 58%, #0d1018 100%);
+    overflow: hidden;
   }
-  #info { position: absolute; left: 70px; top: 40%; line-height: 1.8; }
-  #info strong { color: #ddb898; letter-spacing: .1em; }
+  #info { position: absolute; left: 56px; top: 56px; line-height: 1.7; max-width: 340px; opacity: .88; }
+  #info strong { color: #ddb898; letter-spacing: .1em; font-size: 13px; }
+  #info h1 { margin: 4px 0 8px; font-size: 28px; }
+  #info small { display: block; color: #b4b9c6; font-size: 13px; }
   #qam { position: absolute; inset: 0 0 0 auto; width: 360px; overflow: auto; background: #11131a; box-shadow: -12px 0 50px #0005; }
   #qam .df-qam { min-height: 100%; justify-content: space-between; }
-  #toast { position: absolute; bottom: 10%; left: 30%; background: #11131a; border-radius: 14px; padding: 18px; max-width: 50%; }
+  #toast {
+    position: absolute; bottom: 26px; left: 56px; z-index: 20;
+    background: #131620ee; border: 1px solid #ddb89866; border-radius: 12px;
+    padding: 12px 16px; max-width: 360px; font-size: 14px;
+    box-shadow: 0 12px 32px #0008;
+  }
   #toast:empty { display: none; }
+  #adjust-banner {
+    position: absolute; top: 18px; left: 56px; z-index: 20;
+    background: #ddb898; color: #16181d; font-weight: 700; font-size: 13px;
+    padding: 6px 14px; border-radius: 999px; box-shadow: 0 8px 24px #0006;
+  }
+  #adjust-banner:empty { display: none; }
   /* The transformed canvas is Steam's viewport, even on larger desktop displays. */
-  #screen .df-modal, #screen .df-studio { width: 100% !important; height: 100% !important; }
-  .layer { position: absolute; inset: 0; display: grid; place-items: center; background: #0009; }
-  .dialog { padding: 24px; width: 560px; max-height: 700px; overflow: auto; background: #212633; border-radius: 20px; }
-  .dialog button, select { padding: .6em; background: #ffffff0c; border: 1px solid #ffffff24; border-radius: .6em; font: inherit; color: inherit; }
+  #screen .df-modal, #screen .df-backdrop { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
+  .layer { position: absolute; inset: 0; display: grid; place-items: center; }
+  .dialog { padding: 24px; width: 560px; max-height: 700px; overflow: auto; background: #212633; border-radius: 20px; border: 1px solid #ffffff26; box-shadow: 0 20px 60px #0009; }
+  .dialog button, select { padding: .55em .65em; background: #ffffff0e; border: 1px solid #ffffff24; border-radius: .6em; font: inherit; color: inherit; }
   select, input { width: 100%; min-width: 0; margin: 0; accent-color: #ddb898; }
   option { background: #212633; }
-  .slider { display: flex; align-items: center; gap: .55em; }
+  .slider { display: flex; align-items: center; gap: .55em; padding: 2px 4px; }
   .slider span, .slider output { flex: none; }
-  .slider output { color: #ddb898; }
+  .slider output { color: #ddb898; min-width: 3em; text-align: right; }
   button, input, select { cursor: pointer; }
 </style>
 <div id="screen">
   <div id="info">
-    <strong>GAMING MODE　/　LIVE PREVIEW</strong>
+    <strong>STEAMOS GAMING MODE · LIVE DECKY</strong>
     <h1>DualFusion</h1>
-    Real daemon · Changes affect your controller and profiles.<br>
-    Q / E · Switch group　 X · Test　 Y · Save　 Esc · Back
+    <small>直连真实 dualfusiond · 实体手柄实时生效</small>
+    <small>L1/R1（Q/E）切抽屉 · 十字键/左摇杆 自由移框</small>
+    <small>右摇杆 侧边协议轮盘 · × 确认/调值 · ○ 退出/收起</small>
   </div>
+  <div id="adjust-banner" role="status"></div>
   <div id="root"></div>
   <div id="toast" role="status"></div>
 </div>

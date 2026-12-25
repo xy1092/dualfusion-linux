@@ -51,6 +51,9 @@ function QuickAccess() {
     </PanelSection>;
   }
 
+  const openDrawer = (initialTab = 0) => showModal(<DeckStudio initialTab={initialTab} />, undefined,
+    { bNeverPopOut: true, bHideActionIcons: true, fnOnClose: retry });
+
   const LangProvider = langContext().Provider;
   return <LangProvider value={english}>
     <PanelSection>
@@ -69,10 +72,15 @@ function QuickAccess() {
             <ImpulseToggle profile={profile} change={change} />
           </div>
         </>}
-        <DialogButton className="df-primary" onClick={() => showModal(<DeckStudio />, undefined,
-          { bNeverPopOut: true, bHideActionIcons: true, fnOnClose: retry })}>
-          {t("打开卡片工作台", "Open Card Studio")}
+        <DialogButton className="df-primary" onClick={() => openDrawer(0)}>
+          {t("◂ 展开调校抽屉", "◂ Open Tuning Drawer")}
         </DialogButton>
+        <div className="df-drawer-jumps">
+          <DialogButton onClick={() => openDrawer(1)}>{t("扳机", "Triggers")}</DialogButton>
+          <DialogButton onClick={() => openDrawer(2)}>{t("摇杆", "Sticks")}</DialogButton>
+          <DialogButton onClick={() => openDrawer(3)}>{t("映射", "Bindings")}</DialogButton>
+          <DialogButton onClick={() => openDrawer(4)}>{t("诊断", "Diag")}</DialogButton>
+        </div>
         <DialogButton disabled={!snapshot.foreground} onClick={save}>{t("保存为当前游戏方案", "Save Foreground Profile")}</DialogButton>
         <small>{t("长按手柄静音键打开游戏内罗盘", "Hold Mute for the in-game radial compass")}</small>
       </div>
