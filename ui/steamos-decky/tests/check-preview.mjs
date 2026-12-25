@@ -122,6 +122,15 @@ try {
   await check("qam", ".df-qam .df-primary");
   await click(".df-qam .df-primary");
   await check("01", "main .df-modes");
+  // Test Software Interface & Appearance Settings live CSS variable sync.
+  await click(".df-ui-settings-btn");
+  await check("01-ui", ".df-accent-row button");
+  await click(".df-accent-row button:nth-child(2)");
+  await wait("getComputedStyle(document.querySelector('.df-drawer')).getPropertyValue('--gold').trim().toLowerCase() === '#4ce0c6'");
+  await click(".df-accent-row button:nth-child(1)");
+  await wait("getComputedStyle(document.querySelector('.df-drawer')).getPropertyValue('--gold').trim().toLowerCase() === '#ddb898'");
+  await click("main section:first-child button:first-of-type");
+  await wait("!!document.querySelector('.df-ui-settings-btn')");
   // Test strict 2D spatial movement: pressing Right from Left card jumps across into Right card.
   const movedRight = await js(`(() => {
     const first = document.querySelector(".df-drawer main section:first-child button:not(:disabled), .df-drawer main section:first-child select");

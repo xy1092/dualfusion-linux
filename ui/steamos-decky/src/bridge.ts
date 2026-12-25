@@ -68,6 +68,9 @@ export interface AppSettings {
   slider_target: "rumble" | "speaker_vol" | "a2h_gain";
   bt_audio_headset: boolean;
   allow_bt_mic: boolean;
+  accent_preset?: "champagne" | "aurora" | "cobalt" | "orchid" | "emerald";
+  surface_style?: "solid" | "frosted" | "ultra";
+  ui_scale?: "compact" | "standard" | "comfortable";
 }
 
 export interface ProfileSummary { id: string; name: string; is_global: boolean }

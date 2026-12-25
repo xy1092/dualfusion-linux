@@ -8,6 +8,7 @@ import { DualOrbHeader, DualOrbIcon } from "./components/DualOrbHeader";
 import { ModeSelector } from "./components/ModeSelector";
 import { isEnglish, langContext } from "./i18n";
 import { styles } from "./styles";
+import { themeStyle } from "./theme";
 import { useController, useSettings } from "./useController";
 
 const quickTriggers: { id: string; zh: string; en: string; effect: StoredEffect }[] = [
@@ -81,7 +82,7 @@ function QuickAccess() {
   return <LangProvider value={english}>
     <PanelSection>
       <style>{styles}</style>
-      <div className="df df-qam">
+      <div className="df df-qam" style={themeStyle(settings.data)}>
         <div className="df-qam-card">
           <DualOrbHeader state={snapshot} name={profile?.name} appid={appid} />
         </div>

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, modes, run, useLive, type Profile, type Snapshot } from "../bridge";
 import { isEnglish, langContext } from "../i18n";
 import { styles } from "../styles";
+import { themeStyle } from "../theme";
 import { useController, useSettings } from "../useController";
 import { AppSettingsPanel } from "./AppSettingsPanel";
 import { Choice } from "./Choice";
@@ -148,7 +149,7 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
       className="df-modal" modalClassName="df-modal">
       <style>{styles}</style>
       <div className="df-backdrop" onClick={event => { if (event.target === event.currentTarget && !testLock) closeModal?.(); }}>
-        <Focusable className="df df-studio df-drawer" data-test-lock={testLock ? "true" : undefined}
+        <Focusable className="df df-studio df-drawer" style={themeStyle(settings.data)} data-test-lock={testLock ? "true" : undefined}
           onCancel={testLock ? () => {} : closeModal}
           onCancelButton={testLock ? swallow : undefined}
           onOKButton={testLock ? swallow : undefined}
