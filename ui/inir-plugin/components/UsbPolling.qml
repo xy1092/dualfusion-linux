@@ -45,8 +45,9 @@ RowLayout {
         accent: root.service.accentColor
         horizontalPadding: 7
         text: root.service.pollingBusy ? root.service.t("切换中…", "Switching…")
-              : active ? root.service.t("默认 250 Hz", "Default 250 Hz") : "1000 Hz ⚡"
-        hint: root.service.t("一键切换 USB 轮询目标", "Switch USB polling target") + "\n" + root.detail
+              : active ? root.service.t("⚡ 1000Hz 已开", "⚡ 1000Hz On")
+                       : root.service.t("⚡ 超频 1000Hz", "⚡ OC 1000Hz")
+        hint: root.service.t("一键切换手柄 USB 1000Hz 超频", "Toggle USB 1000Hz controller overclock") + "\n" + root.detail
         onClicked: root.service.setUsbPolling(!active)
     }
 }

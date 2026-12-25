@@ -149,11 +149,15 @@ Item {
             }
 
             MouseArea {
+                id: inputArea
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
                 hoverEnabled: true
-                ToolTip.visible: containsMouse
-                ToolTip.text: root.service.t("点击打开硬件测试与延迟直方图", "Hardware tests and latency histogram")
+                ToolTip {
+                    visible: inputArea.containsMouse
+                    text: root.service.t("点击打开硬件测试与延迟直方图", "Hardware tests and latency histogram")
+                    delay: 240
+                }
                 onClicked: root.inspect()
             }
         }
@@ -282,12 +286,16 @@ Item {
             }
 
             MouseArea {
+                id: outputArea
                 anchors.fill: parent
                 enabled: root.service.online
                 cursorShape: Qt.PointingHandCursor
                 hoverEnabled: true
-                ToolTip.visible: containsMouse
-                ToolTip.text: root.service.t("单击或滚轮切换输出协议", "Click or scroll to change output")
+                ToolTip {
+                    visible: outputArea.containsMouse
+                    text: root.service.t("单击或滚轮切换输出协议", "Click or scroll to change output")
+                    delay: 240
+                }
                 onClicked: root.service.mode(Modes.next(root.mode, 1).key)
                 onWheel: wheel => {
                     if (wheel.angleDelta.y !== 0) {
