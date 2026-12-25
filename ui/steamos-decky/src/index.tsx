@@ -54,21 +54,21 @@ function QuickAccess() {
       <ModeSelector state={snapshot} change={change} />
       {profile && <>
         <Levels key={profile.id} profile={profile} state={snapshot} change={change} />
-        <div className="df-grid">
+        <div className="df-grid df-tiles">
           <Isolation state={snapshot} change={change} />
           {visible && <UsbPolling />}
           <EdgeToggle profile={profile} change={change} />
-          <Switch label="Desktop A2H Haptics" checked={snapshot.audio_to_haptics.enabled}
+          <Switch icon="audio" label="Desktop A2H" checked={snapshot.audio_to_haptics.enabled}
             onChange={enabled => void change(api.profilePatch({ audio_to_haptics: { enabled } }, profile.id))} />
           <ImpulseToggle profile={profile} change={change} />
         </div>
       </>}
       <DialogButton className="df-primary" onClick={() => showModal(<DeckStudio />, undefined,
         { bNeverPopOut: true, bHideActionIcons: true, fnOnClose: retry })}>
-        Open Fullscreen Studio
+        Open Card Studio
       </DialogButton>
       <DialogButton disabled={!snapshot.foreground} onClick={save}>Save Foreground Profile</DialogButton>
-      <small>Hold DualSense Mute for in-game radial compass</small>
+      <small>Hold Mute for the in-game radial compass</small>
     </div>
   </PanelSection>;
 }

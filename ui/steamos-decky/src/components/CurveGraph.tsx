@@ -51,24 +51,21 @@ export function CurveGraph(props: Graph) {
     ? "M0 120" + Array.from({ length: 10 }, (_, i) =>
       `V${120 - 15 * Math.min(8, resistance(props.effect, i))}H${(i + 1) * 48}`).join("")
     : Array.from({ length: 121 }, (_, i) => `${i ? "L" : "M"}${i * 4} ${120 - 120 * response(i / 120, props.stick)}`).join("");
-  const color = stick ? "#2DD4BF" : "#A4AEFF";
   const reading = input === undefined ? "No signal" : Math.round(input * 100) + "%";
   return <div className="df-graph">
     <div><span>{stick ? "Response · deadzone / anti-deadzone" : "Resistance · travel"}</span>
       <b>{reading}</b></div>
-    <svg viewBox="-8 -8 496 136" width="100%" role="img" aria-label={props.kind + " · " + reading}>
-      <path d="M0 0H480V120H0Z M0 30H480 M0 60H480 M0 90H480 M120 0V120 M240 0V120 M360 0V120"
-        fill="none" stroke="#373D49" />
+    <svg viewBox="-8 -8 496 136" preserveAspectRatio="none" role="img" aria-label={props.kind + " · " + reading}>
       {stick && <>
         <rect width={480 * stick.deadzone} height="120" fill="#E04F7B" opacity=".24" />
         <rect y={120 * (1 - stick.anti_deadzone)} width="480" height={120 * stick.anti_deadzone}
           fill="#D9822B" opacity=".25" />
       </>}
-      <path d={path + "V120H0Z"} fill={color} opacity=".16" />
-      <path d={path} fill="none" stroke={color} strokeWidth="3" strokeLinejoin="round" />
+      <path d={path + "V120H0Z"} fill="#ddb8981c" />
+      <path d={path} fill="none" stroke="#DDB898" strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
       {input !== undefined && (stick
-        ? <circle cx={480 * input} cy={120 * (1 - response(input, stick))} r="6" fill="#DDB898" stroke="#15171E" />
-        : <path d={`M${480 * input} -4V124`} stroke="#DDB898" strokeWidth="4" />)}
+        ? <circle cx={480 * input} cy={120 * (1 - response(input, stick))} r="6" fill="white" stroke="#ddb89888" strokeWidth="4" />
+        : <path d={`M${480 * input} -4V124`} stroke="white" strokeWidth="3" />)}
     </svg>
   </div>;
 }

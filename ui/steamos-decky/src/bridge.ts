@@ -2,11 +2,11 @@ import { callable, toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 
 export const modes = {
-  xbox360: { label: "Xbox", color: "#28C76F", glyph: "A" },
-  direct: { label: "Direct", color: "#2DD4BF", glyph: "◎" },
-  virtual_ds5: { label: "DS5", color: "#5B6EF5", glyph: "△" },
-  keyboard: { label: "Keys", color: "#D9822B", glyph: "K" },
-  ds4: { label: "DS4", color: "#E04F7B", glyph: "○" },
+  xbox360: { label: "Xbox", color: "#22C55E", glyph: "A" },
+  direct: { label: "Direct", color: "#4285F4", glyph: "◎" },
+  virtual_ds5: { label: "DS5", color: "#A855F7", glyph: "△" },
+  keyboard: { label: "Keys", color: "#F59E0B", glyph: "K" },
+  ds4: { label: "DS4", color: "#EF4444", glyph: "○" },
 };
 export type Mode = keyof typeof modes;
 export type Transport = "usb" | "bluetooth";
@@ -30,6 +30,7 @@ interface PollInfo {
   simulated: boolean;
   requested_boot_jspoll: number | null;
   active_module_jspoll: number | null;
+  oc_module_loaded?: boolean;
   measured_hz: number | null;
   can_toggle: boolean;
   pending: boolean;

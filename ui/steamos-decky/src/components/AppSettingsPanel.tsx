@@ -24,7 +24,8 @@ export function AppSettingsPanel({ state, profile, change, save, jump }: Profile
   const update = (patch: Partial<AppSettings>) => void change(api.setAppSettings(patch));
 
   return <section>
-    <h2>Game profiles</h2>
+    <h2>{more ? "HUD & radial" : "Game profiles"}</h2>
+    {!more && <>
     {list.error || list.value?.status === "error"
       ? <DialogButton onClick={list.reload}>Retry profiles</DialogButton>
       : <div className="df-choice"><span>Switch profile</span>
@@ -46,7 +47,8 @@ export function AppSettingsPanel({ state, profile, change, save, jump }: Profile
         () => void change(api.profileDelete(profile.id), "Profile deleted"))}>Delete profile</DialogButton>
     </div>
     <DialogButton className="df-primary" onClick={jump}>02 Adaptive Triggers →</DialogButton>
-    <DialogButton onClick={() => setMore(!more)}>{more ? "Hide" : "Show"} HUD &amp; radial settings</DialogButton>
+    </>}
+    <DialogButton onClick={() => setMore(!more)}>{more ? "← Game profiles" : "HUD & radial settings →"}</DialogButton>
     {more && data && <>
       <Switch label="Show HUD" checked={data.hud_enabled} onChange={hud_enabled => update({ hud_enabled })} />
       <Choice label="HUD anchor" value={data.hud_anchor} options={anchors}

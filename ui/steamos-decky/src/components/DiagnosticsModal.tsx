@@ -16,14 +16,14 @@ export function Diagnostics({ state, change }: { state: Snapshot; change: Change
   const error = [debug, health, system].map(r => r.error ||
     (r.value?.status === "error" ? r.value.message : "")).find(Boolean);
 
-  return <section>
+  return <section className="df-diagnostics">
     <h2>Hardware self-test</h2>
     <div className="df-grid">
       <Isolation state={state} change={change} />
       <UsbPolling detail />
     </div>
     {error && <small role="alert">{error}</small>}
-    <div>
+    <div className="df-metrics">
       <strong>{polling.hz} Hz</strong> · p50 {polling.p50_us} μs · p99 {polling.p99_us} μs
       <div>Overlay service · {status?.overlay ?? "unknown"}</div>
       <div className="df-link">Bluetooth · 4ch · {bt?.opus_version ?? "—"}</div>

@@ -1,0 +1,142 @@
+// End-to-end smoke test. Never attach to an existing daemon or preview.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+
+const folder = mkdtempSync(join(tmpdir(), "deck-cards-"));
+const socket = join(folder, "test.sock");
+const children = [];
+const errors = [];
+function start(command, args, options) {
+  const child = spawn(command, args, options);
+  children.push(child);
+  return child;
+}
+async function until(check, label) {
+  for (let i = 0; i < 150; i++) {
+    if (errors.length) throw new Error(errors.join("\n"));
+    if (await check()) return;
+    await sleep(50);
+  }
+  throw new Error("Timeout: " + label);
+}
+
+try {
+  start(process.argv[2] || "dualfusiond", ["--mock", "--socket", socket], {
+    env: { ...process.env, XDG_RUNTIME_DIR: folder, XDG_CONFIG_HOME: folder, XDG_STATE_HOME: folder },
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+  await until(() => existsSync(socket), "mock socket");
+  const server = start("python3", [fileURLToPath(new URL("live-preview.py", import.meta.url)),
+    "--socket", socket, "--port", "0"], { stdio: ["ignore", "pipe", "inherit"] });
+  let url;
+  server.stdout.on("data", data => { url = String(data).split(" ")[0]; });
+  await until(() => url, "preview");
+  console.log(url);
+
+  const chrome = start("google-chrome", ["--headless=new", "--remote-debugging-pipe",
+    "--no-first-run", "--disable-background-networking", "--user-data-dir=" + join(folder, "chrome")],
+    { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
+  let seq = 0, sessionId, buffer = "";
+  const pending = new Map();
+  chrome.stdio[4].setEncoding("utf8").on("data", chunk => {
+    const frames = (buffer + chunk).split("\0");
+    buffer = frames.pop();
+    for (const frame of frames) {
+      const { id, method, params, result, error } = JSON.parse(frame);
+      if (id) {
+        pending.get(id)?.({ result, error });
+        pending.delete(id);
+      } else if (method === "Runtime.exceptionThrown" || method === "Runtime.consoleAPICalled" ||
+                 (method === "Log.entryAdded" && ["error", "warning"].includes(params.entry.level))) {
+        errors.push(frame);
+      }
+    }
+  });
+  async function call(method, params = {}) {
+    const id = ++seq;
+    const response = new Promise(resolve => pending.set(id, resolve));
+    chrome.stdio[3].write(JSON.stringify({ id, sessionId, method, params }) + "\0");
+    const timer = setTimeout(() => pending.get(id)?.({ error: "Timeout: " + method }), 12000);
+    const { result, error } = await response;
+    clearTimeout(timer);
+    assert.ifError(error);
+    return result;
+  }
+  async function js(expression) {
+    const { result, exceptionDetails } = await call("Runtime.evaluate",
+      { expression, returnByValue: true, awaitPromise: true });
+    assert.ok(!exceptionDetails, result.description);
+    return result.value;
+  }
+  const wait = expression => until(() => js(expression), expression);
+  const click = selector => js('document.querySelector("' + selector + '").click()');
+  const key = key => call("Input.dispatchKeyEvent", { type: "keyDown", key });
+  const pad = async button => {
+    await js("window.pressed = " + button);
+    await sleep(100);
+    await js("window.pressed = -1");
+    await sleep(70);
+  };
+  console.log((await call("Browser.getVersion")).product, "--headless=new");
+  const { targetId } = await call("Target.createTarget", { url: "about:blank" });
+  ({ sessionId } = await call("Target.attachToTarget", { targetId, flatten: true }));
+  for (const domain of ["Page", "Runtime", "Log"]) await call(domain + ".enable");
+  await call("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  await call("Page.navigate", { url });
+  await wait("document.querySelector('.df-tiles')?.innerText.includes('Simulated')");
+  await js("navigator.getGamepads = () => [{buttons:Array.from({length:16},(_,i)=>({pressed:i===window.pressed}))}]");
+
+  async function check(name, selector) {
+    await wait('document.querySelector("' + selector + '") !== null');
+    await sleep(250);
+    const layout = await js('(' + function () {
+      const root = document.querySelector(".df-studio") || document.querySelector("#qam");
+      const issues = [];
+      for (const el of [document.documentElement, root, ...root.querySelectorAll("*")]) {
+        if (!el.clientWidth || el.matches("input, select, svg *")) continue;
+        const r = el.getBoundingClientRect();
+        const dx = el.scrollWidth - el.clientWidth, dy = el.scrollHeight - el.clientHeight;
+        if (r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.left < -1 || r.top < -1 || dx > 1 || dy > 1)
+          issues.push([el.tagName, el.className, dx, dy, el.textContent.slice(0, 50)]);
+      }
+      return { issues, title: root.querySelector("h1")?.textContent ?? "QAM",
+        cards: root.querySelectorAll("main section").length, width: root.clientWidth };
+    } + ')()');
+    if (process.env.SCREENSHOTS) writeFileSync(join(process.env.SCREENSHOTS, name + ".png"),
+      Buffer.from((await call("Page.captureScreenshot")).data, "base64"));
+    console.log(name, layout);
+    assert.equal(layout.width, name === "qam" ? 360 : 1280);
+    assert.ok(name === "qam" || layout.cards >= 2);
+    assert.equal(layout.issues.length, 0);
+  }
+  await check("qam", ".df-qam .df-primary");
+  await click(".df-qam .df-primary");
+  await check("01", "main .df-modes");
+  await pad(5);
+  await check("02", ".df-graph svg path[stroke=white]");
+  await key("e");
+  await check("03", ".df-graph svg circle");
+  await key("ArrowDown");
+  await check("04", "select[aria-label=Lightbar]");
+  await click(".df-studio nav button:last-child");
+  await check("05", ".df-diagnostics h4");
+  await pad(4);
+  await wait("!!document.querySelector('select[aria-label=Lightbar]')");
+  await pad(1);
+  await wait("!document.querySelector('.df-studio') && document.querySelector('.df-tiles')?.innerText.includes('Simulated')");
+  assert.deepEqual(errors, []);
+  console.log("PASS QAM + five groups, navigation, live axes, no console/page errors or overflow");
+} finally {
+  for (const child of children.reverse()) {
+    if (child.exitCode !== null || child.signalCode) continue;
+    child.kill();
+    await once(child, "exit");
+  }
+  rmSync(folder, { recursive: true, force: true });
+}
