@@ -4,7 +4,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import "Modes.js" as Modes
 
-// Overlapping matte-satin lacquer dual-orb stage (clean industrial finish, zero glossy glare).
+// Overlapping Tactile Jewel dual-orb stage matching DualFusion's signature Venn composition.
 Item {
     id: root
     required property var service
@@ -16,7 +16,7 @@ Item {
     readonly property bool present: service.present
     readonly property bool paused: stateData?.paused ?? false
     readonly property bool edge: stateData?.model === "dualsense_edge"
-    readonly property color inputColor: paused ? Modes.slate : !present ? "#3A3F4B" : edge ? "#8B4BD6" : "#3B6CE6"
+    readonly property color inputColor: paused ? Modes.slate : !present ? "#4B5263" : edge ? "#9333EA" : "#4285F4"
     readonly property string mode: stateData?.effective_mode ?? "direct"
     readonly property var protocol: Modes.find(mode)
     readonly property color outputColor: paused ? Modes.slate : protocol.color
@@ -28,7 +28,7 @@ Item {
     component Ripple: Rectangle {
         id: ripple
         anchors.centerIn: parent
-        width: 84
+        width: 86
         height: width
         radius: width / 2
         color: "transparent"
@@ -40,38 +40,38 @@ Item {
         }
         ParallelAnimation {
             id: wave
-            NumberAnimation { target: ripple; property: "scale"; from: 1; to: 1.65; duration: 520; easing.type: Easing.OutQuad }
-            NumberAnimation { target: ripple; property: "opacity"; from: 0.78; to: 0; duration: 520 }
+            NumberAnimation { target: ripple; property: "scale"; from: 1; to: 1.7; duration: 540; easing.type: Easing.OutQuad }
+            NumberAnimation { target: ripple; property: "opacity"; from: 0.9; to: 0; duration: 540 }
         }
     }
 
-    // Balanced Venn composition
+    // Centered overlapping Venn pair
     Item {
         id: orbs
         anchors.horizontalCenter: parent.horizontalCenter
         y: 6
         width: 158
-        height: 126
+        height: 128
 
-        // Left-back Input Orb (velvety matte-lacquer sphere)
+        // Left-back Input Orb (DualSense cobalt / Edge orchid / waiting hollow ring)
         Item {
             id: input
-            x: 8 - root.split
+            x: 10 - root.split
             y: 4 - root.split
-            width: 100
-            height: 100
+            width: 104
+            height: 104
             readonly property var battery: root.stateData?.battery
             property real level: (battery?.percent ?? 0) / 100
             Behavior on level { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
 
             Ripple { border.color: root.inputColor }
 
-            // Clean matte battery arc
+            // Outer 270° battery gauge arc
             Canvas {
                 anchors.fill: parent
                 antialiasing: true
                 readonly property real progress: input.level
-                readonly property color tint: root.paused ? Modes.slate : root.edge ? "#B884F5" : "#6B9BF5"
+                readonly property color tint: root.paused ? Modes.slate : root.edge ? "#C084FC" : "#60A5FA"
                 readonly property bool connected: root.present
                 onProgressChanged: requestPaint()
                 onTintChanged: requestPaint()
@@ -80,28 +80,27 @@ Item {
                 onPaint: {
                     const ctx = getContext("2d")
                     ctx.reset()
-                    ctx.lineWidth = 3.2
+                    ctx.lineWidth = 3.6
                     ctx.lineCap = "round"
-                    const start = Math.PI * 0.64
-                    const span = Math.PI * 1.46
-                    ctx.strokeStyle = "#323642"
+                    const start = Math.PI * 0.62
+                    const span = Math.PI * 1.48
+                    ctx.strokeStyle = "#393D47"
                     ctx.beginPath()
-                    ctx.arc(50, 50, 47, start, start + span)
+                    ctx.arc(52, 52, 49, start, start + span)
                     ctx.stroke()
                     if (connected && progress > 0) {
                         ctx.strokeStyle = tint
                         ctx.beginPath()
-                        ctx.arc(50, 50, 47, start, start + span * Math.min(1, progress))
+                        ctx.arc(52, 52, 49, start, start + span * Math.min(1, progress))
                         ctx.stroke()
                     }
                 }
             }
 
-            // Matte satin sphere (soft diffused top-left to bottom-right lacquer finish)
             Canvas {
                 anchors.centerIn: parent
-                width: 80
-                height: 80
+                width: 82
+                height: 82
                 antialiasing: true
                 readonly property color tint: root.inputColor
                 readonly property bool connected: root.present
@@ -111,32 +110,28 @@ Item {
                 onPaint: {
                     const ctx = getContext("2d")
                     ctx.reset()
-                    const cx = 40, cy = 40, r = 38.5
+                    const cx = width / 2
+                    const cy = height / 2
                     ctx.beginPath()
-                    ctx.arc(cx, cy, r, 0, Math.PI * 2)
+                    ctx.arc(cx, cy, 40, 0, Math.PI * 2)
                     if (connected) {
-                        const coat = ctx.createLinearGradient(12, 8, 68, 72)
-                        coat.addColorStop(0, Qt.lighter(tint, 1.09))
-                        coat.addColorStop(0.52, tint)
-                        coat.addColorStop(1, Qt.darker(tint, 1.18))
-                        ctx.fillStyle = coat
+                        const gloss = ctx.createRadialGradient(cx - 12, cy - 16, 4, cx, cy, 46)
+                        gloss.addColorStop(0, Qt.lighter(tint, 1.24))
+                        gloss.addColorStop(0.60, tint)
+                        gloss.addColorStop(1, Qt.darker(tint, 1.36))
+                        ctx.fillStyle = gloss
                         ctx.fill()
-
-                        const rim = ctx.createLinearGradient(10, 8, 70, 72)
-                        rim.addColorStop(0, "#2EFFFFFF")
-                        rim.addColorStop(0.5, "#0AFFFFFF")
-                        rim.addColorStop(1, "#24000000")
-                        ctx.lineWidth = 1.2
-                        ctx.strokeStyle = rim
+                        ctx.lineWidth = 1
+                        ctx.strokeStyle = "#30FFFFFF"
                         ctx.stroke()
                     } else {
-                        const idle = ctx.createLinearGradient(12, 8, 68, 72)
-                        idle.addColorStop(0, "#292D36")
-                        idle.addColorStop(1, "#1D2028")
+                        const idle = ctx.createRadialGradient(cx - 10, cy - 14, 4, cx, cy, 44)
+                        idle.addColorStop(0, "#2C303B")
+                        idle.addColorStop(1, "#1F222A")
                         ctx.fillStyle = idle
                         ctx.fill()
-                        ctx.lineWidth = 1.5
-                        ctx.strokeStyle = "#3E4350"
+                        ctx.lineWidth = 2
+                        ctx.strokeStyle = "#4C5261"
                         ctx.stroke()
                     }
                 }
@@ -144,12 +139,12 @@ Item {
                 Text {
                     anchors.centerIn: parent
                     anchors.horizontalCenterOffset: -6
-                    anchors.verticalCenterOffset: -3
+                    anchors.verticalCenterOffset: -4
                     visible: !root.present || root.edge
                     text: !root.present ? "···" : "E"
-                    font.pixelSize: 17
+                    font.pixelSize: 18
                     font.bold: true
-                    color: root.present ? "#F1F5F9" : "#7A8294"
+                    color: root.present ? "#F8FAFC" : "#7E8699"
                 }
             }
 
@@ -167,23 +162,23 @@ Item {
             }
         }
 
-        // Clean battery percentage under left orb
+        // Crisp battery percentage under left orb
         Text {
-            x: 34 - root.split
-            y: 106
+            x: 36 - root.split
+            y: 108
             text: input.battery ? input.battery.percent + "%" + (input.battery.charging ? "⚡" : "") : "—"
-            color: root.present ? (root.edge ? "#C497F7" : "#7DA7F6") : "#6B7280"
+            color: root.present ? (root.edge ? "#C084FC" : "#60A5FA") : "#6B7280"
             font.pixelSize: 12
             font.bold: true
         }
 
-        // Right-front Output Orb (overlapping lower-right with crisp matte cutout)
+        // Right-front Output Orb (overlapping lower-right with dark cutout rim)
         Item {
             id: output
-            x: 64 + root.split
-            y: 32 + root.split
-            width: 86
-            height: 86
+            x: 66 + root.split
+            y: 36 + root.split
+            width: 88
+            height: 88
             property var shown: Modes.find(root.mode)
             property var previous: Modes.find(root.mode)
             property int direction: 1
@@ -204,16 +199,16 @@ Item {
                 property: "phase"
                 from: 0
                 to: 1
-                duration: 250
+                duration: 270
                 easing.type: Easing.InOutCubic
             }
 
-            // Crisp matte separation rim matching active surface
+            // Cutout rim separating front orb from back orb cleanly (matches active card surface)
             Rectangle {
                 anchors.centerIn: parent
-                width: 90
-                height: 90
-                radius: 45
+                width: 92
+                height: 92
+                radius: 46
                 color: root.cutoutColor
             }
 
@@ -223,67 +218,52 @@ Item {
                 id: orbCanvas
                 anchors.fill: parent
                 antialiasing: true
-                opacity: root.present ? 1.0 : 0.80
+                opacity: root.present ? 1.0 : 0.78
                 readonly property var protocol: output.phase < 0.5 ? output.previous : output.shown
                 readonly property color tint: root.paused ? Modes.slate : protocol.color
-                scale: 0.22 + 0.78 * Math.abs(2 * output.phase - 1)
+                scale: 0.20 + 0.80 * Math.abs(2 * output.phase - 1)
                 onProtocolChanged: requestPaint()
                 onTintChanged: requestPaint()
                 Component.onCompleted: requestPaint()
                 onPaint: {
                     const ctx = getContext("2d")
                     ctx.reset()
-                    const cx = 43, cy = 43, r = 39.5
+                    const cx = width / 2
+                    const cy = height / 2
                     if (protocol.key === "direct") {
-                        // Matte charcoal-slate disc + anodized matte protocol ring + crisp center pin
-                        const core = ctx.createLinearGradient(12, 10, 74, 76)
-                        core.addColorStop(0, "#272C35")
-                        core.addColorStop(1, "#1C2027")
+                        // Exact DualFusion Direct style: dark smoked core + aurora cyan ring + center dot
+                        ctx.fillStyle = "#262B30"
                         ctx.beginPath()
-                        ctx.arc(cx, cy, r, 0, Math.PI * 2)
-                        ctx.fillStyle = core
+                        ctx.arc(cx, cy, 40, 0, Math.PI * 2)
                         ctx.fill()
-
-                        const ring = ctx.createLinearGradient(10, 10, 76, 76)
-                        ring.addColorStop(0, Qt.lighter(tint, 1.08))
-                        ring.addColorStop(1, Qt.darker(tint, 1.12))
-                        ctx.lineWidth = 5.5
-                        ctx.strokeStyle = ring
+                        ctx.lineWidth = 7.5
+                        ctx.strokeStyle = tint
                         ctx.beginPath()
-                        ctx.arc(cx, cy, 36.2, 0, Math.PI * 2)
+                        ctx.arc(cx, cy, 37.5, 0, Math.PI * 2)
                         ctx.stroke()
-
-                        ctx.beginPath()
-                        ctx.arc(cx, cy, 5.2, 0, Math.PI * 2)
                         ctx.fillStyle = tint
+                        ctx.beginPath()
+                        ctx.arc(cx, cy, 5.5, 0, Math.PI * 2)
                         ctx.fill()
                     } else {
-                        // Velvety matte-lacquer protocol sphere
                         ctx.beginPath()
-                        ctx.arc(cx, cy, r, 0, Math.PI * 2)
-                        const coat = ctx.createLinearGradient(12, 10, 74, 76)
-                        coat.addColorStop(0, Qt.lighter(tint, 1.09))
-                        coat.addColorStop(0.52, tint)
-                        coat.addColorStop(1, Qt.darker(tint, 1.18))
-                        ctx.fillStyle = coat
-                        ctx.fill()
-
-                        const rim = ctx.createLinearGradient(10, 8, 76, 76)
-                        rim.addColorStop(0, "#2CFFFFFF")
-                        rim.addColorStop(0.5, "#08FFFFFF")
-                        rim.addColorStop(1, "#26000000")
-                        ctx.lineWidth = 1.2
-                        ctx.strokeStyle = rim
-                        ctx.stroke()
+                        ctx.arc(cx, cy, 41, 0, Math.PI * 2)
+                        ctx.clip()
+                        const gloss = ctx.createRadialGradient(cx - 12, cy - 16, 4, cx, cy, 48)
+                        gloss.addColorStop(0, Qt.lighter(tint, 1.24))
+                        gloss.addColorStop(0.62, tint)
+                        gloss.addColorStop(1, Qt.darker(tint, 1.35))
+                        ctx.fillStyle = gloss
+                        ctx.fillRect(0, 0, width, height)
                     }
                 }
             }
 
-            // Crisp pure-white protocol glyph
+            // Rolling pure-white protocol glyph (hidden for Direct since ring+dot is the glyph)
             Item {
                 anchors.centerIn: parent
-                width: 56
-                height: 56
+                width: 58
+                height: 58
                 clip: true
                 opacity: root.present ? 1.0 : 0.85
                 Repeater {
@@ -291,13 +271,13 @@ Item {
                     delegate: Text {
                         required property int index
                         readonly property var itemMode: index ? output.shown : output.previous
-                        width: 56
-                        height: 56
-                        y: (index - output.phase) * 56 * output.direction
+                        width: 58
+                        height: 58
+                        y: (index - output.phase) * 58 * output.direction
                         visible: itemMode.key !== "direct"
                         text: itemMode.glyph
-                        color: "#F8FAFC"
-                        font.pixelSize: 32
+                        color: "#FFFFFF"
+                        font.pixelSize: 34
                         font.bold: true
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
@@ -350,18 +330,18 @@ Item {
         Text {
             text: !root.present ? root.service.t("等待连接", "Waiting") : root.edge ? "DualSense Edge" : "DualSense"
             color: root.present ? "#F3F4F6" : "#9CA3AF"
-            font.pixelSize: 14
+            font.pixelSize: 15
             font.bold: true
         }
         Text {
             text: "→"
             color: "#6B7280"
-            font.pixelSize: 13
+            font.pixelSize: 14
         }
         Text {
-            text: Modes.label(root.protocol, root.service.english)
+            text: root.service.modeName(root.protocol.key)
             color: root.outputColor
-            font.pixelSize: 14
+            font.pixelSize: 15
             font.bold: true
         }
     }
