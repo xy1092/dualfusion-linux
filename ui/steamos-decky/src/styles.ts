@@ -99,17 +99,18 @@ export const styles = `
 }
 .df-backdrop {
   position: fixed; inset: 0; width: 100%; height: 100%; box-sizing: border-box;
-  display: flex; justify-content: flex-end; align-items: stretch;
-  background: linear-gradient(90deg, #07090e08 0%, #07090e44 48%, #07090e88 100%);
+  display: flex; justify-content: flex-end; align-items: center;
+  padding: 16px 0 16px 16px;
+  background: linear-gradient(90deg, #07090e08 0%, #07090e38 48%, #07090e78 100%);
 }
 .df-drawer {
-  flex: none; width: min(676px, 54vw); height: 100%;
+  flex: none; width: min(676px, 54vw); height: fit-content; max-height: 100%;
   display: flex; flex-direction: column; gap: 10px;
   padding: 14px 18px 12px; border-radius: 20px 0 0 20px;
   font-size: 13px;
   background: linear-gradient(165deg, #191d28f7, #11141cfa);
-  border-left: 1px solid #ffffff22;
-  box-shadow: -20px 0 56px #00000090;
+  border: 1px solid #ffffff22; border-right: none;
+  box-shadow: -20px 12px 56px #00000090;
   backdrop-filter: blur(22px) saturate(1.2);
   animation: df-slide-in .18s cubic-bezier(.22,1,.36,1);
 }
@@ -140,10 +141,10 @@ export const styles = `
   border: 1px solid #ddb89830; border-radius: 9px; padding: 6px 10px;
 }
 .df-drawer main {
-  display: flex; flex-direction: column; flex: 1; gap: 10px;
+  display: flex; flex-direction: column; flex: 0 1 auto; gap: 10px;
   min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 2px 4px;
 }
-.df-cards { gap: 10px; align-items: start; }
+.df-cards { gap: 10px; align-items: stretch; }
 .df-drawer section {
   display: flex; flex-direction: column; gap: 9px; min-width: 0;
   padding: 13px 14px; justify-content: flex-start;

@@ -17,7 +17,8 @@
   #info strong { color: #ddb898; letter-spacing: .1em; font-size: 13px; }
   #info h1 { margin: 4px 0 8px; font-size: 28px; }
   #info small { display: block; color: #b4b9c6; font-size: 13px; }
-  #qam { position: absolute; inset: 0 0 0 auto; width: 360px; overflow: auto; background: #11131a; box-shadow: -12px 0 50px #0005; }
+  #qam { position: absolute; inset: 0 0 0 auto; width: 360px; overflow: auto; background: #11131a; box-shadow: -12px 0 50px #0005; transition: opacity .16s; }
+  #qam[inert] { opacity: 0; pointer-events: none; }
   #qam .df-qam { min-height: 100%; justify-content: space-between; }
   #toast {
     position: absolute; bottom: 26px; left: 56px; z-index: 20;
