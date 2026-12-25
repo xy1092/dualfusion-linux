@@ -7,25 +7,24 @@
 let
   cfg = config.services.dualfusion;
   useUsbOc = cfg.enableUsb1000Hz || cfg.enableRuntimeOverclockHelper;
-  kernel = config.boot.kernelPackages.kernel;
+  kernelPackages = config.boot.kernelPackages;
+  kernel = kernelPackages.kernel;
   usbOc = pkgs.stdenv.mkDerivation {
     pname = "dualfusion-usb-oc";
     version = kernel.modDirVersion;
     src = ../packaging/kmod;
     nativeBuildInputs = kernel.moduleBuildDependencies;
-    __structuredAttrs = true;
-    makeFlags = kernel.commonMakeFlags ++ [
-      "-C"
-      "${kernel.dev}/lib/modules/${kernel.modDirVersion}/build"
-    ];
+    makeFlags =
+      (kernelPackages.kernelModuleMakeFlags or kernel.commonMakeFlags)
+      ++ [
+        "-C"
+        "${kernel.dev}/lib/modules/${kernel.modDirVersion}/build"
+      ];
     preBuild = ''
-      makeFlagsArray+=("M=$PWD")
+      makeFlagsArray+=("M=$PWD" "INSTALL_MOD_PATH=$out")
     '';
     buildFlags = [ "modules" ];
-    installPhase = ''
-      install -Dm644 dualfusion_usb_oc.ko \
-        "$out/lib/modules/${kernel.modDirVersion}/extra/dualfusion_usb_oc.ko"
-    '';
+    installTargets = [ "modules_install" ];
     meta.license = lib.licenses.gpl2Only;
   };
   # Run before seat-late so logind can create the named user grant that
