@@ -5,6 +5,7 @@ use crate::opus_codec;
 use crossbeam_queue::ArrayQueue;
 use dualfusion_core::a2h::AudioToHaptics;
 use dualfusion_ipc::{BtDebugSnapshot, TestKind};
+use dualfusion_proto::OutputState47;
 use std::{
     fs::File,
     io::{Read, Write},
@@ -83,6 +84,47 @@ pub struct AudioTest {
     session: u64,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Route {
+    pub volume: u8,
+    pub headset: bool,
+    pub duplex: bool,
+    muted: bool,
+}
+impl Route {
+    pub fn capture(audio: &Audio, duplex: bool) -> Self {
+        Self {
+            volume: audio.volume.load(Relaxed),
+            headset: audio.headset.load(Relaxed),
+            duplex,
+            muted: audio.muted.load(Acquire),
+        }
+    }
+
+    pub fn state(self) -> OutputState47 {
+        let mut state = OutputState47::default();
+        let b = &mut state.0;
+        b[0] = 0xf0;
+        b[1] = 0xc3;
+        let v = u16::from(self.volume.min(100));
+        if self.headset {
+            b[4] = (127 * v / 100) as u8;
+            b[7] = 8;
+        } else {
+            if v != 0 {
+                b[5] = (61 + 39 * v / 100) as u8;
+            }
+            b[7] = 0x39;
+        }
+        b[6] = if self.duplex && !self.muted { 64 } else { 0 };
+        b[8] = u8::from(self.muted);
+        b[9] = b[8] << 4;
+        b[37] = 2;
+        b[38] = 2;
+        state
+    }
+}
+
 pub struct Audio {
     pub playback: ArrayQueue<[i16; 4]>,
     pub tap: ArrayQueue<Stereo>,
@@ -107,6 +149,7 @@ pub struct Audio {
     pub tapping: AtomicBool,
     pub online: AtomicBool,
     pub usb_available: AtomicBool,
+    pub usb_speaker_test: AtomicBool,
     pub voice_active: AtomicBool,
     pub pw_wake: Wake,
     pub bt_wake: Wake,
@@ -137,6 +180,7 @@ impl Default for Audio {
             tapping: AtomicBool::new(false),
             online: AtomicBool::new(false),
             usb_available: AtomicBool::new(false),
+            usb_speaker_test: AtomicBool::new(false),
             voice_active: AtomicBool::new(false),
             pw_wake: Wake::default(),
             bt_wake: Wake::default(),
@@ -163,6 +207,7 @@ impl Audio {
     pub fn end_session(&self) {
         self.session.fetch_add(1, AcqRel);
         self.voice_active.store(false, Release);
+        self.usb_speaker_test.store(false, Release);
         for _ in 0..self.tests.len() {
             self.tests.pop();
         }

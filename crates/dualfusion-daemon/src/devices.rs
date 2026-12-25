@@ -1,6 +1,6 @@
 //! Single physical device and its active virtual endpoints. All discovery,
 //! creation, grabs and ACL changes happen at connection/mode boundaries.
-use crate::audio::{Audio, BT, USB};
+use crate::audio::{Audio, BT, Route, USB};
 use crate::linux::{
     hidhide::{Isolation, has_external_holders},
     hidraw::{self, Device},
@@ -97,6 +97,9 @@ impl OutputArbiter {
 
     fn transition(&self, mut out: OutputState47) -> OutputState47 {
         if let Some(last) = self.last_state {
+            if last.0[1] & 4 != 0 && out.0[1] & 12 == 0 {
+                out.release_lightbar();
+            }
             // Release each previously owned side independently. A game may
             // only have authored one trigger when a two-sided test ends.
             if last.0[0] & !out.0[0] & 4 != 0 && last.0[10] != 5 {
@@ -158,6 +161,7 @@ impl EndpointConfig {
 pub struct Devices {
     pub physical: Device,
     audio: Arc<Audio>,
+    usb_route: Option<Route>,
     classic_xbox: Option<Uinput>,
     hid: Option<Uhid>,
     keyboard: Option<Uinput>,
@@ -195,9 +199,10 @@ impl Devices {
         } else {
             audio.connect(BT);
         }
-        Self {
+        let mut devices = Self {
             physical,
             audio: audio.clone(),
+            usb_route: None,
             classic_xbox: None,
             hid: None,
             keyboard: None,
@@ -205,6 +210,27 @@ impl Devices {
             config: EndpointConfig::default(),
             output: OutputArbiter::default(),
             no_acl,
+        };
+        devices.sync_usb_route(diag);
+        devices
+    }
+
+    // A separate DSP report never commits or unlatches feedback state.
+    fn sync_usb_route(&mut self, diag: &mut Diagnostics) {
+        if self.physical.id.transport != Transport::Usb {
+            return;
+        }
+        // USB has its own microphone; it does not depend on the BT Opus stream.
+        let mut route = Route::capture(&self.audio, true);
+        if self.audio.usb_speaker_test.load(Acquire) {
+            route.volume = route.volume.max(25);
+        }
+        if self.usb_route != Some(route) {
+            if self.physical.write(&route.state()).is_ok() {
+                self.usb_route = Some(route);
+            } else {
+                diag.write_errors += 1;
+            }
         }
     }
 
@@ -382,6 +408,7 @@ impl Devices {
     }
 
     pub fn reconcile(&mut self, mut local: LocalOutput, diag: &mut Diagnostics) {
+        self.sync_usb_route(diag);
         // uinput fallback has no native trigger channel.
         if self.classic_xbox.is_some() {
             local.manual_triggers = true;
@@ -497,6 +524,65 @@ mod tests {
             assert_eq!(a.resolve(local, false, bt).0[21], 7);
             a.last_state = None;
         }
+    }
+
+    #[test]
+    fn usb_dsp_updates_are_independent_of_held_feedback() {
+        use std::os::{fd::OwnedFd, unix::net::UnixDatagram};
+        let (tx, rx) = UnixDatagram::pair().unwrap();
+        rx.set_nonblocking(true).unwrap();
+        let receive = || {
+            let mut packet = [0; 48];
+            assert_eq!(rx.recv(&mut packet).unwrap(), packet.len());
+            packet
+        };
+        let audio = Arc::<Audio>::default();
+        audio.volume.store(0, Release);
+        let mut diag = Diagnostics::default();
+        let physical = Device::simulated_usb(OwnedFd::from(tx).into());
+        let mut dev = Devices::attach(physical, true, &mut diag, &audio);
+        let mut dsp = [0; 48];
+        dsp[..11].copy_from_slice(&[2, 0xf0, 0xc3, 0, 0, 0, 0, 64, 0x39, 0, 0]);
+        dsp[38..40].copy_from_slice(&[2, 2]);
+        assert_eq!(receive(), dsp);
+
+        let mut local = LocalOutput::default();
+        local
+            .test
+            .rumble(40, 50)
+            .left_trigger(proto::AdaptiveTriggerEffect::Raw([7; 11]))
+            .lightbar([1, 2, 3]);
+        dev.reconcile(local, &mut diag);
+        assert_eq!(receive()[3..5], [40, 50]);
+        let held = dev.output.last_state;
+        audio.usb_speaker_test.store(true, Release);
+        dev.reconcile(local, &mut diag);
+        dsp[6] = 70;
+        assert_eq!(receive(), dsp);
+        audio.usb_speaker_test.store(false, Release);
+        dev.reconcile(local, &mut diag);
+        dsp[6] = 0;
+        assert_eq!(receive(), dsp);
+        audio.volume.store(100, Release);
+        dev.reconcile(local, &mut diag);
+        dsp[6] = 100;
+        assert_eq!(receive(), dsp);
+        audio.headset.store(true, Release);
+        dev.reconcile(local, &mut diag);
+        dsp[5..9].copy_from_slice(&[127, 0, 64, 8]);
+        assert_eq!(receive(), dsp);
+        audio.muted.store(true, Release);
+        dev.reconcile(local, &mut diag);
+        dsp[7..11].copy_from_slice(&[0, 8, 1, 16]);
+        assert_eq!(receive(), dsp);
+        dev.reconcile(local, &mut diag);
+        assert_eq!(
+            rx.recv(&mut dsp).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        assert_eq!(dev.output.last_state, held);
+        assert!(dev.output.rumble_latched);
+        assert_eq!(diag.write_errors, 0);
     }
 
     #[test]

@@ -175,12 +175,16 @@ impl OutputState47 {
 
     pub fn lightbar(&mut self, rgb: [u8; 3]) -> &mut Self {
         self.0[1] = (self.0[1] & !8) | 4;
+        self.0[38] |= 2;
+        self.0[41] = 2; // End the firmware's startup animation.
         self.0[44..].copy_from_slice(&rgb);
         self
     }
 
     pub fn release_lightbar(&mut self) -> &mut Self {
         self.0[1] = (self.0[1] & !4) | 8;
+        self.0[38] &= !2;
+        self.0[41] = 0;
         self
     }
 
@@ -260,6 +264,10 @@ impl OutputState47 {
         }
         if b[1] & 12 != 0 {
             a[1] &= !12;
+            // A queued release must also retire any pending RGB setup.
+            if b[1] & 8 != 0 {
+                a[38] &= !2;
+            }
         }
         for i in [0, 1, 38] {
             a[i] |= b[i];

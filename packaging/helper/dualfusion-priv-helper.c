@@ -24,6 +24,7 @@
 
 #define DEVICES "/sys/bus/usb/devices"
 #define DRIVER "/sys/bus/usb/drivers/usbhid"
+#define OC_PARAM "/sys/module/dualfusion_usb_oc/parameters/overclock"
 #define JSPOLL "/sys/module/usbhid/parameters/jspoll"
 
 static int sysfs(int fd) {
@@ -67,12 +68,17 @@ static int rebind(int driver, int iface, const char *name) {
 }
 
 static int set_poll(const char *value) {
+    int oc = !access(OC_PARAM, F_OK);
+    if (oc && put(AT_FDCWD, OC_PARAM, value)) return 1;
+    if ((!oc || !access(JSPOLL, F_OK)) && put(AT_FDCWD, JSPOLL, value)) return 1;
+
     int driver = open(DRIVER, O_DIRECTORY | O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (oc && driver < 0 && errno == ENOENT) return 0;
     if (!sysfs(driver)) return 1;
 
     /* Unlike the driver directory, the USB bus also lists unbound interfaces. */
     DIR *devices = opendir(DEVICES);
-    if (!devices || !sysfs(dirfd(devices)) || put(AT_FDCWD, JSPOLL, value)) return 1;
+    if (!devices || !sysfs(dirfd(devices))) return 1;
     int failed = 0;
     struct dirent *entry;
     while ((entry = readdir(devices))) {

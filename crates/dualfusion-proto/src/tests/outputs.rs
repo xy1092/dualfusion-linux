@@ -110,10 +110,13 @@ fn state_builder_sets_flags_without_crossing_field_boundaries() {
     expected[8] = 2;
     expected[10..13].copy_from_slice(&[1, 4, 5]);
     expected[21] = 5;
+    expected[38] = 2;
+    expected[41] = 2;
     expected[43..].copy_from_slice(&[0x15, 10, 20, 30]);
     assert_eq!(state.0, expected);
     state.release_lightbar().mic_led(MicLed::Solid);
     assert_eq!(state.0[1], 0x19);
+    assert_eq!(state.0[38] & 2, 0);
     assert_eq!(state.0[8], 1);
     state.mic_led(MicLed::Off);
     assert_eq!(state.0[8], 0);
@@ -254,6 +257,11 @@ fn enhanced_rumble_survives_led_merge_in_both_orders_and_obeys_pcm() {
     let mut reverse = scaled;
     reverse.merge(led);
     assert_eq!(both, reverse);
+    assert_eq!((both.0[38], both.0[41]), (6, 2));
+    let mut release = OutputState47::default();
+    release.release_lightbar();
+    both.merge(release);
+    assert_eq!((both.0[1], both.0[38]), (8, 4));
     assert_eq!(both.0[2..4], [100, 60]);
     assert!(both.has_rumble());
     assert_eq!(

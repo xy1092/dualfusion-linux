@@ -235,8 +235,61 @@ fn isolated_server_restart_restores_all_streams() {
     let second = server();
     until(|| audio.online.load(Acquire).then_some(()));
     ready();
+    usb_sink_unity_once(&audio);
     drop(bridge);
     drop(second);
+}
+
+fn usb_sink_unity_once(audio: &Audio) {
+    let name = "alsa_output.usb-Sony_DualSense_fixture";
+    let cli = |args: &[&str]| {
+        let result = Command::new("pw-cli").args(args).output().unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    };
+    cli(&[
+        "create-node",
+        "adapter",
+        &format!(
+            "{{ factory.name=support.null-audio-sink node.name={name} media.class=Audio/Sink object.linger=true audio.position=[ FL FR RL RR ] }}"
+        ),
+    ]);
+    let id = until(|| node(name))["id"].to_string();
+    let expect = |mute: bool, volume: f64| {
+        until(|| {
+            node(name)?["info"]["params"]["Props"]
+                .as_array()?
+                .iter()
+                .any(|p| {
+                    p["mute"] == mute
+                        && p["channelVolumes"]
+                            == serde_json::json!([volume, volume, volume, volume])
+                })
+                .then_some(())
+        });
+    };
+    let lower = || {
+        cli(&[
+            "set-param",
+            &id,
+            "Props",
+            "{ mute: true, channelVolumes: [ 0.125, 0.125, 0.125, 0.125 ] }",
+        ])
+    };
+    lower();
+    expect(true, 0.125);
+    audio.connect(USB);
+    until(|| node("dualfusion.usb"));
+    expect(false, 1.0);
+    lower();
+    audio.connect(0);
+    until(|| node("dualfusion.usb").is_none().then_some(()));
+    audio.connect(USB);
+    until(|| node("dualfusion.usb"));
+    expect(true, 0.125);
 }
 
 #[test]
@@ -291,8 +344,12 @@ fn auto_sink_volume_and_usb_speaker_floor_do_not_override_manual_volume() {
     a.queue_test(None, 1000);
     let mut block = [[0i16; 4]; 256];
     unsafe { df_process(&c, 3, block.as_mut_ptr().cast(), 256) };
+    assert!(a.usb_speaker_test.load(Acquire));
     assert!(block.iter().any(|v| v[0] > 1000));
     assert!(block.iter().all(|v| v[0].abs() <= 6000 && v[2..] == [0, 0]));
+    a.paused.store(true, Release);
+    unsafe { df_process(&c, 3, block.as_mut_ptr().cast(), 256) };
+    assert!(!a.usb_speaker_test.load(Acquire));
     bridge.configure(&cfg, -1);
     assert_eq!(a.volume.load(Acquire), 100);
 }

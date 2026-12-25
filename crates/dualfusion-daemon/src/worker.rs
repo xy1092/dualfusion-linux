@@ -316,17 +316,47 @@ impl Input {
             .diag
             .effective_mode
             .unwrap_or_else(|| p.mode(transport));
+        let override_triggers = p.override_native_triggers || self.engine.global_triggers.is_some();
         let mut local = LocalOutput {
             paused: self.paused,
             percent: p.rumble_percent,
-            manual_triggers: !(mode == OutputMode::VirtualDs5
-                || (mode == OutputMode::Xbox360 && p.xbox_impulse_triggers))
-                || p.override_native_triggers
-                || self.engine.global_triggers.is_some(),
+            manual_triggers: override_triggers
+                || !(matches!(mode, OutputMode::Direct | OutputMode::VirtualDs5)
+                    || (mode == OutputMode::Xbox360 && p.xbox_impulse_triggers)),
             ..Default::default()
         };
         bus.audio.paused.store(self.paused, Ordering::Release);
         bus.audio.rumble.store(local.percent, Ordering::Relaxed);
+        if !self.paused {
+            let battery = self.last.battery.percent;
+            let rgb = p.lightbar_mode != LightbarMode::Off
+                && !(p.lightbar_mode == LightbarMode::BatteryGradient && battery == 0);
+            if mode != OutputMode::Direct
+                && let Some(state) = state
+            {
+                local.state = state;
+            } else {
+                // Direct owns only requested effects. Also refresh on idle polls.
+                let [left, right] = p
+                    .adaptive_triggers
+                    .effects(self.engine.global_triggers.as_ref());
+                if mode != OutputMode::Direct
+                    || override_triggers
+                    || [left, right] != [AdaptiveTriggerEffect::Off; 2]
+                {
+                    local.state.left_trigger(left).right_trigger(right);
+                    if mode == OutputMode::Direct {
+                        local.manual_triggers = true;
+                    }
+                }
+                if rgb {
+                    local.state.lightbar(p.lightbar_mode.rgb(battery));
+                }
+            }
+            if !rgb && mode != OutputMode::Direct {
+                local.state.release_lightbar();
+            }
+        }
         local
             .state
             .mic_led(if bus.audio.muted.load(Ordering::Acquire) {
@@ -334,27 +364,6 @@ impl Input {
             } else {
                 dualfusion_proto::MicLed::Off
             });
-        if !self.paused && mode != OutputMode::Direct {
-            if let Some(state) = state {
-                local.state = state;
-            } else {
-                // Profile/global changes still take effect during input loss.
-                let [left, right] = p
-                    .adaptive_triggers
-                    .effects(self.engine.global_triggers.as_ref());
-                local
-                    .state
-                    .left_trigger(left)
-                    .right_trigger(right)
-                    .lightbar(p.lightbar_mode.rgb(self.last.battery.percent));
-            }
-            if p.lightbar_mode == LightbarMode::Off
-                || (p.lightbar_mode == LightbarMode::BatteryGradient
-                    && self.last.battery.percent == 0)
-            {
-                local.state.release_lightbar();
-            }
-        }
         self.diag.haptic_peak = 0;
         self.diag.audio_peak = 0;
         if let Some((kind, until)) = self.test {
@@ -621,6 +630,55 @@ mod tests {
     }
 
     #[test]
+    fn direct_releases_unrequested_effects_and_mute_wins_over_frame_state() {
+        use std::os::{fd::OwnedFd, unix::net::UnixDatagram};
+        let (tx, rx) = UnixDatagram::pair().unwrap();
+        rx.set_nonblocking(true).unwrap();
+        let receive = || {
+            let mut packet = [0; 48];
+            assert_eq!(rx.recv(&mut packet).unwrap(), packet.len());
+            OutputState47(packet[1..].try_into().unwrap())
+        };
+        let bus = Bus::default();
+        bus.audio.muted.store(true, Ordering::Release);
+        let mut profile = Profile {
+            wired_mode: OutputMode::Direct,
+            lightbar_mode: LightbarMode::Off,
+            ..Default::default()
+        };
+        let mut input = Input::new(profile.clone(), false);
+        let usb = Device::simulated_usb(OwnedFd::from(tx).into());
+        input.device = Some(Devices::attach(usb, true, &mut input.diag, &bus.audio));
+        assert_eq!(receive().0[0], 0xf0);
+        let reconcile = |input: &mut Input| {
+            input.reconcile(&bus, Transport::Usb, 0, Some(OutputState47::default()));
+            receive().0
+        };
+        let native = reconcile(&mut input);
+        assert_eq!((native[0], native[1], native[8]), (0, 1, 1));
+        profile.lightbar_mode = LightbarMode::CustomRgb(1, 2, 3);
+        profile.adaptive_triggers.sync = false;
+        profile.adaptive_triggers.right = AdaptiveTriggerEffect::Raw([7; 11]);
+        input.engine.set_profile(profile.clone());
+        let manual = reconcile(&mut input);
+        assert_eq!((manual[0], manual[10], manual[21]), (12, 7, 5));
+        assert_eq!((manual[38], manual[41]), (2, 2));
+        assert_eq!(manual[44..], [1, 2, 3]);
+
+        profile.lightbar_mode = LightbarMode::BatteryGradient;
+        profile.adaptive_triggers = Default::default();
+        input.engine.set_profile(profile);
+        let release = reconcile(&mut input);
+        assert_eq!((release[1] & 12, release[10]), (8, 5));
+        input.engine.global_triggers = Some(Default::default());
+        let global = reconcile(&mut input);
+        assert_eq!((global[0], global[10], global[21]), (12, 5, 5));
+        input.diag.effective_mode = Some(OutputMode::VirtualDs5);
+        let virtual_pad = reconcile(&mut input);
+        assert_eq!((virtual_pad[1] & 1, virtual_pad[8]), (1, 1));
+    }
+
+    #[test]
     fn missing_frames_release_once_and_expire_tests_with_open_fd() {
         use std::os::{fd::OwnedFd, unix::net::UnixDatagram};
         let (tx, rx) = UnixDatagram::pair().unwrap();
@@ -638,6 +696,8 @@ mod tests {
         };
         input.frame(&bus, id, held, 1_000);
         let mut packet = [0; 48];
+        rx.recv(&mut packet).unwrap();
+        assert_eq!(packet[..3], [2, 0xf0, 0xc3]);
         rx.recv(&mut packet).unwrap();
         input.command(&bus, Update::Test(Some(TestKind::Triggers), 10), 2_000);
         let info = allocation_counter::measure(|| {

@@ -80,6 +80,7 @@ Singleton { readonly property var focusedScreen: Quickshell.screens[0] }
     (path / "shell.qml").write_text("""
 import QtQuick
 import Quickshell
+import "components"
 ShellRoot {
     Panel { id: panel; open: true }
     Timer {
@@ -112,6 +113,36 @@ ShellRoot {
             if (!viewport || bottom <= 0 || Math.abs(bottom - page.implicitHeight) > 1
                     || Math.abs(viewport.contentHeight - bottom) > 1 || !viewport.atYBeginning)
                 throw new Error("invalid tab geometry " + panel.drawer + ":" + page.tab)
+        }
+        function checkHint(page, direct) {
+            checkTab(page)
+            const hint = Array.from(page.children).find(c => c instanceof DirectHint)
+            if (hint.visible !== direct)
+                throw new Error("wrong hint visibility: " + panel.drawer)
+            if (!direct) return
+            const label = Array.from(hint.children).find(c => c instanceof Text)
+            const action = Array.from(hint.children).find(c => c instanceof Pill)
+            if (hint.width !== page.width || !label.text || label.truncated || label.lineCount !== 1
+                    || !action.enabled || action.contentItem.truncated
+                    || action.text !== panel.service.t("切至虚拟 DS5", "Switch to DS5"))
+                throw new Error("invalid hint layout: " + panel.drawer)
+            return action
+        }
+        function checkUsb(active) {
+            const view = Array.from(surface.children).find(c => c.name === "peek")
+            const peek = Array.from(view.children).find(c => c instanceof KeystonePeek)
+            const chip = Array.from(peek.children).map(row =>
+                Array.from(row.children).find(c => c.overclocked !== undefined)).find(Boolean)
+            const ipc = panel.service
+            const saved = ipc.pollInfo
+            // Loading the module doesn't imply the overclock is enabled.
+            ipc.pollInfo = { measured_hz: 1000, oc_module_loaded: true, can_toggle: true,
+                             active_module_jspoll: active ? 1 : 0 }
+            if (!chip.visible || chip.active !== active || !chip.text.includes("1000")
+                    || chip.contentItem.truncated || chip.contentItem.implicitWidth > chip.availableWidth)
+                throw new Error("invalid polling chip: " + chip.text)
+            console.log("PASS USB", chip.text, "fits", chip.availableWidth, "px")
+            ipc.pollInfo = saved
         }
         function checkLog(page) {
             const raw = "RawFrame { lx: 128, ly: 128, rx: 42, ry: 1, l2: 0, r2: 9, sequence: 1, buttons: 32 }"
@@ -165,11 +196,13 @@ ShellRoot {
                 break
             case 1:
                 if (!ipc.hudSeq || !page.keyboard || profile?.keyboard_preset.left !== "Wasd") return
+                checkHint(page, false)
                 visit("axes")
                 panel.currentPage.item.patchStick({ curve: { Custom: 1.5 }, deadzone: 0.2, anti_deadzone: 0.4 })
                 break
             case 2:
                 if (!ipc.telemetry || profile?.left_stick.curve.Custom !== 1.5) return
+                checkHint(page, false)
                 if (Math.abs(page.response(0.22) - (0.2 + 0.8 * Math.pow(0.025, 1.5))) > 0.0001)
                     throw new Error("anti-deadzone ramp")
                 visit("feel")
@@ -347,6 +380,7 @@ ShellRoot {
                 break
             case 34:
                 if (!settled("peek", 276, 484)) return
+                checkUsb(true)
                 panel.pillPinned = false
                 break
             case 35:
@@ -365,6 +399,7 @@ ShellRoot {
                 break
             case 38:
                 if (!settled("peek", 476, 304)) return
+                checkUsb(false)
                 panel.hide()
                 panel.pillPinned = false
                 ipc.control("mock_radial", { open: true })
@@ -398,6 +433,32 @@ ShellRoot {
             case 45:
                 if (panel.toastKind !== "profile" || !settled("toast", 320, 56)) return
                 console.log("PASS Keystone hub + tucked edge-lip + hidden + side and horizontal peeks/toasts + pin + compass commit + toast expiry + mic + profile")
+                panel.show()
+                visit("mapping")
+                ipc.mode("direct")
+                break
+            case 46:
+                if (ipc.snapshot.effective_mode !== "direct") return
+                checkHint(page, true)
+                visit("axes")
+                break
+            case 47:
+                checkHint(page, true)
+                visit("feel")
+                break
+            case 48:
+                checkHint(page, true)
+                page.tab = 1
+                ipc.setAppSettings({ language: "en" })
+                break
+            case 49:
+                if (!ipc.english) return
+                checkHint(page, true).click()
+                break
+            case 50:
+                if (ipc.snapshot.effective_mode !== "virtual_ds5") return
+                checkHint(page, false)
+                console.log("PASS Direct hints + tab geometry + Switch to DS5")
                 console.log("PASS full Panel.qml + six drawers + HUD + radial + grouped logs + compact + repeated R1 remap")
                 Qt.quit()
             }

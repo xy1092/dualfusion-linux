@@ -10,6 +10,7 @@ use std::{
     process::Command,
 };
 
+const OC_PARAM: &str = "/sys/module/dualfusion_usb_oc/parameters/overclock";
 const JSPOLL: &str = "/sys/module/usbhid/parameters/jspoll";
 
 // No caller-provided shell text, paths, interface names or external utilities.
@@ -19,7 +20,14 @@ const APPLY: &str = r#"
 set -eu
 case "$1" in 0|1) ;; *) exit 2 ;; esac
 driver=/sys/bus/usb/drivers/usbhid
-printf '%s' "$1" > /sys/module/usbhid/parameters/jspoll
+oc=/sys/module/dualfusion_usb_oc/parameters/overclock
+jspoll=/sys/module/usbhid/parameters/jspoll
+if [ -f "$oc" ]; then
+    printf '%s' "$1" > "$oc"
+    if [ -f "$jspoll" ]; then printf '%s' "$1" > "$jspoll"; fi
+else
+    printf '%s' "$1" > "$jspoll"
+fi
 for iface in "$driver"/[0-9]*-*:*.*
 do
     [ -L "$iface" ] || continue
@@ -47,16 +55,17 @@ fn executable(name: &str) -> Option<PathBuf> {
 
 fn command(enabled: bool) -> Option<Command> {
     let value = if enabled { "1" } else { "0" };
-    if !Path::new(JSPOLL).is_file() {
+    if !has_parameter() {
         return None;
     }
-    let mut cmd = if [
-        JSPOLL,
-        "/sys/bus/usb/drivers/usbhid/unbind",
-        "/sys/bus/usb/drivers/usbhid/bind",
-    ]
-    .iter()
-    .all(|p| access(*p, Access::WRITE_OK).is_ok())
+    let mut cmd = if [OC_PARAM, JSPOLL]
+        .into_iter()
+        .filter(|p| Path::new(p).is_file())
+        .chain([
+            "/sys/bus/usb/drivers/usbhid/unbind",
+            "/sys/bus/usb/drivers/usbhid/bind",
+        ])
+        .all(|p| access(p, Access::WRITE_OK).is_ok())
     {
         let mut sh = Command::new("/bin/sh");
         sh.env_clear();
@@ -82,8 +91,20 @@ fn command(enabled: bool) -> Option<Command> {
     Some(cmd)
 }
 
+fn has_parameter() -> bool {
+    Path::new(OC_PARAM).is_file() || Path::new(JSPOLL).is_file()
+}
+
+fn active_from(oc: &Path, jspoll: &Path) -> Option<u32> {
+    match fs::read_to_string(oc).as_deref().map(str::trim) {
+        Ok("Y" | "1") => Some(1),
+        Ok("N" | "0") => Some(0),
+        _ => fs::read_to_string(jspoll).ok()?.trim().parse().ok(),
+    }
+}
+
 fn active() -> Option<u32> {
-    fs::read_to_string(JSPOLL).ok()?.trim().parse().ok()
+    active_from(Path::new(OC_PARAM), Path::new(JSPOLL))
 }
 
 pub fn set_jspoll(enabled: bool) -> io::Result<()> {
@@ -162,7 +183,7 @@ pub fn guidance(usb: bool, stats: &PollingStats) -> &'static str {
     } else if stats.hz >= 950 {
         "Measured rate is approximately 1 kHz or higher."
     } else {
-        "Below 1 kHz: check the USB cable and HID interrupt endpoint. NixOS: consider boot.kernelParams = [ \"usbhid.jspoll=1\" ]; SteamOS: check supported boot options without modifying the rootfs. Reboot and remeasure; hid-playstation, firmware or the USB endpoint can limit the rate."
+        "Below 1 kHz: xHCI can stay at 250 Hz despite usbhid.jspoll=1. For standard DualSense, check that dualfusion_usb_oc is loaded and overclock is enabled, then remeasure. Check the cable and HID interrupt interval."
     }
 }
 pub fn report(info: UsbInfo, usb: bool, mock: Option<bool>, stats: &PollingStats) -> Value {
@@ -175,12 +196,13 @@ pub fn report(info: UsbInfo, usb: bool, mock: Option<bool>, stats: &PollingStats
                 .ok()
                 .and_then(|s| boot_override(&s)),
             active(),
-            socket_available() || command(true).is_some(),
+            (has_parameter() && socket_available()) || command(true).is_some(),
         )
     };
     json!({"wired":usb,"simulated":simulated,"bInterval":info.interval,"descriptor_interval_us":info.nominal(),
         "usbhid.jspoll":boot,"module_jspoll":module,"measured":stats,
         "requested_boot_jspoll":boot,"active_module_jspoll":module,"can_toggle":can_toggle,
+        "oc_module_loaded":!simulated && Path::new(OC_PARAM).is_file(),
         "measured_hz":usb.then_some(stats.hz),
         "guidance":if simulated {"Synthetic reports; not evidence of physical USB speed."}else{guidance(usb,stats)}})
 }
@@ -195,9 +217,10 @@ mod tests {
         fs::create_dir(&root).unwrap();
         let driver = root.join("driver");
         fs::create_dir(&driver).unwrap();
-        // Replace both absolute sysfs literals, then run without any privilege
+        // Replace all absolute sysfs literals, then run without any privilege
         // mechanism. Invalid input must fail before opening the parameter.
         let script = APPLY
+            .replace(OC_PARAM, "./overclock")
             .replace(JSPOLL, "./jspoll")
             .replace("/sys/bus/usb/drivers/usbhid", "./driver");
         assert!(!script.contains("/sys/"));
@@ -211,7 +234,23 @@ mod tests {
                 .success()
         };
         assert!(!run("1; exit 0"));
-        assert!(!root.join("jspoll").exists());
+        let jspoll = root.join("jspoll");
+        let oc = root.join("overclock");
+        assert!(!jspoll.exists());
+        fs::write(&oc, "N\n").unwrap();
+        assert!(run("1"));
+        assert_eq!(active_from(&oc, &jspoll), Some(1));
+        assert!(!jspoll.exists());
+        fs::write(&jspoll, "4\n").unwrap();
+        for (value, expected) in [("N", 0), ("0", 0), ("Y", 1), ("1", 1)] {
+            fs::write(&oc, format!("{value}\n")).unwrap();
+            assert_eq!(active_from(&oc, &jspoll), Some(expected));
+        }
+        assert!(run("0"));
+        assert_eq!(fs::read_to_string(&oc).unwrap(), "0");
+        assert_eq!(fs::read_to_string(&jspoll).unwrap(), "0");
+        fs::remove_file(&oc).unwrap();
+        assert_eq!(active_from(&oc, &jspoll), Some(0));
         for (i, (vid, pid, class)) in [
             ("054c", "09cc", "03"),
             ("0000", "0ce6", "03"),

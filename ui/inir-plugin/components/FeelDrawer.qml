@@ -200,6 +200,12 @@ ColumnLayout {
         accent: root.service.accentColor
     }
 
+    DirectHint {
+        service: root.service
+        message: root.service.t("当前为原生直连：灯条与手动扳机直接生效；触控板/体感/Edge 需切至虚拟模式",
+                                "Direct mode: lightbar & manual triggers apply directly; touchpad, gyro & Edge require a virtual mode")
+    }
+
     Choices {
         options: [["灯效与音频", 0], ["触控板", 1], ["陀螺仪", 2], ["自适应扳机", 3]]
         selected: root.tab

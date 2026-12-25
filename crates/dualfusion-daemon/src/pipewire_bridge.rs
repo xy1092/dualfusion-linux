@@ -345,6 +345,10 @@ unsafe extern "C" fn df_process(ctx: *const Callbacks, kind: u32, pcm: *mut i16,
                 *tone = Tone::default();
                 *hold = 0;
             }
+            let speaker = tone.speaker_active();
+            if a.usb_speaker_test.swap(speaker, AcqRel) != speaker {
+                a.hid_wake.signal();
+            }
             for dst in data {
                 let [l, r] = a
                     .tap

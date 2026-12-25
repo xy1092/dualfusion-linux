@@ -1,7 +1,7 @@
 //! Single owner of every physical Bluetooth output and of its rolling sequence.
 //! See AkiR1n/DualFusion BluetoothPacer.cs (MIT), especially BuildReport33WithState.
 use crate::{
-    audio::{Audio, AudioTest, trim_backlog},
+    audio::{Audio, AudioTest, Route, trim_backlog},
     opus_codec::{Decoder, Encoder},
 };
 use crossbeam_queue::ArrayQueue;
@@ -103,13 +103,20 @@ impl Tone {
         self.kind = test.kind;
         self.until = Some(test.until);
     }
+    pub fn speaker_active(&self) -> bool {
+        self.remaining > 0 && self.kind.is_none()
+    }
     pub fn sample(&mut self) -> Option<[i16; 4]> {
         if self.remaining == 0 {
             return None;
         }
         self.remaining -= 1;
-        let freq = if self.kind.is_none() { 440.0 } else { 190.0 };
-        let wave = (self.phase.sin() * 24000.0) as i16;
+        let (freq, amplitude) = if self.kind.is_none() {
+            (440.0, 24000.0)
+        } else {
+            (90.0, 28000.0)
+        };
+        let wave = (self.phase.sin() * amplitude) as i16;
         self.phase = (self.phase + std::f32::consts::TAU * freq / 48000.0) % std::f32::consts::TAU;
         Some(match self.kind {
             None => [wave, wave, 0, 0],
@@ -118,38 +125,6 @@ impl Tone {
             Some(TestKind::HapticsBoth) => [0, 0, wave, wave],
             Some(TestKind::Triggers) => [0; 4],
         })
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Route {
-    volume: u8,
-    headset: bool,
-    duplex: bool,
-    muted: bool,
-}
-impl Route {
-    fn state(self) -> OutputState47 {
-        let mut state = OutputState47::default();
-        let b = &mut state.0;
-        b[0] = 0xf0;
-        b[1] = 0xc3;
-        let v = u16::from(self.volume.min(100));
-        if self.headset {
-            b[4] = (127 * v / 100) as u8;
-            b[7] = 8;
-        } else {
-            if v != 0 {
-                b[5] = (61 + 39 * v / 100) as u8;
-            }
-            b[7] = 0x39;
-        }
-        b[6] = if self.duplex && !self.muted { 64 } else { 0 };
-        b[8] = u8::from(self.muted);
-        b[9] = b[8] << 4;
-        b[37] = 2;
-        b[38] = 2;
-        state
     }
 }
 
@@ -269,12 +244,7 @@ impl BtPacer {
     fn tick(&mut self, w: &mut impl Write, mail: &Mailbox, audio: &Audio) {
         self.take_state(mail);
         let paused = audio.paused.load(Acquire);
-        let mut route = Route {
-            volume: audio.volume.load(Relaxed),
-            headset: audio.headset.load(Relaxed),
-            duplex: self.codecs.is_some() && audio.mic_enabled(),
-            muted: audio.muted.load(Acquire),
-        };
+        let mut route = Route::capture(audio, self.codecs.is_some() && audio.mic_enabled());
         self.microphone(mail, audio, route.duplex);
         let now = Instant::now();
         if self.tone.begin_block(audio, now) {
@@ -297,7 +267,7 @@ impl BtPacer {
         if paused {
             self.tone.remaining = 0;
         }
-        if self.tone.remaining > 0 && self.tone.kind.is_none() {
+        if self.tone.speaker_active() {
             route.volume = route.volume.max(25);
         }
         if let Some(until) = self.pulse_until {
@@ -387,7 +357,12 @@ impl BtPacer {
             || (active && self.route != Some(route))
             || ((active || stop) && self.rumble_latched)
         {
-            self.enqueue(route.state());
+            let mut dsp = route.state();
+            // A simultaneous RGB update owns the lightbar setup bytes.
+            if self.pending.is_some_and(|s| s.0[38] & 2 != 0) {
+                dsp.0[38] &= !2;
+            }
+            self.enqueue(dsp);
             self.route = Some(route);
         }
         // Final ownership check: even a power-only game packet on an

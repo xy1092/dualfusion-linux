@@ -79,6 +79,12 @@ ColumnLayout {
     }
     component Selector: BindingPicker { service: root.service }
 
+    DirectHint {
+        service: root.service
+        message: root.service.t("当前为原生直连：按键映射、背键与和弦仅在虚拟模式下生效",
+                                "Direct mode: button remaps, paddles & chords require a virtual mode")
+    }
+
     Chip {
         text: "伪装为 DualSense Edge (0DF2)"
         hint: "将虚拟 DS5 注册为 Edge，启用原生背键和 Fn 键输出"

@@ -129,6 +129,12 @@ ColumnLayout {
         }
     }
 
+    DirectHint {
+        service: root.service
+        message: root.service.t("当前为原生直连：摇杆曲线与死区仅在虚拟模式下生效",
+                                "Direct mode: stick curves & deadzones require a virtual mode")
+    }
+
     RowLayout {
         Chip { text: "左摇杆"; active: !root.rightStick; onClicked: root.rightStick = false }
         Chip { text: "右摇杆"; active: root.rightStick; onClicked: root.rightStick = true }

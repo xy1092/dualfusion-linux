@@ -31,7 +31,7 @@ struct node {
     struct spa_hook hook;
     uint32_t id;
     char name[512];
-    bool mic, usb, known, muted, source;
+    bool mic, usb, four_channels, unity_set, known, muted, source;
     float volume;
 };
 struct bridge {
@@ -253,6 +253,21 @@ static void sync_volume(struct bridge *b) {
     df_sink_volume(b->ctx, -1.f);
 }
 
+/* The selected USB sink can appear before the HID device or vice versa.
+ * Set gain once per node, not on subsequent mixer notifications. */
+static void usb_unity(struct node *n) {
+    if (n->unity_set || !n->four_channels || n->owner->usb_id != n->id) return;
+    float volumes[4] = {1.f, 1.f, 1.f, 1.f};
+    uint8_t buffer[256];
+    struct spa_pod_builder build = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
+    const struct spa_pod *props = spa_pod_builder_add_object(&build,
+        SPA_TYPE_OBJECT_Props, SPA_PARAM_Props,
+        SPA_PROP_mute, SPA_POD_Bool(false),
+        SPA_PROP_channelVolumes, SPA_POD_Array(sizeof(float), SPA_TYPE_Float, 4, volumes));
+    n->unity_set = true;
+    pw_node_set_param(n->pw, SPA_PARAM_Props, 0, props);
+}
+
 static void props_changed(void *data, int seq, uint32_t id, uint32_t index,
                           uint32_t next, const struct spa_pod *param) {
     (void)seq; (void)index; (void)next;
@@ -261,6 +276,10 @@ static void props_changed(void *data, int seq, uint32_t id, uint32_t index,
     const struct spa_pod_prop *prop = spa_pod_find_prop(param, NULL, SPA_PROP_channelVolumes);
     float channels[SPA_AUDIO_MAX_CHANNELS];
     uint32_t count = prop ? spa_pod_copy_array(&prop->value, SPA_TYPE_Float, channels, SPA_AUDIO_MAX_CHANNELS) : 0;
+    if (n->usb && count == 4) {
+        n->four_channels = true;
+        usb_unity(n);
+    }
     if (count) {
         n->volume = channels[0];
         for (uint32_t i = 1; i < count; ++i) n->volume = SPA_MAX(n->volume, channels[i]);
@@ -320,11 +339,13 @@ static void streams(struct bridge *b) {
             if (n->usb) {
                 if (b->usb_id != n->id) close_stream(&b->streams[USB]);
                 b->usb_id = n->id;
+                usb_unity(n);
                 configure_stream(b, USB, true, n->name);
                 return;
             }
         }
     }
+    b->usb_id = PW_ID_ANY;
     close_stream(&b->streams[USB]);
 }
 static void settings(void *data, int fd, uint32_t mask) {

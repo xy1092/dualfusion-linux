@@ -6,6 +6,28 @@
 }:
 let
   cfg = config.services.dualfusion;
+  useUsbOc = cfg.enableUsb1000Hz || cfg.enableRuntimeOverclockHelper;
+  kernel = config.boot.kernelPackages.kernel;
+  usbOc = pkgs.stdenv.mkDerivation {
+    pname = "dualfusion-usb-oc";
+    version = kernel.modDirVersion;
+    src = ../packaging/kmod;
+    nativeBuildInputs = kernel.moduleBuildDependencies;
+    __structuredAttrs = true;
+    makeFlags = kernel.commonMakeFlags ++ [
+      "-C"
+      "${kernel.dev}/lib/modules/${kernel.modDirVersion}/build"
+    ];
+    preBuild = ''
+      makeFlagsArray+=("M=$PWD")
+    '';
+    buildFlags = [ "modules" ];
+    installPhase = ''
+      install -Dm644 dualfusion_usb_oc.ko \
+        "$out/lib/modules/${kernel.modDirVersion}/extra/dualfusion_usb_oc.ko"
+    '';
+    meta.license = lib.licenses.gpl2Only;
+  };
   # Run before seat-late so logind can create the named user grant that
   # the daemon temporarily restricts. Ignore our own virtual Sony devices.
   rules = pkgs.writeTextDir "etc/udev/rules.d/70-dualfusion.rules" ''
@@ -46,8 +68,9 @@ in
       type = lib.types.bool;
       default = true;
       description = ''
-        Allow the dualfusion group to change the global usbhid joystick polling
-        interval at runtime and rebind connected DualSense and Edge interfaces.
+        Allow the dualfusion group to change DualSense HID scheduling and
+        the global usbhid joystick polling interval at runtime, then rebind
+        connected DualSense and Edge HID interfaces.
         Independent of the boot-time enableUsb1000Hz setting.
       '';
     };
@@ -70,11 +93,16 @@ in
       ];
     });
     boot.kernelParams = lib.optional cfg.enableUsb1000Hz "usbhid.jspoll=1";
+    boot.extraModulePackages = lib.optional useUsbOc usbOc;
+    boot.extraModprobeConfig = lib.mkIf useUsbOc ''
+      options dualfusion_usb_oc overclock=${if cfg.enableUsb1000Hz then "1" else "0"}
+    '';
     boot.kernelModules = [
       "uhid"
       "uinput"
       "hid_playstation"
-    ];
+    ]
+    ++ lib.optional useUsbOc "dualfusion_usb_oc";
     security.rtkit.enable = lib.mkIf cfg.enableRtkit true;
     services.udev.packages = [ rules ];
     security.wrappers.dualfusion-poll-helper = lib.mkIf cfg.enableRuntimeOverclockHelper {

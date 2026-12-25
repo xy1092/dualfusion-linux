@@ -43,6 +43,28 @@ fn push(a: &Audio, frame: [i16; 4]) {
 }
 
 #[test]
+fn haptics_tone_tracks_voice_coil_resonance() {
+    let mut tone = Tone {
+        kind: Some(TestKind::HapticsBoth),
+        remaining: 4800,
+        ..Default::default()
+    };
+    let mut peak = 0;
+    let mut crossings = 0;
+    let mut previous = 0;
+    while let Some([l, r, left, right]) = tone.sample() {
+        assert_eq!((l, r, left), (0, 0, right));
+        peak = peak.max(left);
+        if previous <= 0 && left > 0 {
+            crossings += 1;
+        }
+        previous = left;
+    }
+    assert_eq!(crossings, 9);
+    assert!((27990..=28000).contains(&peak));
+}
+
+#[test]
 fn state_haptics_audio_volume_zero_sequence_and_crc() {
     let (mut p, a, m, mut w) = setup();
     p.tick(&mut w, &m, &a);
@@ -65,6 +87,7 @@ fn state_haptics_audio_volume_zero_sequence_and_crc() {
     assert_eq!(h[0], 0x33);
     assert_eq!(h[11..13], [0x90, 63]);
     assert_eq!(h[34..45], [7; 11]);
+    assert_eq!((h[13 + 38] & 2, h[13 + 41]), (2, 2));
     assert_eq!(h[57..60], [40, 50, 60]);
     assert_eq!(h[60..76], [0; 16]);
     assert_eq!(h[76..78], [0x92, 64]);

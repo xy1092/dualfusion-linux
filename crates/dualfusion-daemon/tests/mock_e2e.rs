@@ -621,6 +621,7 @@ fn mock_usb_polling_cli_and_trigger_policy_roundtrip() {
         let reply = server.ctl(&["overclock", command]);
         let info = &reply["data"];
         assert_eq!(info["active_module_jspoll"], expected);
+        assert_eq!(info["oc_module_loaded"], false);
         assert_eq!(info["can_toggle"], true);
         assert_eq!(info["pending"], false);
         assert_eq!(info["simulated"], true);

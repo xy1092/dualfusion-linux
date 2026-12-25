@@ -12,9 +12,12 @@ Button {
     verticalPadding: 4
     hoverEnabled: true
     opacity: enabled ? 1 : 0.42
-    ToolTip.visible: hovered && hint !== ""
-    ToolTip.text: hint
-    ToolTip.delay: 240
+
+    ToolTip {
+        visible: root.hovered && root.hint !== ""
+        text: root.hint
+        delay: 240
+    }
 
     background: Rectangle {
         radius: 10
