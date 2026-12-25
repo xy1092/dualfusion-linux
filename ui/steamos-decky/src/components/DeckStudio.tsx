@@ -63,10 +63,8 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
         <section>
           <h2>{t("输出通道", "Output path")}</h2>
           <ModeSelector state={snapshot} change={change} />
-          <div className="df-grid">
-            <Isolation state={snapshot} change={change} />
-            <UsbPolling />
-          </div>
+          <Isolation state={snapshot} change={change} />
+          <UsbPolling />
           <Levels {...props} state={snapshot} />
           <Switch label={t("暂停映射输出", "Pause mapping")} checked={snapshot.paused} onChange={v => void change(api.pause(v))} />
         </section>

@@ -115,7 +115,7 @@ try {
     if (process.env.SCREENSHOTS) writeFileSync(join(process.env.SCREENSHOTS, name + ".png"),
       Buffer.from((await call("Page.captureScreenshot")).data, "base64"));
     console.log(name, layout);
-    assert.equal(layout.width, name === "qam" ? 360 : 700);
+    assert.equal(layout.width, name === "qam" ? 360 : 676);
     assert.ok(name === "qam" || layout.cards >= 2);
     assert.equal(layout.issues.length, 0);
   }

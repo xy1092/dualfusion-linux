@@ -50,24 +50,24 @@ export function CurveGraph(props: Graph) {
   const { input } = props;
   const stick = props.kind === "stick" ? props.stick : undefined;
   const path = props.kind === "trigger"
-    ? "M0 120" + Array.from({ length: 10 }, (_, i) =>
-      `V${120 - 15 * Math.min(8, resistance(props.effect, i))}H${(i + 1) * 48}`).join("")
-    : Array.from({ length: 121 }, (_, i) => `${i ? "L" : "M"}${i * 4} ${120 - 120 * response(i / 120, props.stick)}`).join("");
+    ? "M0 140" + Array.from({ length: 10 }, (_, i) =>
+      `V${140 - 17.5 * Math.min(8, resistance(props.effect, i))}H${(i + 1) * 30}`).join("")
+    : Array.from({ length: 101 }, (_, i) => `${i ? "L" : "M"}${i * 3} ${140 - 140 * response(i / 100, props.stick)}`).join("");
   const reading = input === undefined ? t("无信号", "No signal") : Math.round(input * 100) + "%";
   return <div className="df-graph">
     <div><span>{stick ? t("响应曲线 · 死区 / 反死区", "Response · deadzone / anti-deadzone") : t("阻力曲线 · 行程", "Resistance · travel")}</span>
       <b>{reading}</b></div>
-    <svg viewBox="-8 -8 496 136" preserveAspectRatio="none" role="img" aria-label={props.kind + " · " + reading}>
+    <svg viewBox="-8 -8 316 156" preserveAspectRatio="xMidYMid meet" role="img" aria-label={props.kind + " · " + reading}>
       {stick && <>
-        <rect width={480 * stick.deadzone} height="120" fill="#E04F7B" opacity=".24" />
-        <rect y={120 * (1 - stick.anti_deadzone)} width="480" height={120 * stick.anti_deadzone}
+        <rect width={300 * stick.deadzone} height="140" fill="#E04F7B" opacity=".24" />
+        <rect y={140 * (1 - stick.anti_deadzone)} width="300" height={140 * stick.anti_deadzone}
           fill="#D9822B" opacity=".25" />
       </>}
-      <path d={path + "V120H0Z"} fill="#ddb8981c" />
-      <path d={path} fill="none" stroke="#DDB898" strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+      <path d={path + "V140H0Z"} fill="#ddb8981c" />
+      <path d={path} fill="none" stroke="#DDB898" strokeWidth="2.4" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
       {input !== undefined && (stick
-        ? <circle cx={480 * input} cy={120 * (1 - response(input, stick))} r="6" fill="white" stroke="#ddb89888" strokeWidth="4" />
-        : <path d={`M${480 * input} -4V124`} stroke="white" strokeWidth="3" />)}
+        ? <circle cx={300 * input} cy={140 * (1 - response(input, stick))} r="5.5" fill="white" stroke="#ddb898aa" strokeWidth="3.5" />
+        : <path d={`M${300 * input} -4V144`} stroke="white" strokeWidth="2.6" />)}
     </svg>
   </div>;
 }

@@ -20,13 +20,11 @@ export function Diagnostics({ state, change }: { state: Snapshot; change: Change
 
   return <section className="df-diagnostics">
     <h2>{t("硬件自检与诊断", "Hardware self-test")}</h2>
-    <div className="df-grid">
-      <Isolation state={state} change={change} />
-      <UsbPolling detail />
-    </div>
+    <Isolation state={state} change={change} />
+    <UsbPolling detail />
     {error && <small role="alert">{error}</small>}
     <div className="df-metrics">
-      <strong>{polling.hz} Hz</strong> · p50 {polling.p50_us} μs · p99 {polling.p99_us} μs
+      <div><strong>{polling.hz} Hz</strong> · p50 {polling.p50_us} μs · p99 {polling.p99_us} μs</div>
       <div>{t("轮盘叠加服务 · ", "Overlay service · ")}{status?.overlay ?? t("未知", "unknown")}</div>
       <div className="df-link">{t("蓝牙满血 · 4ch · ", "Bluetooth · 4ch · ")}{bt?.opus_version ?? "—"}</div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
