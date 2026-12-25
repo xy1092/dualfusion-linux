@@ -6,12 +6,16 @@ import { EdgeToggle, ImpulseToggle, Isolation, Levels, Switch, UsbPolling } from
 import { DeckStudio } from "./components/DeckStudio";
 import { DualOrbHeader, DualOrbIcon } from "./components/DualOrbHeader";
 import { ModeSelector } from "./components/ModeSelector";
+import { isEnglish, langContext } from "./i18n";
 import { styles } from "./styles";
-import { useController } from "./useController";
+import { useController, useSettings } from "./useController";
 
 function QuickAccess() {
   const visible = useQuickAccessVisible();
   const { state, snapshot, profile, appid, change, save, error, retry } = useController(visible);
+  const settings = useSettings(snapshot?.state_revision ?? 0);
+  const english = isEnglish(settings.data?.language);
+  const t = (zh: string, en: string) => (english ? en : zh);
   const [starting, setStarting] = useState(false);
 
   async function start() {
@@ -32,45 +36,48 @@ function QuickAccess() {
     return <PanelSection title="DualFusion">
       <PanelSectionRow>
         <div style={{ overflowWrap: "anywhere", fontSize: 14 }}>
-          {error || failure?.message || "Connecting…"}
+          {error || failure?.message || t("正在连接…", "Connecting…")}
           {failure?.hint && <p><code>{failure.hint}</code></p>}
         </div>
       </PanelSectionRow>
       {failure?.code === "offline" && <PanelSectionRow>
         <ButtonItem layout="below" disabled={starting} onClick={() => void start()}>
-          {starting ? "Starting…" : "Start DualFusion"}
+          {starting ? t("正在启动…", "Starting…") : t("启动 DualFusion", "Start DualFusion")}
         </ButtonItem>
       </PanelSectionRow>}
       {(failure || error) && <PanelSectionRow>
-        <ButtonItem layout="below" onClick={retry}>Retry</ButtonItem>
+        <ButtonItem layout="below" onClick={retry}>{t("重试", "Retry")}</ButtonItem>
       </PanelSectionRow>}
     </PanelSection>;
   }
 
-  return <PanelSection>
-    <style>{styles}</style>
-    <div className="df df-qam">
-      <DualOrbHeader state={snapshot} name={profile?.name} appid={appid} />
-      <ModeSelector state={snapshot} change={change} />
-      {profile && <>
-        <Levels key={profile.id} profile={profile} state={snapshot} change={change} />
-        <div className="df-grid df-tiles">
-          <Isolation state={snapshot} change={change} />
-          {visible && <UsbPolling />}
-          <EdgeToggle profile={profile} change={change} />
-          <Switch icon="audio" label="Desktop A2H" checked={snapshot.audio_to_haptics.enabled}
-            onChange={enabled => void change(api.profilePatch({ audio_to_haptics: { enabled } }, profile.id))} />
-          <ImpulseToggle profile={profile} change={change} />
-        </div>
-      </>}
-      <DialogButton className="df-primary" onClick={() => showModal(<DeckStudio />, undefined,
-        { bNeverPopOut: true, bHideActionIcons: true, fnOnClose: retry })}>
-        Open Card Studio
-      </DialogButton>
-      <DialogButton disabled={!snapshot.foreground} onClick={save}>Save Foreground Profile</DialogButton>
-      <small>Hold Mute for the in-game radial compass</small>
-    </div>
-  </PanelSection>;
+  const LangProvider = langContext().Provider;
+  return <LangProvider value={english}>
+    <PanelSection>
+      <style>{styles}</style>
+      <div className="df df-qam">
+        <DualOrbHeader state={snapshot} name={profile?.name} appid={appid} />
+        <ModeSelector state={snapshot} change={change} />
+        {profile && <>
+          <Levels key={profile.id} profile={profile} state={snapshot} change={change} />
+          <div className="df-grid df-tiles">
+            <Isolation state={snapshot} change={change} />
+            {visible && <UsbPolling />}
+            <EdgeToggle profile={profile} change={change} />
+            <Switch icon="audio" label={t("桌面触觉 A2H", "Desktop A2H")} checked={snapshot.audio_to_haptics.enabled}
+              onChange={enabled => void change(api.profilePatch({ audio_to_haptics: { enabled } }, profile.id))} />
+            <ImpulseToggle profile={profile} change={change} />
+          </div>
+        </>}
+        <DialogButton className="df-primary" onClick={() => showModal(<DeckStudio />, undefined,
+          { bNeverPopOut: true, bHideActionIcons: true, fnOnClose: retry })}>
+          {t("打开卡片工作台", "Open Card Studio")}
+        </DialogButton>
+        <DialogButton disabled={!snapshot.foreground} onClick={save}>{t("保存为当前游戏方案", "Save Foreground Profile")}</DialogButton>
+        <small>{t("长按手柄静音键打开游戏内罗盘", "Hold Mute for the in-game radial compass")}</small>
+      </div>
+    </PanelSection>
+  </LangProvider>;
 }
 
 export default definePlugin(() => ({

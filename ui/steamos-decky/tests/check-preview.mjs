@@ -89,7 +89,7 @@ try {
   for (const domain of ["Page", "Runtime", "Log"]) await call(domain + ".enable");
   await call("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await call("Page.navigate", { url });
-  await wait("document.querySelector('.df-tiles')?.innerText.includes('Simulated')");
+  await wait("document.querySelector('.df-tiles')?.innerText.includes('模拟')");
   await js("navigator.getGamepads = () => [{buttons:Array.from({length:16},(_,i)=>({pressed:i===window.pressed}))}]");
 
   async function check(name, selector) {
@@ -123,15 +123,15 @@ try {
   await key("e");
   await check("03", ".df-graph svg circle");
   await key("ArrowDown");
-  await check("04", "select[aria-label=Lightbar]");
+  await check("04", "select[aria-label='灯条颜色']");
   await click(".df-studio nav button:last-child");
   await check("05", ".df-diagnostics h4");
   await pad(4);
-  await wait("!!document.querySelector('select[aria-label=Lightbar]')");
+  await wait("!!document.querySelector(\"select[aria-label='灯条颜色']\")");
   await pad(1);
-  await wait("!document.querySelector('.df-studio') && document.querySelector('.df-tiles')?.innerText.includes('Simulated')");
+  await wait("!document.querySelector('.df-studio') && document.querySelector('.df-tiles')?.innerText.includes('模拟')");
   assert.deepEqual(errors, []);
-  console.log("PASS QAM + five groups, navigation, live axes, no console/page errors or overflow");
+  console.log("PASS zh QAM + five groups, navigation, live axes, no console/page errors or overflow");
 } finally {
   for (const child of children.reverse()) {
     if (child.exitCode !== null || child.signalCode) continue;

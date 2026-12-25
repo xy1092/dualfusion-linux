@@ -1,6 +1,7 @@
 import { DialogButton } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { api, type Axes, type Effect, type Profile, type Scope, type StoredEffect } from "../bridge";
+import { useT } from "../i18n";
 import { useSliderPatch } from "../useSliderPatch";
 import { Choice } from "./Choice";
 import { ImpulseToggle, Slider, Switch, type ProfileProps } from "./Controls";
@@ -80,55 +81,55 @@ function asSection(effect: StoredEffect) {
     return { start, end, force };
 }
 
-function parameters(effect: StoredEffect, update: (effect: StoredEffect) => void) {
+function parameters(effect: StoredEffect, update: (effect: StoredEffect) => void, t: (zh: string, en: string) => string) {
   if (effect === "Off") return null;
   const slider = (label: string, value: number, min: number, max: number, onChange: (v: number) => void) =>
     <Slider label={label} min={min} max={max} value={value} suffix="" onChange={onChange} />;
   const span = (start: number, end: number, min: number, max: number, set: (a: number, b: number) => void) => <>
-    {slider("Start zone", start, min, max - 1, v => set(v, Math.max(end, v + 1)))}
-    {slider("End zone", end, start + 1, max, v => set(start, v))}
+    {slider(t("起始区间", "Start zone"), start, min, max - 1, v => set(v, Math.max(end, v + 1)))}
+    {slider(t("结束区间", "End zone"), end, start + 1, max, v => set(start, v))}
   </>;
   const band = asSection(effect);
   if (band) return <>
     {span(band.start, band.end, 0, 9, (a, b) => update(section(a, b, band.force)))}
-    {slider("Force", band.force, 1, 8, v => update(section(band.start, band.end, v)))}
+    {slider(t("阻力力度", "Force"), band.force, 1, 8, v => update(section(band.start, band.end, v)))}
   </>;
   if ("Bow" in effect) {
     const b = effect.Bow;
     return <>
       {span(b.start_zone, b.end_zone, 0, 8, (start_zone, end_zone) => update({ Bow: { ...b, start_zone, end_zone } }))}
-      {slider("Force", b.force, 0, 7, force => update({ Bow: { ...b, force } }))}
-      {slider("Snap", b.snap, 0, 7, snap => update({ Bow: { ...b, snap } }))}
+      {slider(t("拉弓力度", "Force"), b.force, 0, 7, force => update({ Bow: { ...b, force } }))}
+      {slider(t("回弹力度", "Snap"), b.snap, 0, 7, snap => update({ Bow: { ...b, snap } }))}
     </>;
   }
   if ("Weapon" in effect) {
     const w = effect.Weapon;
     return <>
       {span(w.start_pos, w.end_pos, 2, 8, (start_pos, end_pos) => update({ Weapon: { ...w, start_pos, end_pos } }))}
-      {slider("Force", w.force, 0, 7, force => update({ Weapon: { ...w, force } }))}
+      {slider(t("扳机力度", "Force"), w.force, 0, 7, force => update({ Weapon: { ...w, force } }))}
     </>;
   }
   if ("Feedback" in effect) {
     const f = effect.Feedback;
     return <>
-      {slider("Start zone", f.start_pos, 0, 9, start_pos => update({ Feedback: { ...f, start_pos } }))}
-      {slider("Force", f.force, 1, 8, force => update({ Feedback: { ...f, force } }))}
+      {slider(t("起始区间", "Start zone"), f.start_pos, 0, 9, start_pos => update({ Feedback: { ...f, start_pos } }))}
+      {slider(t("阻力力度", "Force"), f.force, 1, 8, force => update({ Feedback: { ...f, force } }))}
     </>;
   }
   if ("SlopeFeedback" in effect) {
     const s = effect.SlopeFeedback;
     return <>
       {span(s.start_pos, s.end_pos, 0, 9, (start_pos, end_pos) => update({ SlopeFeedback: { ...s, start_pos, end_pos } }))}
-      {slider("Force", s.start_force, 1, 8, start_force => update({ SlopeFeedback: { ...s, start_force } }))}
-      {slider("End force", s.end_force, 1, 8, end_force => update({ SlopeFeedback: { ...s, end_force } }))}
+      {slider(t("起始力度", "Force"), s.start_force, 1, 8, start_force => update({ SlopeFeedback: { ...s, start_force } }))}
+      {slider(t("末端力度", "End force"), s.end_force, 1, 8, end_force => update({ SlopeFeedback: { ...s, end_force } }))}
     </>;
   }
   if ("Vibration" in effect) {
     const v = effect.Vibration;
     return <>
-      {slider("Start zone", v.start_pos, 0, 9, start_pos => update({ Vibration: { ...v, start_pos } }))}
-      {slider("Amplitude", v.amplitude, 1, 8, amplitude => update({ Vibration: { ...v, amplitude } }))}
-      {slider("Frequency (Hz)", v.frequency_hz, 1, 40, frequency_hz => update({ Vibration: { ...v, frequency_hz } }))}
+      {slider(t("起始区间", "Start zone"), v.start_pos, 0, 9, start_pos => update({ Vibration: { ...v, start_pos } }))}
+      {slider(t("振幅", "Amplitude"), v.amplitude, 1, 8, amplitude => update({ Vibration: { ...v, amplitude } }))}
+      {slider(t("频率 (Hz)", "Frequency (Hz)"), v.frequency_hz, 1, 40, frequency_hz => update({ Vibration: { ...v, frequency_hz } }))}
     </>;
   }
   return null;
@@ -140,6 +141,12 @@ const shortTravel = Math.round(255 * 0.05);
 export function TriggerPanel({ profile, global, change, axes }: ProfileProps & {
   global: Triggers | null; axes?: Axes;
 }) {
+  const { t } = useT();
+  const effectLabels = {
+    Off: t("关闭", "Off"), Feedback: t("持续阻力", "Continuous"), Section: t("分段阻力", "Section"),
+    Weapon: t("枪械扳机", "Weapon"), Bow: t("拉弓回弹", "Bow"),
+    Vibration: t("震动扳机", "Vibration"), SlopeFeedback: t("渐进斜坡", "Slope Feedback"),
+  };
   const [scope, setScope] = useState<Scope>(global ? "global" : "profile");
   const [draft, setDraft] = useState<Triggers>();
   const saved = scope === "global" && global ? global : profile.adaptive_triggers;
@@ -154,7 +161,7 @@ export function TriggerPanel({ profile, global, change, axes }: ProfileProps & {
     const request = scope === "global"
       ? api.triggers("global", sync, globalEffect(left), globalEffect(triggers.right))
       : api.profilePatch({ adaptive_triggers: triggers }, profile.id);
-    if (await change(request, "Triggers applied")) setDraft(undefined);
+    if (await change(request, t("扳机效果已应用", "Triggers applied"))) setDraft(undefined);
   }
 
   return <>
@@ -170,32 +177,32 @@ export function TriggerPanel({ profile, global, change, axes }: ProfileProps & {
         const toggle = (field: "hair_trigger" | "rapid_trigger", enabled: boolean) =>
           void change(api.profilePatch({ [key]: { [field]: enabled ? shortTravel : null } }, profile.id));
         return <section key={side}>
-          <h2>{l2 ? "L2" : "R2"} <small>{sync ? "Synced" : "Independent"}</small></h2>
+          <h2>{l2 ? "L2" : "R2"} <small>{sync ? t("左右同步", "Synced") : t("独立设置", "Independent")}</small></h2>
           <CurveGraph kind="trigger" effect={effect} input={axes && (l2 ? axes.l2 : axes.r2) / 255} />
-          <Choice label="Effect" options={labels} value={name} fallback="Custom effect"
+          <Choice label={t("阻力效果", "Effect")} options={effectLabels} value={name} fallback={t("自定义效果", "Custom effect")}
             onChange={value => update(presets[value])} />
-          {effect !== "Off" && <div className="df-grid df-params">{parameters(effect, update)}</div>}
+          {effect !== "Off" && <div className="df-grid df-params">{parameters(effect, update, t)}</div>}
           <div className="df-grid">
-            <Switch label="Hair trigger" checked={profile[key].hair_trigger != null}
+            <Switch label={t("短行程触发", "Hair trigger")} checked={profile[key].hair_trigger != null}
               onChange={v => toggle("hair_trigger", v)} />
-            <Switch label="Rapid trigger" checked={profile[key].rapid_trigger != null}
+            <Switch label={t("快速连发 RT", "Rapid trigger")} checked={profile[key].rapid_trigger != null}
               onChange={v => toggle("rapid_trigger", v)} />
           </div>
         </section>;
       })}
     </div>
     <section className="df-deck">
-      <Switch label="L2 / R2 Sync" checked={sync} onChange={sync => setDraft({ ...current, sync })} />
+      <Switch label={t("L2 / R2 同步", "L2 / R2 Sync")} checked={sync} onChange={sync => setDraft({ ...current, sync })} />
       <NativeTriggerToggle profile={profile} change={change} />
       <ImpulseToggle profile={profile} change={change} />
-      <Slider label="Impulse Strength" value={impulse.draft?.xbox_impulse_strength ?? profile.xbox_impulse_strength ?? 100}
+      <Slider label={t("冲击强度", "Impulse Strength")} value={impulse.draft?.xbox_impulse_strength ?? profile.xbox_impulse_strength ?? 100}
         onChange={xbox_impulse_strength => impulse.adjust({ xbox_impulse_strength })} />
-      <Choice label="Scope" options={{ profile: "Profile", global: "Global" }} value={scope} onChange={setScope} />
-      <DialogButton className="df-primary" onClick={apply}>Apply Effects{draft && " *"}</DialogButton>
+      <Choice label={t("生效范围", "Scope")} options={{ profile: t("当前方案", "Profile"), global: t("全局覆盖", "Global") }} value={scope} onChange={setScope} />
+      <DialogButton className="df-primary" onClick={apply}>{t("应用扳机效果", "Apply Effects")}{draft && " *"}</DialogButton>
       <DialogButton disabled={!global} onClick={async () => {
-        if (await change(api.clearGlobalTriggers(), "Global override cleared")) setScope("profile");
-      }}>{global ? "Clear active global override" : "No global override"}</DialogButton>
-      <DialogButton onClick={() => void change(api.test("triggers"))}>Test Trigger Pulse</DialogButton>
+        if (await change(api.clearGlobalTriggers(), t("已清除全局覆盖", "Global override cleared"))) setScope("profile");
+      }}>{global ? t("清除全局扳机覆盖", "Clear active global override") : t("无全局覆盖", "No global override")}</DialogButton>
+      <DialogButton onClick={() => void change(api.test("triggers"))}>{t("测试扳机脉冲", "Test Trigger Pulse")}</DialogButton>
     </section>
   </>;
 }

@@ -1,6 +1,7 @@
 import { DialogButton, SliderField } from "@decky/ui";
 import { useState } from "react";
 import { api, notify, useLive, type Change, type Profile, type Snapshot } from "../bridge";
+import { useT } from "../i18n";
 import { useSliderPatch } from "../useSliderPatch";
 
 export interface ProfileProps { profile: Profile; change: Change }
@@ -36,47 +37,52 @@ export function Slider({ label, value, onChange, min = 0, max = 100, suffix = "%
 }
 
 export function Levels({ state, profile, change }: ProfileProps & { state: Snapshot }) {
+  const { t } = useT();
   const { draft, adjust } = useSliderPatch(profile.id, change);
   const volume = draft?.speaker_volume ?? state.speaker_volume ?? -1;
   return <>
-    <Slider label="Rumble intensity" value={draft?.rumble_percent ?? state.rumble_percent ?? 100}
+    <Slider label={t("震动强度", "Rumble intensity")} value={draft?.rumble_percent ?? state.rumble_percent ?? 100}
       onChange={rumble_percent => adjust({ rumble_percent })} />
-    <Slider label={volume === -1 ? "Speaker · Auto" : "Speaker volume"} min={-1} value={volume}
+    <Slider label={volume === -1 ? t("扬声器 · 自动", "Speaker · Auto") : t("扬声器音量", "Speaker volume")} min={-1} value={volume}
       onChange={speaker_volume => adjust({ speaker_volume })} />
   </>;
 }
 
 export function EdgeToggle({ profile, change }: ProfileProps) {
-  return <Switch icon="edge" label="Edge · 0DF2" checked={profile.edge_persona ?? false}
+  const { t } = useT();
+  return <Switch icon="edge" label={t("伪装 Edge · 0DF2", "Edge · 0DF2")} checked={profile.edge_persona ?? false}
     onChange={edge_persona => void change(api.profilePatch({ edge_persona }, profile.id))} />;
 }
 
 export function ImpulseToggle({ profile, change }: ProfileProps) {
-  return <Switch label="Xbox · 0B13 Impulse Triggers" checked={profile.xbox_impulse_triggers ?? true}
+  const { t } = useT();
+  return <Switch label={t("Xbox 冲击扳机 · 0B13", "Xbox · 0B13 Impulse Triggers")} checked={profile.xbox_impulse_triggers ?? true}
     onChange={xbox_impulse_triggers => void change(api.profilePatch({ xbox_impulse_triggers }, profile.id))} />;
 }
 
 export function Isolation({ state, change }: { state: Snapshot; change: Change }) {
+  const { t } = useT();
   return <div>
-    <Switch icon="hide" label="Hide Physical" checked={state.hide_physical}
+    <Switch icon="hide" label={t("隐藏物理手柄", "Hide Physical")} checked={state.hide_physical}
       onChange={enabled => void change(api.hide(enabled))} />
     {state.hide_physical && state.isolation_degraded &&
-      <small role="alert">Partial isolation · games may still see the physical controller.</small>}
+      <small role="alert">{t("部分隔离 · 游戏仍可能看到物理手柄。", "Partial isolation · games may still see the physical controller.")}</small>}
   </div>;
 }
 
 export function UsbPolling({ detail = false }: { detail?: boolean }) {
+  const { t } = useT();
   const [sending, setSending] = useState(false);
   const poll = useLive(api.pollInfo, !sending);
   const info = poll.value?.status === "ok" ? poll.value.data : undefined;
   const error = poll.error || (poll.value?.status === "error" && poll.value.message);
-  if (!info) return <small>{error || "Reading USB polling…"}</small>;
+  if (!info) return <small>{error || t("正在读取 USB 轮询…", "Reading USB polling…")}</small>;
 
   // A requested interval is not evidence of a measured 1 kHz link.
   const enabled = info.active_module_jspoll === 1;
-  const oc = info.oc_module_loaded == null ? "OC ?" : info.oc_module_loaded ? "OC loaded" : "No OC";
-  const rate = !info.wired ? "Not wired" : info.measured_hz ? info.measured_hz + " Hz" : "Waiting";
-  const status = `${oc} · jspoll ${info.active_module_jspoll ?? "?"}\n${info.simulated ? "Simulated" : "Measured"} · ${rate}`;
+  const oc = info.oc_module_loaded == null ? "OC ?" : info.oc_module_loaded ? t("超频模块已加载", "OC loaded") : t("无超频模块", "No OC");
+  const rate = !info.wired ? t("未插线", "Not wired") : info.measured_hz ? info.measured_hz + " Hz" : t("等待采样", "Waiting");
+  const status = `${oc} · jspoll ${info.active_module_jspoll ?? "?"}\n${info.simulated ? t("模拟", "Simulated") : t("实测", "Measured")} · ${rate}`;
   const busy = sending || info.pending;
   async function toggle() {
     setSending(true);
@@ -92,13 +98,15 @@ export function UsbPolling({ detail = false }: { detail?: boolean }) {
   }
 
   return <div>
-    <Switch icon="usb" label={busy ? "USB · Applying…" : "USB 1000 Hz"} status={status} checked={enabled}
+    <Switch icon="usb"
+      label={busy ? t("切换中…", "USB · Applying…") : enabled ? t("⚡ 1000Hz 已开", "⚡ 1000Hz On") : t("⚡ 超频 1000Hz", "⚡ OC 1000Hz")}
+      status={status} checked={enabled}
       disabled={busy || !info.can_toggle || !!error || info.active_module_jspoll == null}
       onChange={() => void toggle()} />
-    {!info.can_toggle && <small>USB polling unavailable · check helper permissions.</small>}
-    {info.can_toggle && info.active_module_jspoll == null && <small>Runtime jspoll unknown.</small>}
+    {!info.can_toggle && <small>{t("USB 超频不可用 · 请检查提权助手权限。", "USB polling unavailable · check helper permissions.")}</small>}
+    {info.can_toggle && info.active_module_jspoll == null && <small>{t("运行时 jspoll 未知。", "Runtime jspoll unknown.")}</small>}
     {(error || info.toggle_error) && <small role="alert">{error || info.toggle_error}</small>}
-    {detail && <small>Boot jspoll · {info.requested_boot_jspoll ?? "unset"}
-      {info.simulated ? " · No system change" : " · Runtime only; USB may reconnect."}</small>}
+    {detail && <small>{t("启动 jspoll · ", "Boot jspoll · ")}{info.requested_boot_jspoll ?? t("未设", "unset")}
+      {info.simulated ? t(" · 模拟无系统改动", " · No system change") : t(" · 仅运行时生效，USB 可能重连。", " · Runtime only; USB may reconnect.")}</small>}
   </div>;
 }

@@ -1,4 +1,5 @@
 import type { Stick, StoredEffect } from "../bridge";
+import { useT } from "../i18n";
 
 export function magnitude(x: number, y: number) {
   const normalize = (v: number) => (v - 128) / (v < 128 ? 128 : 127);
@@ -45,15 +46,16 @@ type Graph = { input?: number } & (
 );
 
 export function CurveGraph(props: Graph) {
+  const { t } = useT();
   const { input } = props;
   const stick = props.kind === "stick" ? props.stick : undefined;
   const path = props.kind === "trigger"
     ? "M0 120" + Array.from({ length: 10 }, (_, i) =>
       `V${120 - 15 * Math.min(8, resistance(props.effect, i))}H${(i + 1) * 48}`).join("")
     : Array.from({ length: 121 }, (_, i) => `${i ? "L" : "M"}${i * 4} ${120 - 120 * response(i / 120, props.stick)}`).join("");
-  const reading = input === undefined ? "No signal" : Math.round(input * 100) + "%";
+  const reading = input === undefined ? t("无信号", "No signal") : Math.round(input * 100) + "%";
   return <div className="df-graph">
-    <div><span>{stick ? "Response · deadzone / anti-deadzone" : "Resistance · travel"}</span>
+    <div><span>{stick ? t("响应曲线 · 死区 / 反死区", "Response · deadzone / anti-deadzone") : t("阻力曲线 · 行程", "Resistance · travel")}</span>
       <b>{reading}</b></div>
     <svg viewBox="-8 -8 496 136" preserveAspectRatio="none" role="img" aria-label={props.kind + " · " + reading}>
       {stick && <>

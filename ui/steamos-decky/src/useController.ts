@@ -1,6 +1,7 @@
 import { Router } from "@decky/ui";
 import { useCallback, useEffect, useState } from "react";
 import { api, run, useLive, type Change } from "./bridge";
+import { isEnglish } from "./i18n";
 
 function useSteamGame(visible: boolean) {
   const [appid, setAppid] = useState<number>();
@@ -43,7 +44,8 @@ export function useController(visible = true) {
   };
   const foreground = snapshot?.foreground;
   const save = () => {
-    if (foreground) void change(api.save(foreground.title || foreground.app_id), "Game profile saved");
+    if (foreground) void change(api.save(foreground.title || foreground.app_id),
+      isEnglish() ? "Game profile saved" : "游戏方案已保存");
   };
   return { state, snapshot, profile, appid, change, save, error,
     retry: () => { state.reload(); active.reload(); } };
