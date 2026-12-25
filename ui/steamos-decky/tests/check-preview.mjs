@@ -107,7 +107,7 @@ try {
       }
       return {
         issues,
-        title: root.querySelector("h1")?.textContent ?? "QAM",
+        title: root.querySelector(".df-ch.df-active")?.textContent ?? "QAM",
         cards: root.querySelectorAll("main section").length,
         width: root.offsetWidth,
         wheel: !!document.querySelector(".df-side-wheel svg"),
@@ -116,7 +116,7 @@ try {
     if (process.env.SCREENSHOTS) writeFileSync(join(process.env.SCREENSHOTS, name + ".png"),
       Buffer.from((await call("Page.captureScreenshot")).data, "base64"));
     console.log(name, layout);
-    assert.equal(layout.width, name === "qam" ? 360 : 900);
+    assert.equal(layout.width, name === "qam" ? 360 : 700);
     assert.ok(name === "qam" || (layout.cards >= 2 && layout.wheel));
     assert.equal(layout.issues.length, 0);
   }

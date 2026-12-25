@@ -40,7 +40,6 @@ function SideWheel({ state, aimed, onPick }: {
   const focusMode = aimed ?? state.effective_mode;
   const step = (Math.PI * 2) / wheelOrder.length;
   return <div className="df-side-wheel" data-no-spatial="1">
-    <div className="df-wheel-title">{t("侧边协议轮盘", "Side Protocol Wheel")}</div>
     <svg viewBox="0 0 220 220" role="group" aria-label={t("侧边协议轮盘", "Side Protocol Wheel")}>
       {wheelOrder.map((mode, i) => {
         const meta = modes[mode];
@@ -52,14 +51,14 @@ function SideWheel({ state, aimed, onPick }: {
         return <g key={mode} className={"df-sector" + (active ? " active" : "") + (preview ? " aimed" : "")}
           onClick={() => onPick(mode)}>
           <path d={sectorPath(i, 42, 102)}
-            fill={preview ? meta.color : active ? meta.color + "cc" : meta.color + "30"}
-            stroke={preview || active ? "#FFF0DC" : meta.color + "88"}
-            strokeWidth={preview ? 2.5 : active ? 2 : 1.2} />
+            fill={preview ? meta.color : active ? meta.color + "cc" : meta.color + "28"}
+            stroke={preview || active ? "#FFF0DC" : meta.color + "77"}
+            strokeWidth={preview ? 2.5 : active ? 2 : 1.1} />
           <text x={lx} y={ly - 4} textAnchor="middle" fontSize="14" fontWeight="800" fill="#fff">{meta.glyph}</text>
-          <text x={lx} y={ly + 11} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#fff">{modeLabel(mode)}</text>
+          <text x={lx} y={ly + 11} textAnchor="middle" fontSize="11" fontWeight="700" fill="#fff">{modeLabel(mode)}</text>
         </g>;
       })}
-      <circle cx="110" cy="110" r="36" fill="#131620ee" stroke={modes[focusMode].color} strokeWidth="2.2" />
+      <circle cx="110" cy="110" r="36" fill="#131620f0" stroke={modes[focusMode].color} strokeWidth="2.2" />
       <text x="110" y="106" textAnchor="middle" fontSize="12" fontWeight="700" fill="#DDB898">
         {aimed ? t("松开确认", "Release") : "R"}
       </text>
@@ -67,7 +66,7 @@ function SideWheel({ state, aimed, onPick }: {
         {modeLabel(focusMode)}
       </text>
     </svg>
-    <small>{t("右摇杆直切协议 · 点扇区可直选", "Right stick switches protocol")}</small>
+    <small>{t("右摇杆切协议", "R-Stick protocol")}</small>
   </div>;
 }
 
@@ -194,37 +193,31 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
             <div className="df-channel-strip">
               {shortTabs.map((label, i) => <button type="button" key={i} tabIndex={-1} data-no-spatial="1"
                 className={tab === i ? "df-ch df-active" : "df-ch"} onClick={() => setTab(i)}>
-                <b>0{i + 1}</b> {label}
+                {label}
               </button>)}
             </div>
             <button type="button" tabIndex={-1} data-no-spatial="1" className="df-bumper" onClick={() => step(1)}>R1</button>
-          </div>
-          <div className="df-drawer-head">
-            <div className="df-drawer-title">
-              <h1><b>0{tab + 1}</b> {tabs[tab]}</h1>
-              {snapshot?.effective_mode === "direct" && tab <= 3 &&
-                <small>{t("原生直连 · ", "Direct · ")}{[
-                  t("物理隐藏需切至虚拟模式", "Isolation needs virtual output"),
-                  t("短行程/连发需切至虚拟模式，手动扳机可直接生效", "Hair & rapid need virtual output"),
-                  t("摇杆曲线与体感映射需切至虚拟模式", "Stick mapping needs virtual output"),
-                  t("按键重映射需切至虚拟模式，灯条可直接生效", "Remapping needs virtual output"),
-                ][tab]}</small>}
-            </div>
             <div className="df-status-chip">
               <DualOrbIcon />
-              <span>{online ? (snapshot.model === "dualsense_edge" ? "Edge" : "DualSense") : t("等待手柄", "Offline")}</span>
               <i style={{ background: modeColor }} />
               <b>{modeName}</b>
               <small>{link} · {battery}</small>
             </div>
           </div>
+          {snapshot?.effective_mode === "direct" && tab <= 3 &&
+            <div className="df-direct-note">{t("原生直连 · ", "Direct · ")}{[
+              t("物理隐藏需切至虚拟模式", "Isolation needs virtual output"),
+              t("短行程/连发需切至虚拟模式，手动扳机可直接生效", "Hair & rapid need virtual output"),
+              t("摇杆曲线与体感映射需切至虚拟模式", "Stick mapping needs virtual output"),
+              t("按键重映射需切至虚拟模式，灯条可直接生效", "Remapping needs virtual output"),
+            ][tab]}</div>}
           <main ref={content} key={`${tab}-${profile?.id}`}>{panel()}</main>
           <footer data-no-spatial="1">
-            <button type="button" tabIndex={-1} data-no-spatial="1" onClick={() => step(1)}>{t("L1/R1 切抽屉", "L1/R1 Drawer")}</button>
-            <span className="df-hint-chip">{t("十字键/左摇杆 自由移框", "D-Pad/L-Stick Move")}</span>
-            <span className="df-hint-chip">{t("右摇杆 侧边轮盘", "R-Stick Wheel")}</span>
-            <span className="df-hint-chip">{t("× 确认/调值", "× Select/Edit")}</span>
-            <button type="button" tabIndex={-1} data-no-spatial="1" onClick={closeModal}>{t("○ 退出/收起", "○ Back")}</button>
+            <button type="button" tabIndex={-1} data-no-spatial="1" onClick={() => step(1)}>{t("L1/R1 抽屉", "L1/R1")}</button>
+            <span className="df-hint-chip">{t("十字键/L 移框", "Move")}</span>
+            <span className="df-hint-chip">{t("R 轮盘", "Wheel")}</span>
+            <span className="df-hint-chip">{t("× 确认/调值", "× Edit")}</span>
+            <button type="button" tabIndex={-1} data-no-spatial="1" onClick={closeModal}>{t("○ 返回", "○ Back")}</button>
             <button type="button" tabIndex={-1} data-no-spatial="1" onClick={pulse}>{t("□ 自检", "□ Test")}</button>
             <button type="button" tabIndex={-1} data-no-spatial="1" disabled={!snapshot?.foreground} onClick={save}>{t("△ 保存", "△ Save")}</button>
           </footer>
