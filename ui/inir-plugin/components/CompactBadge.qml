@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "Modes.js" as Modes
 
-// One optical-jewel badge for the resting pill, hub and compass.
+// Matte-satin lacquer mini badge for the resting pill, hub and compass.
 Item {
     id: root
     required property var service
@@ -12,7 +12,7 @@ Item {
     readonly property var protocol: Modes.find(mode)
     readonly property var battery: service.radial?.battery ?? service.snapshot?.battery
     readonly property color tint: !service.present || service.snapshot.paused ? Modes.slate
-                                 : service.snapshot.model === "dualsense_edge" ? "#A855F7" : "#3B82F6"
+                                 : service.snapshot.model === "dualsense_edge" ? "#8B4BD6" : "#3B6CE6"
     implicitWidth: vertical ? 40 : 68
     implicitHeight: vertical ? 68 : 40
 
@@ -34,13 +34,13 @@ Item {
             ctx.lineCap = "round"
             ctx.lineWidth = 2.0
             ctx.beginPath()
-            ctx.arc(20, 20, 18.2, start, start + Math.PI * 1.5)
+            ctx.arc(20, 20, 18, start, start + Math.PI * 1.5)
             ctx.strokeStyle = "#363B48"
             ctx.stroke()
             if (level > 0) {
                 ctx.beginPath()
-                ctx.arc(20, 20, 18.2, start, start + Math.PI * 1.5 * level / 100)
-                ctx.strokeStyle = Qt.lighter(tint, 1.2)
+                ctx.arc(20, 20, 18, start, start + Math.PI * 1.5 * level / 100)
+                ctx.strokeStyle = Qt.lighter(tint, 1.15)
                 ctx.stroke()
             }
         }
@@ -59,55 +59,43 @@ Item {
         onPaint: {
             const ctx = getContext("2d")
             ctx.reset()
-            ctx.save()
             ctx.beginPath()
-            ctx.arc(15, 15, 14, 0, Math.PI * 2)
-            ctx.clip()
+            ctx.arc(15, 15, 13.8, 0, Math.PI * 2)
             if (connected) {
-                const gloss = ctx.createRadialGradient(10, 9, 2, 16, 17, 18)
-                gloss.addColorStop(0, Qt.lighter(tint, 1.38))
-                gloss.addColorStop(0.5, tint)
-                gloss.addColorStop(0.88, Qt.darker(tint, 1.52))
-                gloss.addColorStop(1, "#0B1020")
-                ctx.fillStyle = gloss
-                ctx.fillRect(0, 0, 30, 30)
-
-                const sheen = ctx.createLinearGradient(5, 3, 18, 16)
-                sheen.addColorStop(0, "#66FFFFFF")
-                sheen.addColorStop(0.55, "#14FFFFFF")
-                sheen.addColorStop(1, "transparent")
-                ctx.fillStyle = sheen
-                ctx.beginPath()
-                ctx.ellipse(4, 2, 18, 10)
+                const coat = ctx.createLinearGradient(5, 4, 25, 26)
+                coat.addColorStop(0, Qt.lighter(tint, 1.09))
+                coat.addColorStop(0.55, tint)
+                coat.addColorStop(1, Qt.darker(tint, 1.18))
+                ctx.fillStyle = coat
                 ctx.fill()
+                ctx.lineWidth = 1.0
+                ctx.strokeStyle = "#24FFFFFF"
+                ctx.stroke()
             } else {
-                const idle = ctx.createRadialGradient(11, 10, 2, 15, 15, 16)
-                idle.addColorStop(0, "#2C313E")
-                idle.addColorStop(1, "#151821")
+                const idle = ctx.createLinearGradient(5, 4, 25, 26)
+                idle.addColorStop(0, "#292D36")
+                idle.addColorStop(1, "#1D2028")
                 ctx.fillStyle = idle
-                ctx.fillRect(0, 0, 30, 30)
+                ctx.fill()
+                ctx.lineWidth = 1.2
+                ctx.strokeStyle = "#3E4350"
+                ctx.stroke()
             }
-            ctx.restore()
-            ctx.beginPath()
-            ctx.arc(15, 15, 13.5, 0, Math.PI * 2)
-            ctx.lineWidth = 1.0
-            ctx.strokeStyle = connected ? "#44FFFFFF" : "#3E4556"
-            ctx.stroke()
         }
         Text {
             anchors.centerIn: parent
             text: root.battery?.charging ? "ϟ" : root.service.present ? "" : "···"
-            color: root.service.present ? "white" : "#7E8699"
+            color: root.service.present ? "#F8FAFC" : "#7A8294"
             font.pixelSize: 13
             font.bold: true
         }
     }
 
     Rectangle {
-        x: root.vertical ? 1 : 32
-        y: root.vertical ? 32 : 1
+        x: root.vertical ? 1 : 33
+        y: root.vertical ? 33 : 1
         width: 38; height: 38; radius: 19
-        color: "#14171F"
+        color: "#181A21"
         Canvas {
             anchors.centerIn: parent
             width: 32; height: 32
@@ -121,66 +109,44 @@ Item {
             onPaint: {
                 const ctx = getContext("2d")
                 ctx.reset()
-                ctx.save()
-                ctx.beginPath()
-                ctx.arc(16, 16, 15, 0, Math.PI * 2)
-                ctx.clip()
                 if (direct) {
-                    const lens = ctx.createRadialGradient(12, 11, 2, 17, 18, 18)
-                    lens.addColorStop(0, "#262F40")
-                    lens.addColorStop(0.6, "#141822")
-                    lens.addColorStop(1, "#0A0C12")
-                    ctx.fillStyle = lens
-                    ctx.fillRect(0, 0, 32, 32)
+                    const core = ctx.createLinearGradient(5, 4, 27, 28)
+                    core.addColorStop(0, "#272C35")
+                    core.addColorStop(1, "#1C2027")
+                    ctx.beginPath()
+                    ctx.arc(16, 16, 14.5, 0, Math.PI * 2)
+                    ctx.fillStyle = core
+                    ctx.fill()
 
-                    const glow = ctx.createRadialGradient(16, 16, 1, 16, 16, 12)
-                    glow.addColorStop(0, Qt.alpha(tint, 0.36))
-                    glow.addColorStop(1, "transparent")
-                    ctx.fillStyle = glow
-                    ctx.fillRect(0, 0, 32, 32)
-
-                    ctx.lineWidth = 2.4
+                    ctx.lineWidth = 2.8
                     ctx.strokeStyle = tint
                     ctx.beginPath()
-                    ctx.arc(16, 16, 12.2, 0, Math.PI * 2)
+                    ctx.arc(16, 16, 13.1, 0, Math.PI * 2)
                     ctx.stroke()
 
                     ctx.beginPath()
-                    ctx.arc(16, 16, 2.6, 0, Math.PI * 2)
-                    ctx.fillStyle = "#F0F9FF"
+                    ctx.arc(16, 16, 2.5, 0, Math.PI * 2)
+                    ctx.fillStyle = tint
                     ctx.fill()
                 } else {
-                    const gloss = ctx.createRadialGradient(11, 10, 2, 17, 18, 18)
-                    gloss.addColorStop(0, Qt.lighter(tint, 1.36))
-                    gloss.addColorStop(0.5, tint)
-                    gloss.addColorStop(0.88, Qt.darker(tint, 1.5))
-                    gloss.addColorStop(1, "#0B0E18")
-                    ctx.fillStyle = gloss
-                    ctx.fillRect(0, 0, 32, 32)
-
-                    const sheen = ctx.createLinearGradient(5, 3, 18, 16)
-                    sheen.addColorStop(0, "#60FFFFFF")
-                    sheen.addColorStop(0.55, "#14FFFFFF")
-                    sheen.addColorStop(1, "transparent")
-                    ctx.fillStyle = sheen
                     ctx.beginPath()
-                    ctx.ellipse(5, 2, 18, 10)
+                    ctx.arc(16, 16, 14.5, 0, Math.PI * 2)
+                    const coat = ctx.createLinearGradient(5, 4, 27, 28)
+                    coat.addColorStop(0, Qt.lighter(tint, 1.09))
+                    coat.addColorStop(0.55, tint)
+                    coat.addColorStop(1, Qt.darker(tint, 1.18))
+                    ctx.fillStyle = coat
                     ctx.fill()
+                    ctx.lineWidth = 1.0
+                    ctx.strokeStyle = "#24FFFFFF"
+                    ctx.stroke()
                 }
-                ctx.restore()
-                ctx.beginPath()
-                ctx.arc(16, 16, 14.5, 0, Math.PI * 2)
-                ctx.lineWidth = 1.0
-                ctx.strokeStyle = direct ? Qt.alpha(tint, 0.52) : "#48FFFFFF"
-                ctx.stroke()
             }
             Text {
                 anchors.centerIn: parent
                 visible: root.mode !== "direct"
                 text: root.protocol.glyph
-                color: "white"
-                style: Text.Raised
-                styleColor: "#66000000"
+                color: "#F8FAFC"
                 font.bold: true
                 font.pixelSize: 15
             }
