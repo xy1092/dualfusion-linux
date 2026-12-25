@@ -2,16 +2,22 @@ import { DialogButton } from "@decky/ui";
 import { api, modes, type Change, type Mode, type Snapshot } from "../bridge";
 import { useT } from "../i18n";
 
+const steamModes: Mode[] = ["direct", "virtual_ds5"];
+
 export function ModeSelector({ state, change }: { state: Snapshot; change: Change }) {
-  const { modeLabel } = useT();
+  const { t } = useT();
+  const labels: Record<string, string> = {
+    direct: t("原生直连", "Direct"),
+    virtual_ds5: t("虚拟 DS5", "Virtual DS5"),
+  };
   return <div className="df-modes">
-    {(Object.keys(modes) as Mode[]).map(mode => {
+    {steamModes.map(mode => {
       const { color } = modes[mode];
       const active = state.effective_mode === mode;
       return <DialogButton key={mode} aria-pressed={active} style={{
         borderColor: active ? color : undefined, background: active ? color + "28" : undefined,
       }} onClick={() => void change(api.mode(mode, state.transport ?? "auto"))}>
-        <i style={{ background: color, boxShadow: active ? "0 0 10px " + color : undefined }} />{modeLabel(mode)}
+        <i style={{ background: color, boxShadow: active ? "0 0 10px " + color : undefined }} />{labels[mode]}
       </DialogButton>;
     })}
   </div>;

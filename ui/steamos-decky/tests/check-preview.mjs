@@ -137,24 +137,20 @@ try {
   await wait("document.activeElement?.getAttribute('data-adjusting') === 'true'");
   await pad(1);
   await wait("!document.activeElement?.hasAttribute('data-adjusting') && !!document.querySelector('.df-drawer')");
-  // Strict L1 / R1 drawer switching across all 6 drawers.
+  // Strict L1 / R1 drawer switching across all 4 SteamOS drawers.
   await pad(5);
   await check("02", ".df-graph svg path[stroke=white]");
   await key("e");
-  await check("03", ".df-graph svg circle");
+  await check("03", "main h2");
   await pad(5);
-  await check("04", "select[aria-label='灯条颜色']");
-  await pad(5);
-  await check("05", "main h2");
-  await pad(5);
-  await check("06", ".df-padmap svg");
+  await check("04", ".df-padmap svg");
   await pad(4);
   await wait("document.querySelector('.df-ch.df-active')?.textContent === '音频'");
   // B closes drawer back to QAM.
   await pad(1);
   await wait("!document.querySelector('.df-drawer') && document.querySelector('.df-tiles')?.innerText.includes('模拟')");
   assert.deepEqual(errors, []);
-  console.log("PASS 676px floating drawer + 6 tabs + live ControllerMap + 2D spatial nav + adjust lock + strict L1/R1");
+  console.log("PASS SteamOS slim QAM + 4-drawer 676px studio + live ControllerMap + 2D spatial nav + adjust lock");
 } finally {
   for (const child of children.reverse()) {
     if (child.exitCode !== null || child.signalCode) continue;

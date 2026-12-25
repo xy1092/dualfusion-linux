@@ -54,12 +54,6 @@ export function EdgeToggle({ profile, change }: ProfileProps) {
     onChange={edge_persona => void change(api.profilePatch({ edge_persona }, profile.id))} />;
 }
 
-export function ImpulseToggle({ profile, change }: ProfileProps) {
-  const { t } = useT();
-  return <Switch label={t("Xbox 冲击扳机 · 0B13", "Xbox · 0B13 Impulse Triggers")} checked={profile.xbox_impulse_triggers ?? true}
-    onChange={xbox_impulse_triggers => void change(api.profilePatch({ xbox_impulse_triggers }, profile.id))} />;
-}
-
 export function Isolation({ state, change }: { state: Snapshot; change: Change }) {
   const { t } = useT();
   return <div>

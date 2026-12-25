@@ -2,9 +2,8 @@ import { DialogButton } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { api, type Axes, type Effect, type Profile, type Scope, type StoredEffect } from "../bridge";
 import { useT } from "../i18n";
-import { useSliderPatch } from "../useSliderPatch";
 import { Choice } from "./Choice";
-import { ImpulseToggle, Slider, Switch, type ProfileProps } from "./Controls";
+import { Slider, Switch, type ProfileProps } from "./Controls";
 import { CurveGraph } from "./CurveGraph";
 import { NativeTriggerToggle } from "./NativeTriggerToggle";
 
@@ -154,7 +153,6 @@ export function TriggerPanel({ profile, global, change, axes }: ProfileProps & {
   useEffect(() => setDraft(undefined), [scope, triggerKey]);
   const current = draft ?? saved;
   const { sync, left, right } = current;
-  const impulse = useSliderPatch(profile.id, change);
 
   async function apply() {
     const triggers = { sync, left, right: sync ? left : right };
@@ -194,9 +192,6 @@ export function TriggerPanel({ profile, global, change, axes }: ProfileProps & {
     <section className="df-deck">
       <Switch label={t("L2 / R2 同步", "L2 / R2 Sync")} checked={sync} onChange={sync => setDraft({ ...current, sync })} />
       <NativeTriggerToggle profile={profile} change={change} />
-      <ImpulseToggle profile={profile} change={change} />
-      <Slider label={t("冲击强度", "Impulse Strength")} value={impulse.draft?.xbox_impulse_strength ?? profile.xbox_impulse_strength ?? 100}
-        onChange={xbox_impulse_strength => impulse.adjust({ xbox_impulse_strength })} />
       <Choice label={t("生效范围", "Scope")} options={{ profile: t("当前方案", "Profile"), global: t("全局覆盖", "Global") }} value={scope} onChange={setScope} />
       <DialogButton className="df-primary" onClick={apply}>{t("应用扳机效果", "Apply Effects")}{draft && " *"}</DialogButton>
       <DialogButton disabled={!global} onClick={async () => {

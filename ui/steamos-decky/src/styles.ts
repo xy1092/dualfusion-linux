@@ -65,12 +65,16 @@ export const styles = `
   font-size: .86em; white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
 }
 .df-pills span:first-child { flex: none; max-width: 50%; }
-.df-modes { grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px; }
+.df-modes { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
 .df-modes button {
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 4px; padding: 7px 2px; font-size: 12.5px; min-height: 46px;
+  display: flex; flex-direction: row; align-items: center; justify-content: center;
+  gap: 7px; padding: 7px 8px; font-size: 13px; min-height: 38px;
 }
-.df-modes i { display: block; width: 9px; height: 9px; border-radius: 50%; }
+.df-modes i { display: block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.df-qam-block { display: flex; flex-direction: column; gap: 6px; }
+.df-qam-label { font-size: 12px; color: var(--muted); letter-spacing: .02em; }
+.df-qam-triggers { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
+.df-qam-triggers button { min-height: 34px; padding: 5px 2px; font-size: 12.5px; border-radius: 9px; }
 .df-qam {
   --gap: 9px;
   display: flex; flex-direction: column; gap: var(--gap); font-size: 14px;
@@ -89,7 +93,7 @@ export const styles = `
 .df-tiles > div > button:only-child { height: 100%; }
 .df-qam > small { text-align: center; }
 .df-qam button.df-primary { min-height: 46px; font-size: 15.5px; }
-.df-drawer-jumps { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
+.df-drawer-jumps { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
 .df-drawer-jumps button { min-height: 36px; padding: 5px 2px; font-size: 13px; border-radius: 10px; }
 
 /* Flush right-docked SteamOS drawer: zero gap on right edge, natural top-aligned card rhythm. */
@@ -123,7 +127,7 @@ export const styles = `
   flex: none; width: auto; min-height: 28px; padding: 3px 8px;
   font: 700 11.5px monospace; color: var(--gold); border-color: #ddb89855; background: #ddb89814;
 }
-.df-channel-strip { flex: 1; display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 3px; }
+.df-channel-strip { flex: 1; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; }
 .df-channel-strip .df-ch {
   min-height: 30px; padding: 4px 2px; font-size: 12.5px;
   display: flex; align-items: center; justify-content: center;

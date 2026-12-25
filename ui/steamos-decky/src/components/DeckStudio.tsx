@@ -1,13 +1,12 @@
-import { DialogButton, Focusable, GamepadButton, ModalRoot } from "@decky/ui";
+import { ConfirmModal, DialogButton, Focusable, GamepadButton, ModalRoot, showModal } from "@decky/ui";
 import { useEffect, useRef, useState } from "react";
-import { api, modes, run, useLive, type Snapshot } from "../bridge";
+import { api, modes, run, useLive, type Profile, type Snapshot } from "../bridge";
 import { isEnglish, langContext } from "../i18n";
 import { styles } from "../styles";
 import { useController, useSettings } from "../useController";
 import { AppSettingsPanel } from "./AppSettingsPanel";
-import { AxesFeelPanel } from "./AxesFeelPanel";
-import { BindingsPanel } from "./BindingsPanel";
-import { Isolation, Levels, Switch, UsbPolling, type ProfileProps } from "./Controls";
+import { Choice } from "./Choice";
+import { EdgeToggle, Isolation, Levels, Switch, UsbPolling, type ProfileProps } from "./Controls";
 import { ControllerMap } from "./ControllerMap";
 import { Diagnostics } from "./DiagnosticsModal";
 import { DualOrbIcon } from "./DualOrbHeader";
@@ -18,19 +17,15 @@ import { TriggerPanel } from "./TriggerPanel";
 const tabPairs: [string, string, string, string][] = [
   ["概览与方案", "Overview & Profiles", "概览", "Overview"],
   ["自适应扳机", "Adaptive Triggers", "扳机", "Triggers"],
-  ["摇杆与体感", "Sticks & Gyro", "摇杆", "Sticks"],
-  ["映射与背键", "Bindings & Paddles", "映射", "Bindings"],
   ["音频与触觉", "Audio & Haptics", "音频", "Audio"],
   ["硬件检测", "Hardware Test", "检测", "Test"],
 ];
 
-function LiveCurves({ state, triggers, ...props }: ProfileProps & { state: Snapshot; triggers: boolean }) {
+function LiveTriggers({ state, ...props }: ProfileProps & { state: Snapshot }) {
   const online = state.model !== "none";
   const sample = useLive(api.axes, online, 100);
   const axes = online && !sample.error && sample.value?.status === "ok" ? sample.value.data : undefined;
-  return triggers
-    ? <TriggerPanel {...props} axes={axes} global={state.global_triggers} />
-    : <AxesFeelPanel {...props} axes={axes} />;
+  return <TriggerPanel {...props} axes={axes} global={state.global_triggers} />;
 }
 
 export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => void; initialTab?: number }) {
@@ -38,9 +33,9 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
   const settings = useSettings(snapshot?.state_revision ?? 0);
   const english = isEnglish(settings.data?.language);
   const t = (zh: string, en: string) => (english ? en : zh);
-  const tabs = tabPairs.map(([zh, en]) => t(zh, en));
   const shortTabs = tabPairs.map(([, , zh, en]) => t(zh, en));
   const [tab, setTab] = useState(Math.max(0, Math.min(tabPairs.length - 1, initialTab)));
+  const [compatOpen, setCompatOpen] = useState(false);
   const [pulseKind, setPulseKind] = useState<string | null>(null);
   const content = useRef<HTMLElement>(null);
   const pulseTimer = useRef<number | undefined>(undefined);
@@ -60,7 +55,7 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
     return () => cancelAnimationFrame(raf);
   }, [tab, profile?.id]);
 
-  const step = (delta: number) => setTab(n => (n + delta + tabs.length) % tabs.length);
+  const step = (delta: number) => setTab(n => (n + delta + shortTabs.length) % shortTabs.length);
   const pulse = () => {
     const kind = tab === 1 ? "triggers" : "haptics_both";
     flash(kind);
@@ -71,23 +66,41 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
     if (error) return <DialogButton onClick={retry}>{error} · {t("重试", "Retry")}</DialogButton>;
     if (!snapshot || !profile) return <p>{t("正在读取手柄状态…", "Loading controller…")}</p>;
     const props = { profile, change };
+    const light = profile.lightbar_mode;
     switch (tab) {
       case 0: return <div className="df-grid df-cards">
         <AppSettingsPanel {...props} state={snapshot} save={save} jump={() => setTab(1)} />
         <section>
-          <h2>{t("输出通道", "Output path")}</h2>
+          <h2>{t("硬件输出与灯条", "Hardware & Lightbar")}</h2>
           <ModeSelector state={snapshot} change={change} />
-          <Isolation state={snapshot} change={change} />
+          <Choice label={t("灯条颜色", "Lightbar")} value={typeof light === "string" ? light : undefined} fallback={t("自定义 RGB", "Custom RGB")}
+            options={{
+              BatteryGradient: t("跟随电量", "Battery"), Blue: t("蓝", "Blue"), Emerald: t("绿", "Emerald"),
+              Purple: t("紫", "Purple"), Red: t("红", "Red"), Off: t("关闭", "Off"),
+            }}
+            onChange={lightbar_mode => void change(api.profilePatch({ lightbar_mode: lightbar_mode as Profile["lightbar_mode"] }, profile.id))} />
           <UsbPolling />
           <Levels {...props} state={snapshot} />
-          <Switch label={t("暂停映射输出", "Pause mapping")} checked={snapshot.paused} onChange={v => void change(api.pause(v))} />
+          <DialogButton onClick={() => setCompatOpen(v => !v)}>
+            {compatOpen ? t("▾ 收起兼容与进阶", "▾ Hide Advanced") : t("▸ 兼容与进阶（极少用到）", "▸ Advanced & Compat")}
+          </DialogButton>
+          {compatOpen && <>
+            <Isolation state={snapshot} change={change} />
+            <EdgeToggle {...props} />
+            <Switch label={t("暂停映射输出", "Pause mapping")} checked={snapshot.paused} onChange={v => void change(api.pause(v))} />
+            <DialogButton onClick={() => showModal(<ConfirmModal
+              strTitle={t("恢复默认应用设置？", "Reset app settings?")}
+              strDescription={t("恢复全部全局应用设置（保留已有游戏方案）。", "Restore all app defaults. Profiles are kept.")}
+              bDestructiveWarning strOKButtonText={t("确认", "Confirm")} strCancelButtonText={t("取消", "Cancel")}
+              onOK={() => void change(api.resetAppSettings())} />)}>
+              {t("恢复默认应用设置", "Reset app settings")}
+            </DialogButton>
+          </>}
         </section>
       </div>;
-      case 1:
-      case 2: return <LiveCurves {...props} state={snapshot} triggers={tab === 1} />;
-      case 3: return <BindingsPanel {...props} />;
-      case 4: return <HapticsAudioPanel {...props} state={snapshot} />;
-      case 5: return <>
+      case 1: return <LiveTriggers {...props} state={snapshot} />;
+      case 2: return <HapticsAudioPanel {...props} state={snapshot} />;
+      case 3: return <>
         <ControllerMap state={snapshot} profile={profile} pulseKind={pulseKind} />
         <Diagnostics state={snapshot} onTest={flash} />
       </>;
@@ -144,13 +157,10 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
               <small>{link} · {battery}</small>
             </div>
           </div>
-          {snapshot?.effective_mode === "direct" && tab <= 3 &&
-            <div className="df-direct-note">{t("原生直连 · ", "Direct · ")}{[
-              t("物理隐藏需切至虚拟模式", "Isolation needs virtual output"),
-              t("短行程/连发需切至虚拟模式，手动扳机可直接生效", "Hair & rapid need virtual output"),
-              t("摇杆曲线与体感映射需切至虚拟模式", "Stick mapping needs virtual output"),
-              t("按键重映射需切至虚拟模式，灯条可直接生效", "Remapping needs virtual output"),
-            ][tab]}</div>}
+          {snapshot?.effective_mode === "direct" && tab === 1 &&
+            <div className="df-direct-note">
+              {t("原生直连 · 自适应扳机可直接生效；短行程 / 连发 RT 需切至虚拟 DS5", "Direct · Adaptive triggers work directly; Hair/Rapid triggers need Virtual DS5")}
+            </div>}
           <main ref={content} key={`${tab}-${profile?.id}`}>{panel()}</main>
           <footer data-no-spatial="1">
             <button type="button" tabIndex={-1} data-no-spatial="1" onClick={() => step(1)}>{t("L1/R1 抽屉", "L1/R1")}</button>
