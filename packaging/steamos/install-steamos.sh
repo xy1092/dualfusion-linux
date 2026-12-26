@@ -40,6 +40,9 @@ for name in "${script_files[@]}"; do
     if [[ $name == "$rule" ]]; then mode=0644; fi
     add_file "$base/$name" "$scripts/$name" "$mode"
 done
+for name in "${kmod_files[@]}"; do
+    add_file "$kmod_src/$name" "$scripts/kmod/$name" 0644
+done
 if (( decky )); then
     for name in "${plugin_files[@]}"; do
         add_file "$decky_dir/$name" "$plugin/$name" 0644
@@ -135,6 +138,7 @@ for i in "${!stages[@]}"; do
 done
 udev_step systemctl daemon-reload
 udev_step systemctl enable --now "$socket"
+udev_step systemctl enable "$oc_service"
 committing=0
 reload_rules || echo 'WARNING: udev reload or trigger failed; reload rules manually and reconnect the controller.' >&2
 if (( no_systemd )); then echo 'Skipping session changes. User service commands:'; fi
@@ -142,4 +146,13 @@ user_systemctl daemon-reload
 if (( upgrade )); then user_systemctl try-restart "${units[@]}"; fi
 user_systemctl enable --now "${units[@]}"
 user_systemctl try-restart wireplumber.service || :
+if (( ! no_sudo && ! dry_run )); then
+    if [[ -d /lib/modules/$(uname -r)/build ]] && command -v make >/dev/null 2>&1; then
+        "$scripts/install-oc-kmod.sh" || echo "WARNING: 1000 Hz kernel module build skipped; retry with $scripts/install-oc-kmod.sh" >&2
+    elif [[ -f $kmod_dir/$(uname -r)/dualfusion_usb_oc.ko ]]; then
+        udev_step systemctl restart "$oc_service" || :
+    else
+        printf 'Optional 1000 Hz USB overclock module: run %s\n' "$scripts/install-oc-kmod.sh"
+    fi
+fi
 echo 'Reconnect the controller and reload Decky.'

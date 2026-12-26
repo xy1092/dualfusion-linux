@@ -1,5 +1,5 @@
 import { definePlugin } from "@decky/api";
-import { ButtonItem, DialogButton, PanelSection, PanelSectionRow, showModal, useQuickAccessVisible } from "@decky/ui";
+import { ButtonItem, DialogButton, Focusable, PanelSection, PanelSectionRow, showModal, useQuickAccessVisible } from "@decky/ui";
 import { useState } from "react";
 import { api, notify, run, type Profile, type StoredEffect } from "./bridge";
 import { Switch, UsbPolling } from "./components/Controls";
@@ -90,7 +90,7 @@ function QuickAccess() {
           <ModeSelector state={snapshot} change={change} />
           <div className="df-qam-block">
             <span className="df-qam-label">{t("自适应扳机", "Adaptive Triggers")}</span>
-            <div className="df-qam-triggers">
+            <Focusable flow-children="row" className="df-qam-triggers">
               {quickTriggers.map(item => <DialogButton key={item.id}
                 className={activeTrigger === item.id ? "df-active" : undefined}
                 onClick={() => void change(api.profilePatch(
@@ -98,17 +98,17 @@ function QuickAccess() {
                   t(`扳机 · ${item.zh}`, `Triggers · ${item.en}`))}>
                 {t(item.zh, item.en)}
               </DialogButton>)}
-            </div>
+            </Focusable>
           </div>
           <div className="df-qam-block">
             <span className="df-qam-label">{t("灯条颜色", "Lightbar")}</span>
-            <div className="df-qam-lights">
+            <Focusable flow-children="row" className="df-qam-lights">
               {quickLights.map(item => <DialogButton key={item.mode}
                 className={activeLight === item.mode ? "df-light-active" : undefined}
                 onClick={() => void change(api.profilePatch({ lightbar_mode: item.mode }, profile.id))}>
                 <i style={{ background: item.swatch }} />{t(item.zh, item.en)}
               </DialogButton>)}
-            </div>
+            </Focusable>
           </div>
           <div className="df-qam-switches df-tiles">
             <Switch icon="audio" label={t("桌面触觉 A2H", "Desktop A2H")} checked={snapshot.audio_to_haptics.enabled}
@@ -122,19 +122,19 @@ function QuickAccess() {
           <DialogButton className="df-primary" onClick={() => openDrawer(0)}>
             {t("◂ 展开详细调校", "◂ Open Full Studio")}
           </DialogButton>
-          <div className="df-drawer-jumps">
+          <Focusable flow-children="row" className="df-drawer-jumps">
             <DialogButton onClick={() => openDrawer(1)}>{t("扳机", "Triggers")}</DialogButton>
             <DialogButton onClick={() => openDrawer(2)}>{t("音频", "Audio")}</DialogButton>
             <DialogButton onClick={() => openDrawer(3)}>{t("检测", "Test")}</DialogButton>
-          </div>
-          <div className="df-grid">
+          </Focusable>
+          <Focusable flow-children="row" className="df-grid">
             <DialogButton onClick={() => void run(api.test("haptics_both"), t("已发送触觉脉冲", "Pulse sent"))}>
               {t("脉冲自检", "Test Pulse")}
             </DialogButton>
             <DialogButton disabled={!snapshot.foreground} onClick={save}>
               {t("保存方案", "Save Game")}
             </DialogButton>
-          </div>
+          </Focusable>
         </div>
       </div>
     </PanelSection>

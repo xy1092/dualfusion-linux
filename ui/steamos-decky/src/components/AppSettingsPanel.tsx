@@ -1,4 +1,4 @@
-import { ConfirmModal, DialogButton, Dropdown, showModal } from "@decky/ui";
+import { ConfirmModal, DialogButton, Dropdown, Focusable, showModal } from "@decky/ui";
 import { useCallback, useState } from "react";
 import { api, useLive, type AppSettings, type Snapshot } from "../bridge";
 import { useT } from "../i18n";
@@ -39,7 +39,7 @@ export function AppSettingsPanel({ state, profile, change, save, jump }: Profile
         onChange={auto_switch => update({ auto_switch })} />}
       <small>{state.foreground?.title || state.foreground?.app_id || t("未检测到前台 Steam 游戏", "No foreground Steam game")}</small>
       <DialogButton disabled={!state.foreground} onClick={save}>{t("保存为当前游戏方案", "Save Foreground Profile")}</DialogButton>
-      <div className="df-grid">
+      <Focusable flow-children="row" className="df-grid">
         <DialogButton onClick={() => confirm(
           t("重置方案？", "Reset profile?"),
           t(`将「${profileLabel(profile.name)}」恢复为默认参数（保留游戏绑定）。`, `Restore defaults for ${profile.name}, keeping its game bindings.`),
@@ -50,7 +50,7 @@ export function AppSettingsPanel({ state, profile, change, save, jump }: Profile
           t(`删除「${profileLabel(profile.name)}」及其游戏绑定？此操作不可撤销。`, `Delete ${profile.name} and its game bindings? This cannot be undone.`),
           t("确认", "Confirm"), t("取消", "Cancel"),
           () => void change(api.profileDelete(profile.id), t("方案已删除", "Profile deleted")))}>{t("删除方案", "Delete profile")}</DialogButton>
-      </div>
+      </Focusable>
       <DialogButton className="df-primary" onClick={jump}>{t("02 自适应扳机 →", "02 Adaptive Triggers →")}</DialogButton>
       <DialogButton className="df-ui-settings-btn" onClick={() => setUiView(true)}>{t("软件界面与外观设置 →", "Interface & Appearance →")}</DialogButton>
     </> : <>
@@ -59,7 +59,7 @@ export function AppSettingsPanel({ state, profile, change, save, jump }: Profile
       {data && <>
         <div className="df-qam-block">
           <span className="df-qam-label">{t("主题强调色", "Accent color")}</span>
-          <div className="df-accent-row">
+          <Focusable flow-children="row" className="df-accent-row">
             {(Object.keys(ACCENTS) as AccentPreset[]).map(key => {
               const item = ACCENTS[key];
               const active = (data.accent_preset ?? "champagne") === key;
@@ -69,7 +69,7 @@ export function AppSettingsPanel({ state, profile, change, save, jump }: Profile
                 <i style={{ background: item.color }} />{t(item.zh, item.en)}
               </DialogButton>;
             })}
-          </div>
+          </Focusable>
         </div>
         <Choice label={t("卡片材质", "Surface")} value={data.surface_style ?? "frosted"}
           options={{ solid: t("实底", "Solid"), frosted: t("磨砂", "Frosted"), ultra: t("极透", "Clear") }}

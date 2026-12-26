@@ -67,6 +67,7 @@ verify_home() {
     local file saved="$HOME/.local/share/dualfusion-steamos/scripts"
     cmp -- "$work/bin/$helper" "$saved/$helper"
     [[ -x $saved/$helper && ! -e $HOME/.local/bin/$helper ]]
+    for file in "${kmod_files[@]}"; do cmp -- "$kmod_src/$file" "$saved/kmod/$file"; done
     for file in "${system_units[@]}"; do cmp -- "$base/systemd-system/$file" "$saved/$file"; done
     for file in "${binaries[@]}"; do
         [[ -x $HOME/.local/bin/$file ]]
@@ -130,6 +131,7 @@ parse_fixture() {
     no_sudo=0
     rule_path=$fake_root/etc/udev/rules.d/$rule
     helper_dir=$fake_root/var/lib/dualfusion/bin
+    kmod_dir=$fake_root/var/lib/dualfusion/kmod
     system_dir=$fake_root/etc/systemd/system
 }
 sudo() {

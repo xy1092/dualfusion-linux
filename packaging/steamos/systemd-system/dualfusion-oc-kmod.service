@@ -1,0 +1,14 @@
+[Unit]
+Description=Load DualFusion DualSense USB 1000Hz overclock module
+ConditionPathExists=/var/lib/dualfusion/kmod/%v/dualfusion_usb_oc.ko
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/bin/sh -c 'if [ ! -d /sys/module/dualfusion_usb_oc ]; then exec insmod /var/lib/dualfusion/kmod/"$(uname -r)"/dualfusion_usb_oc.ko overclock=1; fi'
+ExecStop=-/bin/sh -c 'if [ -d /sys/module/dualfusion_usb_oc ]; then exec rmmod dualfusion_usb_oc; fi'
+
+[Install]
+WantedBy=multi-user.target

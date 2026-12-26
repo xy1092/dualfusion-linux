@@ -1,4 +1,4 @@
-import { DialogButton } from "@decky/ui";
+import { DialogButton, Focusable } from "@decky/ui";
 import { api, modes, type Change, type Mode, type Snapshot } from "../bridge";
 import { useT } from "../i18n";
 
@@ -10,7 +10,7 @@ export function ModeSelector({ state, change }: { state: Snapshot; change: Chang
     direct: t("原生直连", "Direct"),
     virtual_ds5: t("虚拟 DS5", "Virtual DS5"),
   };
-  return <div className="df-modes">
+  return <Focusable flow-children="row" className="df-modes">
     {steamModes.map(mode => {
       const { color } = modes[mode];
       const active = state.effective_mode === mode;
@@ -20,5 +20,5 @@ export function ModeSelector({ state, change }: { state: Snapshot; change: Chang
         <i style={{ background: color, boxShadow: active ? "0 0 10px " + color : undefined }} />{labels[mode]}
       </DialogButton>;
     })}
-  </div>;
+  </Focusable>;
 }

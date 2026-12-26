@@ -40,7 +40,7 @@ ls -l /dev/uhid /dev/uinput
 ~/.local/bin/dualfusionctl bench
 ```
 
-用实测轮询率判断 USB 表现。本包不修改内核启动参数。`dualfusionctl overclock on|off` 经同一套接字修改全局 usbhid 轮询参数并重新绑定已连接的 Sony HID 接口。助手不可用时检查 `systemctl status dualfusion-priv.socket`。
+用实测轮询率判断 USB 表现。普通 DualSense（`054c:0ce6`）有线 1000 Hz 依赖可选内核模块 `dualfusion_usb_oc.ko`，安装到可写的 `/var/lib/dualfusion/kmod/<kernel>/` 并由 `dualfusion-oc-kmod.service` 按当前内核版本自动加载，**无需解锁 SteamOS 只读根分区**。系统若有当前内核头文件，安装器会自动编译加载；升级 SteamOS 内核后可重新运行 `~/.local/share/dualfusion-steamos/scripts/install-oc-kmod.sh`（支持 `--kdir` 指定解压后的 `linux-neptune-*-headers` 目录或 `--prebuilt` 指定预编译 `.ko`）。`dualfusionctl overclock on|off` 经同一套接字切换模块参数与 `usbhid.jspoll` 并重绑定已连接的 Sony HID 接口。助手不可用时检查 `systemctl status dualfusion-priv.socket`。
 
 ```bash
 ~/.local/share/dualfusion-steamos/scripts/uninstall-steamos.sh --dry-run

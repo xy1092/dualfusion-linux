@@ -20,22 +20,27 @@ init_paths() {
     if [[ -d $base/bin ]]; then
         bin_dir=$base/bin
         decky_dir=$base/decky
+        kmod_src=$base/kmod
     else
         bin_dir=$base/../../target/release
         decky_dir=$base/../../ui/steamos-decky
+        if [[ -d $base/kmod ]]; then kmod_src=$base/kmod; else kmod_src=$base/../kmod; fi
     fi
     binaries=(dualfusiond dualfusionctl dualfusion-overlay)
     helper=dualfusion-priv-helper
     socket=dualfusion-priv.socket
-    system_units=(dualfusion-priv@.service "$socket")
+    oc_service=dualfusion-oc-kmod.service
+    system_units=(dualfusion-priv@.service "$socket" "$oc_service")
     helper_dir=/var/lib/dualfusion/bin
+    kmod_dir=/var/lib/dualfusion/kmod
     system_dir=/etc/systemd/system
     units=(dualfusiond.service dualfusion-overlay.service)
     wireplumber_rule=51-dualfusion-dualsense-audio.conf
     plugin_files=(plugin.json package.json main.py dist/index.js)
+    kmod_files=(dualfusion_usb_oc.c Makefile)
     rule=70-dualfusion.rules
     rule_path=/etc/udev/rules.d/$rule
-    script_files=(common.sh uninstall-steamos.sh "$rule")
+    script_files=(common.sh install-oc-kmod.sh uninstall-steamos.sh "$rule")
 }
 
 need_value() {
@@ -57,6 +62,9 @@ require_payload() {
     [[ -s $base/wireplumber/$wireplumber_rule ]] || die "Missing WirePlumber rule: $wireplumber_rule"
     for name in "${script_files[@]}"; do
         [[ -f $base/$name && -s $base/$name ]] || die "Missing $name"
+    done
+    for name in "${kmod_files[@]}"; do
+        [[ -f $kmod_src/$name && -s $kmod_src/$name ]] || die "Missing kmod source: $kmod_src/$name"
     done
     if (( decky )); then
         for name in "${plugin_files[@]}"; do

@@ -31,7 +31,7 @@ export function Slider({ label, value, onChange, min = 0, max = 100, suffix = "%
 }) {
   return <div className="df-slider">
     {min === max ? <span>{label} · {value}{suffix}</span> :
-      <SliderField layout="inline" bottomSeparator="none" label={label} min={min} max={max} step={step}
+      <SliderField layout="below" bottomSeparator="none" label={label} min={min} max={max} step={step}
         value={Number(value.toFixed(2))} showValue={value !== -1} valueSuffix={suffix} onChange={onChange} />}
   </div>;
 }

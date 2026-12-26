@@ -67,8 +67,17 @@ export const styles = `
 }
 .df-choice { align-items: center; min-height: 36px; grid-template-columns: minmax(72px, 1fr) minmax(0, 1.55fr); gap: 8px; }
 .df-choice > * { min-width: 0; overflow-wrap: anywhere; }
-.df-slider { min-width: 0; align-self: stretch; }
-.df-slider > div { margin: 0; padding: 4px 2px; min-height: 36px; font-size: inherit; }
+.df-slider { min-width: 0; align-self: stretch; width: 100%; }
+.df-slider > div {
+  margin: 0 !important; padding: 6px 9px !important; min-height: 0 !important; font-size: inherit;
+  border-radius: 10px; background: #13161f88; border: 1px solid #ffffff0d;
+}
+.df-slider div:has(> .SliderControlPanelGroup),
+.df-slider div:has(> div > .SliderControlPanelGroup),
+.df-slider div:has(> div > div > .SliderControlPanelGroup),
+.df-slider .SliderControlPanelGroup {
+  min-width: 0 !important; max-width: 100% !important; width: 100% !important;
+}
 .df-header { display: grid; align-items: center; grid-template-columns: 32% 1fr; gap: 8px; }
 .df-header svg { width: 100%; display: block; }
 .df-charge { color: var(--muted); font-size: .88em; margin-top: 2px; }
@@ -184,6 +193,8 @@ export const styles = `
   min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 2px 4px;
 }
 .df-cards { gap: 11px; align-items: stretch; }
+.df-col { display: flex; flex-direction: column; min-width: 0; }
+.df-col > section { flex: 1; }
 .df-fill { flex: 1 1 auto; }
 .df-drawer section {
   display: flex; flex-direction: column; gap: 9px; min-width: 0;
@@ -238,11 +249,10 @@ export const styles = `
   border-radius: 10px; background: #13161fdd; border: 1px solid #ffffff0d; overflow-wrap: anywhere;
 }
 .df-drawer .df-deck {
-  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding: 13px 15px; gap: 10px;
+  display: flex; flex-direction: column; padding: 13px 15px; gap: 9px;
 }
 .df-deck .df-choice { grid-template-columns: minmax(72px, auto) minmax(0,1fr); }
-.df-params { font-size: 13px; }
-.df-params > :last-child:nth-child(odd) { grid-column: 1/-1; }
+.df-params { display: flex; flex-direction: column; gap: 7px; font-size: 13px; }
 .df-graph { display: flex; flex-direction: column; gap: 6px; }
 .df-graph > div { display: flex; justify-content: space-between; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .df-graph b { color: var(--gold); font-size: 12.5px; }

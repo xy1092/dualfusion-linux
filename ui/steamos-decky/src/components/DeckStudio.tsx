@@ -80,48 +80,52 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
     const light = profile.lightbar_mode;
     switch (tab) {
       case 0: return <>
-        <div className="df-grid df-cards">
-          <AppSettingsPanel {...props} state={snapshot} save={save} jump={() => setTab(1)} />
-          <section>
-            <h2>{t("硬件输出与灯条", "Hardware & Lightbar")}</h2>
-            <ModeSelector state={snapshot} change={change} />
-            <Choice label={t("灯条颜色", "Lightbar")} value={typeof light === "string" ? light : undefined} fallback={t("自定义 RGB", "Custom RGB")}
-              options={{
-                BatteryGradient: t("跟随电量", "Battery"), Blue: t("蓝", "Blue"), Emerald: t("绿", "Emerald"),
-                Purple: t("紫", "Purple"), Red: t("红", "Red"), Off: t("关闭", "Off"),
-              }}
-              onChange={lightbar_mode => void change(api.profilePatch({ lightbar_mode: lightbar_mode as Profile["lightbar_mode"] }, profile.id))} />
-            <UsbPolling />
-            <Levels {...props} state={snapshot} />
-            <Switch label={t("硬件静音 · 橙灯联动", "Hardware Mute · LED")} checked={snapshot.muted}
-              onChange={muted => void change(api.mute(muted, snapshot.mute_target))} />
-            <DialogButton onClick={() => setCompatOpen(v => !v)}>
-              {compatOpen ? t("▾ 收起兼容与进阶", "▾ Hide Advanced") : t("▸ 兼容与进阶（极少用到）", "▸ Advanced & Compat")}
-            </DialogButton>
-            {compatOpen && <>
-              <Isolation state={snapshot} change={change} />
-              <EdgeToggle {...props} />
-              <Switch label={t("暂停映射输出", "Pause mapping")} checked={snapshot.paused} onChange={v => void change(api.pause(v))} />
-              <DialogButton onClick={() => showModal(<ConfirmModal
-                strTitle={t("恢复默认应用设置？", "Reset app settings?")}
-                strDescription={t("恢复全部全局应用设置（保留已有游戏方案）。", "Restore all app defaults. Profiles are kept.")}
-                bDestructiveWarning strOKButtonText={t("确认", "Confirm")} strCancelButtonText={t("取消", "Cancel")}
-                onOK={() => void change(api.resetAppSettings())} />)}>
-                {t("恢复默认应用设置", "Reset app settings")}
+        <Focusable flow-children="row" className="df-grid df-cards">
+          <Focusable flow-children="column" className="df-col">
+            <AppSettingsPanel {...props} state={snapshot} save={save} jump={() => setTab(1)} />
+          </Focusable>
+          <Focusable flow-children="column" className="df-col">
+            <section>
+              <h2>{t("硬件输出与灯条", "Hardware & Lightbar")}</h2>
+              <ModeSelector state={snapshot} change={change} />
+              <Choice label={t("灯条颜色", "Lightbar")} value={typeof light === "string" ? light : undefined} fallback={t("自定义 RGB", "Custom RGB")}
+                options={{
+                  BatteryGradient: t("跟随电量", "Battery"), Blue: t("蓝", "Blue"), Emerald: t("绿", "Emerald"),
+                  Purple: t("紫", "Purple"), Red: t("红", "Red"), Off: t("关闭", "Off"),
+                }}
+                onChange={lightbar_mode => void change(api.profilePatch({ lightbar_mode: lightbar_mode as Profile["lightbar_mode"] }, profile.id))} />
+              <UsbPolling />
+              <Levels {...props} state={snapshot} />
+              <Switch label={t("硬件静音 · 橙灯联动", "Hardware Mute · LED")} checked={snapshot.muted}
+                onChange={muted => void change(api.mute(muted, snapshot.mute_target))} />
+              <DialogButton onClick={() => setCompatOpen(v => !v)}>
+                {compatOpen ? t("▾ 收起兼容与进阶", "▾ Hide Advanced") : t("▸ 兼容与进阶（极少用到）", "▸ Advanced & Compat")}
               </DialogButton>
-            </>}
-          </section>
-        </div>
+              {compatOpen && <>
+                <Isolation state={snapshot} change={change} />
+                <EdgeToggle {...props} />
+                <Switch label={t("暂停映射输出", "Pause mapping")} checked={snapshot.paused} onChange={v => void change(api.pause(v))} />
+                <DialogButton onClick={() => showModal(<ConfirmModal
+                  strTitle={t("恢复默认应用设置？", "Reset app settings?")}
+                  strDescription={t("恢复全部全局应用设置（保留已有游戏方案）。", "Restore all app defaults. Profiles are kept.")}
+                  bDestructiveWarning strOKButtonText={t("确认", "Confirm")} strCancelButtonText={t("取消", "Cancel")}
+                  onOK={() => void change(api.resetAppSettings())} />)}>
+                  {t("恢复默认应用设置", "Reset app settings")}
+                </DialogButton>
+              </>}
+            </section>
+          </Focusable>
+        </Focusable>
         <section className="df-quickbar">
           <h2>
             {t("快捷硬件脉冲自检", "Quick Hardware Self-Test")}
             <small>{snapshot.transport === "usb" ? "USB" : snapshot.transport === "bluetooth" ? "BT 4ch" : t("未连接", "Offline")} · {snapshot.polling.hz} Hz · p50 {snapshot.polling.p50_us} μs</small>
           </h2>
-          <div className="df-test-row">
+          <Focusable flow-children="row" className="df-test-row">
             <DialogButton onClick={() => { flash("haptics_both"); void run(api.test("haptics_both")); }}>{t("双侧触觉脉冲", "Test Haptics")}</DialogButton>
             <DialogButton onClick={() => { flash("triggers"); void run(api.test("triggers")); }}>{t("扳机阻力脉冲", "Test Triggers")}</DialogButton>
             <DialogButton onClick={() => { flash("speaker"); void run(api.chime()); }}>{t("扬声器测试音", "Test Speaker")}</DialogButton>
-          </div>
+          </Focusable>
         </section>
       </>;
       case 1: return <LiveTriggers {...props} state={snapshot} />;

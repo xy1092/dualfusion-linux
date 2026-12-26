@@ -1,4 +1,4 @@
-import { DialogBody, DialogButton, DialogHeader, ModalRoot, showModal } from "@decky/ui";
+import { DialogBody, DialogButton, DialogHeader, Focusable, ModalRoot, showModal } from "@decky/ui";
 import { useState } from "react";
 import { api, notify, run, useLive, type Snapshot } from "../bridge";
 import { langContext, useT } from "../i18n";
@@ -20,52 +20,56 @@ export function Diagnostics({ state, onTest }: {
   const error = [debug, health, system].map(r => r.error ||
     (r.value?.status === "error" ? r.value.message : "")).find(Boolean);
 
-  return <div className="df-grid df-cards">
-    <section className="df-diagnostics">
-      <h2>{t("硬件脉冲与轮询", "Pulse Self-Test")}</h2>
-      <div className="df-test-row">
-        <DialogButton onClick={() => { onTest?.("haptics_both"); void run(api.test("haptics_both")); }}>{t("双侧触觉", "Haptics")}</DialogButton>
-        <DialogButton onClick={() => { onTest?.("triggers"); void run(api.test("triggers")); }}>{t("扳机脉冲", "Triggers")}</DialogButton>
-        <DialogButton onClick={() => { onTest?.("speaker"); void run(api.chime()); }}>{t("扬声器音", "Speaker")}</DialogButton>
-      </div>
-      {error && <small role="alert">{error}</small>}
-      <div className="df-metrics">
-        <div><strong>{polling.hz} Hz</strong> · p50 {polling.p50_us} μs · p99 {polling.p99_us} μs</div>
-        <div>{t("轮盘叠加服务 · ", "Overlay · ")}{status?.overlay ?? t("未知", "unknown")}</div>
-        <div className="df-link">{t("蓝牙 4ch · ", "BT 4ch · ")}{bt?.opus_version ?? "—"}</div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 3 }}>
-          <span>0x31 {t("状态", "State")} {bt?.packets_31 ?? "—"}</span>
-          <span>0x32 {t("触觉", "Haptic")} {bt?.packets_32 ?? "—"}</span>
-          <span>0x36 {t("音频", "Audio")} {bt?.packets_36 ?? "—"}</span>
-          <span>0xD4 {t("麦", "Mic")} {bt?.mic_packets ?? "—"}</span>
+  return <Focusable flow-children="row" className="df-grid df-cards">
+    <Focusable flow-children="column" className="df-col">
+      <section className="df-diagnostics">
+        <h2>{t("硬件脉冲与轮询", "Pulse Self-Test")}</h2>
+        <Focusable flow-children="row" className="df-test-row">
+          <DialogButton onClick={() => { onTest?.("haptics_both"); void run(api.test("haptics_both")); }}>{t("双侧触觉", "Haptics")}</DialogButton>
+          <DialogButton onClick={() => { onTest?.("triggers"); void run(api.test("triggers")); }}>{t("扳机脉冲", "Triggers")}</DialogButton>
+          <DialogButton onClick={() => { onTest?.("speaker"); void run(api.chime()); }}>{t("扬声器音", "Speaker")}</DialogButton>
+        </Focusable>
+        {error && <small role="alert">{error}</small>}
+        <div className="df-metrics">
+          <div><strong>{polling.hz} Hz</strong> · p50 {polling.p50_us} μs · p99 {polling.p99_us} μs</div>
+          <div>{t("轮盘叠加服务 · ", "Overlay · ")}{status?.overlay ?? t("未知", "unknown")}</div>
+          <div className="df-link">{t("蓝牙 4ch · ", "BT 4ch · ")}{bt?.opus_version ?? "—"}</div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 3 }}>
+            <span>0x31 {t("状态", "State")} {bt?.packets_31 ?? "—"}</span>
+            <span>0x32 {t("触觉", "Haptic")} {bt?.packets_32 ?? "—"}</span>
+            <span>0x36 {t("音频", "Audio")} {bt?.packets_36 ?? "—"}</span>
+            <span>0xD4 {t("麦", "Mic")} {bt?.mic_packets ?? "—"}</span>
+          </div>
+          <div>{t("写入错误 · ", "Write errors · ")}{bt?.write_errors ?? "—"}</div>
+          {status?.warnings.map(warning => <div key={warning} style={{ color: "#FDBA74" }}>{warning}</div>)}
         </div>
-        <div>{t("写入错误 · ", "Write errors · ")}{bt?.write_errors ?? "—"}</div>
-        {status?.warnings.map(warning => <div key={warning} style={{ color: "#FDBA74" }}>{warning}</div>)}
-      </div>
-    </section>
-    <section className="df-diagnostics">
-      <h2>{t("系统健康与诊断", "System Health")}</h2>
-      <UsbPolling detail />
-      {checks && <>
-        <h4>{t("通道检查 · v", "Checks · v")}{checks.version}</h4>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5 }}>
-          <Check label="uhid" ok={checks.uhid_accessible} />
-          <Check label="uinput" ok={checks.uinput_accessible} />
-          <Check label={`hidraw · ${checks.hidraw_count}`} ok={checks.hidraw_count > 0} />
-          <Check label="PipeWire" ok={checks.pipewire_online} />
-          <Check label="acl-helper" ok={checks.acl_helper_present} />
-          <Check label="jspoll" ok={checks.jspoll_ready} />
-          <Check label={t("USB 音频", "USB sink")} ok={checks.usb_sink_ready} />
-        </div>
-      </>}
-      <DialogButton onClick={() => {
-        const LangProvider = langContext().Provider;
-        showModal(<LangProvider value={english}><DiagnosticsModal /></LangProvider>);
-      }}>
-        {t("查看 / 复制诊断报告与日志", "View / Copy Report & Logs")}
-      </DialogButton>
-    </section>
-  </div>;
+      </section>
+    </Focusable>
+    <Focusable flow-children="column" className="df-col">
+      <section className="df-diagnostics">
+        <h2>{t("系统健康与诊断", "System Health")}</h2>
+        <UsbPolling detail />
+        {checks && <>
+          <h4>{t("通道检查 · v", "Checks · v")}{checks.version}</h4>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5 }}>
+            <Check label="uhid" ok={checks.uhid_accessible} />
+            <Check label="uinput" ok={checks.uinput_accessible} />
+            <Check label={`hidraw · ${checks.hidraw_count}`} ok={checks.hidraw_count > 0} />
+            <Check label="PipeWire" ok={checks.pipewire_online} />
+            <Check label="acl-helper" ok={checks.acl_helper_present} />
+            <Check label="jspoll" ok={checks.jspoll_ready} />
+            <Check label={t("USB 音频", "USB sink")} ok={checks.usb_sink_ready} />
+          </div>
+        </>}
+        <DialogButton onClick={() => {
+          const LangProvider = langContext().Provider;
+          showModal(<LangProvider value={english}><DiagnosticsModal /></LangProvider>);
+        }}>
+          {t("查看 / 复制诊断报告与日志", "View / Copy Report & Logs")}
+        </DialogButton>
+      </section>
+    </Focusable>
+  </Focusable>;
 }
 
 function Check({ label, ok }: { label: string; ok: boolean }) {
@@ -112,7 +116,7 @@ function Report() {
     <pre style={{ userSelect: "text", whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 14, lineHeight: 1.4 }}>
       {lines.slice(page * size, (page + 1) * size).join("\n")}
     </pre>
-    <div style={row}>
+    <Focusable flow-children="row" style={row}>
       <DialogButton onClick={async () => {
         try {
           await navigator.clipboard.writeText(content);
@@ -123,7 +127,7 @@ function Report() {
       }}>{t("复制报告", "Copy report")}</DialogButton>
       <DialogButton disabled={!page} onClick={() => setPage(page - 1)}>{t("上一页", "Previous")}</DialogButton>
       <DialogButton disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>{t("下一页", "Next")}</DialogButton>
-    </div>
+    </Focusable>
   </>;
 }
 
@@ -133,10 +137,10 @@ export function DiagnosticsModal({ closeModal }: { closeModal?: () => void }) {
   return <ModalRoot closeModal={closeModal} onCancel={closeModal}>
     <DialogHeader>{t("DualFusion · 诊断", "DualFusion · Diagnostics")}</DialogHeader>
     <DialogBody>
-      <div style={row}>
+      <Focusable flow-children="row" style={row}>
         <DialogButton onClick={() => setView("log")}>{t("控制与输入日志", "Control + input")}</DialogButton>
         <DialogButton onClick={() => setView("report")}>{t("获取诊断报告", "Fetch report")}</DialogButton>
-      </div>
+      </Focusable>
       {view === "log" && <OpsLog />}
       {view === "report" && <Report />}
       <DialogButton style={{ marginTop: 12 }} onClick={closeModal}>{t("关闭", "Close")}</DialogButton>

@@ -55,12 +55,16 @@ system_targets
 if (( no_sudo )); then
     echo 'Skipping system changes. Only if you manually installed these files:'
     udev_step systemctl disable --now "$socket"
+    udev_step systemctl disable --now "$oc_service"
     for path in "${system_paths[@]}"; do manual_removal "$path"; done
+    udev_step rm -rf -- "$kmod_dir"
     udev_step rmdir -- "$helper_dir" "${helper_dir%/*}"
     udev_step systemctl daemon-reload
     reload_rules
 else
     if owned "$system_dir/$socket"; then udev_step systemctl disable --now "$socket"; fi
+    if owned "$system_dir/$oc_service"; then udev_step systemctl disable --now "$oc_service" || :; fi
+    if [[ -d $kmod_dir ]]; then udev_step rm -rf -- "$kmod_dir"; fi
     for path in "${system_paths[@]}"; do
         if owned "$path"; then
             udev_step rm -f -- "$path"
@@ -77,6 +81,7 @@ else
     udev_step systemctl daemon-reload
 fi
 for name in "$helper" "${system_units[@]}"; do remove_file "$scripts/$name"; done
+for name in "${kmod_files[@]}"; do remove_file "$scripts/kmod/$name"; done
 for name in "${script_files[@]}"; do remove_file "$scripts/$name"; done
-run rmdir -- "$scripts" "$receipts" 2>/dev/null || :
+run rmdir -- "$scripts/kmod" "$scripts" "$receipts" 2>/dev/null || :
 echo 'Profiles and other user data are preserved. Reconnect the controller and reload Decky.'

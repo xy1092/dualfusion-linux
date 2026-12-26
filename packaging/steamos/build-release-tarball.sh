@@ -56,16 +56,17 @@ for file in "${binaries[@]}" "$helper"; do install -Dm755 -- "$bin_dir/$file" "$
 for file in "${plugin_files[@]}"; do install -Dm644 -- "$decky_dir/$file" "$bundle/decky/$file"; done
 for file in "${units[@]}"; do install -Dm644 -- "$base/systemd/$file" "$bundle/systemd/$file"; done
 install -Dm644 -- "$base/wireplumber/$wireplumber_rule" "$bundle/wireplumber/$wireplumber_rule"
+for file in "${kmod_files[@]}"; do install -Dm644 -- "$kmod_src/$file" "$bundle/kmod/$file"; done
 for file in "${system_units[@]}"; do install -Dm644 -- "$base/systemd-system/$file" "$bundle/systemd-system/$file"; done
 install -m644 -- "$base/$rule" "$guide" "$bundle/"
-install -m755 -- "$base/common.sh" "$base/install-steamos.sh" "$base/uninstall-steamos.sh" "$bundle/"
+install -m755 -- "$base/common.sh" "$base/install-steamos.sh" "$base/install-oc-kmod.sh" "$base/uninstall-steamos.sh" "$bundle/"
 if (( test_bundle )); then
     echo 'WARNING: test-only bundle, not a SteamOS release.' >&2
     printf '%s\n' 'Not for distribution' > "$bundle/TEST-ONLY"
 fi
 (
     cd -- "$bundle"
-    sha256sum -- bin/* decky/*.{py,json} decky/dist/index.js systemd/*.service systemd-system/* wireplumber/*.conf ./*.sh ./*.rules ./*.md > SHA256SUMS
+    sha256sum -- bin/* decky/*.{py,json} decky/dist/index.js kmod/* systemd/*.service systemd-system/* wireplumber/*.conf ./*.sh ./*.rules ./*.md > SHA256SUMS
 )
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@${SOURCE_DATE_EPOCH:-0}" \
     -C "$work" -czf "$work/archive.tar.gz" "$name"

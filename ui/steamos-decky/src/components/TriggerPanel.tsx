@@ -1,4 +1,4 @@
-import { DialogButton } from "@decky/ui";
+import { DialogButton, Focusable } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { api, type Axes, type Effect, type Profile, type Scope, type StoredEffect } from "../bridge";
 import { useT } from "../i18n";
@@ -163,7 +163,7 @@ export function TriggerPanel({ profile, global, change, axes }: ProfileProps & {
   }
 
   return <>
-    <div className="df-grid df-cards">
+    <Focusable flow-children="row" className="df-grid df-cards">
       {(["left", "right"] as const).map(side => {
         const l2 = side === "left";
         const key = l2 ? "l2_trigger" : "r2_trigger";
@@ -174,30 +174,38 @@ export function TriggerPanel({ profile, global, change, axes }: ProfileProps & {
           ? { sync, left: value, right: value } : { ...current, [side]: value });
         const toggle = (field: "hair_trigger" | "rapid_trigger", enabled: boolean) =>
           void change(api.profilePatch({ [key]: { [field]: enabled ? shortTravel : null } }, profile.id));
-        return <section key={side}>
-          <h2>{l2 ? "L2" : "R2"} <small>{sync ? t("左右同步", "Synced") : t("独立设置", "Independent")}</small></h2>
-          <CurveGraph kind="trigger" effect={effect} input={axes && (l2 ? axes.l2 : axes.r2) / 255} />
-          <Choice label={t("阻力效果", "Effect")} options={effectLabels} value={name} fallback={t("自定义效果", "Custom effect")}
-            onChange={value => update(presets[value])} />
-          {effect !== "Off" && <div className="df-grid df-params">{parameters(effect, update, t)}</div>}
-          <div className="df-grid">
-            <Switch label={t("短行程", "Hair")} checked={profile[key].hair_trigger != null}
-              onChange={v => toggle("hair_trigger", v)} />
-            <Switch label={t("连发 RT", "Rapid RT")} checked={profile[key].rapid_trigger != null}
-              onChange={v => toggle("rapid_trigger", v)} />
-          </div>
-        </section>;
+        return <Focusable key={side} flow-children="column" className="df-col">
+          <section>
+            <h2>{l2 ? "L2" : "R2"} <small>{sync ? t("左右同步", "Synced") : t("独立设置", "Independent")}</small></h2>
+            <CurveGraph kind="trigger" effect={effect} input={axes && (l2 ? axes.l2 : axes.r2) / 255} />
+            <Choice label={t("阻力效果", "Effect")} options={effectLabels} value={name} fallback={t("自定义效果", "Custom effect")}
+              onChange={value => update(presets[value])} />
+            {effect !== "Off" && <div className="df-params">{parameters(effect, update, t)}</div>}
+            <Focusable flow-children="row" className="df-grid">
+              <Switch label={t("短行程", "Hair")} checked={profile[key].hair_trigger != null}
+                onChange={v => toggle("hair_trigger", v)} />
+              <Switch label={t("连发 RT", "Rapid RT")} checked={profile[key].rapid_trigger != null}
+                onChange={v => toggle("rapid_trigger", v)} />
+            </Focusable>
+          </section>
+        </Focusable>;
       })}
-    </div>
+    </Focusable>
     <section className="df-deck">
-      <Switch label={t("L2 / R2 同步", "L2 / R2 Sync")} checked={sync} onChange={sync => setDraft({ ...current, sync })} />
-      <NativeTriggerToggle profile={profile} change={change} />
-      <Choice label={t("生效范围", "Scope")} options={{ profile: t("当前方案", "Profile"), global: t("全局覆盖", "Global") }} value={scope} onChange={setScope} />
-      <DialogButton className="df-primary" onClick={apply}>{t("应用扳机效果", "Apply Effects")}{draft && " *"}</DialogButton>
-      <DialogButton disabled={!global} onClick={async () => {
-        if (await change(api.clearGlobalTriggers(), t("已清除全局覆盖", "Global override cleared"))) setScope("profile");
-      }}>{global ? t("清除全局扳机覆盖", "Clear active global override") : t("无全局覆盖", "No global override")}</DialogButton>
-      <DialogButton onClick={() => void change(api.test("triggers"))}>{t("测试扳机脉冲", "Test Trigger Pulse")}</DialogButton>
+      <Focusable flow-children="row" className="df-grid">
+        <Switch label={t("L2 / R2 同步", "L2 / R2 Sync")} checked={sync} onChange={sync => setDraft({ ...current, sync })} />
+        <NativeTriggerToggle profile={profile} change={change} />
+      </Focusable>
+      <Focusable flow-children="row" className="df-grid">
+        <Choice label={t("生效范围", "Scope")} options={{ profile: t("当前方案", "Profile"), global: t("全局覆盖", "Global") }} value={scope} onChange={setScope} />
+        <DialogButton className="df-primary" onClick={apply}>{t("应用扳机效果", "Apply Effects")}{draft && " *"}</DialogButton>
+      </Focusable>
+      <Focusable flow-children="row" className="df-grid">
+        <DialogButton disabled={!global} onClick={async () => {
+          if (await change(api.clearGlobalTriggers(), t("已清除全局覆盖", "Global override cleared"))) setScope("profile");
+        }}>{global ? t("清除全局扳机覆盖", "Clear active global override") : t("无全局覆盖", "No global override")}</DialogButton>
+        <DialogButton onClick={() => void change(api.test("triggers"))}>{t("测试扳机脉冲", "Test Trigger Pulse")}</DialogButton>
+      </Focusable>
     </section>
   </>;
 }
