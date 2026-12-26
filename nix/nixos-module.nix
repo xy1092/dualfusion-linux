@@ -78,6 +78,11 @@ in
       default = true;
       description = "Enable RTKit for real-time scheduling.";
     };
+    preventAudioHijack = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Lower WirePlumber priority of DualSense/Edge USB audio nodes so plugging in the controller does not hijack default speakers or microphone.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -103,6 +108,11 @@ in
     ]
     ++ lib.optional useUsbOc "dualfusion_usb_oc";
     security.rtkit.enable = lib.mkIf cfg.enableRtkit true;
+    environment.etc."wireplumber/wireplumber.conf.d/51-dualfusion-dualsense-audio.conf" =
+      lib.mkIf cfg.preventAudioHijack
+        {
+          source = ../packaging/steamos/wireplumber/51-dualfusion-dualsense-audio.conf;
+        };
     services.udev.packages = [ rules ];
     security.wrappers.dualfusion-poll-helper = lib.mkIf cfg.enableRuntimeOverclockHelper {
       source = "${cfg.package}/libexec/dualfusion-poll-helper";

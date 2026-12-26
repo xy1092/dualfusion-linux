@@ -34,6 +34,7 @@ done
 for name in "${units[@]}"; do
     add_file "$base/systemd/$name" "$prefix/.config/systemd/user/$name" 0644
 done
+add_file "$base/wireplumber/$wireplumber_rule" "$wireplumber_dir/$wireplumber_rule" 0644
 for name in "${script_files[@]}"; do
     mode=0755
     if [[ $name == "$rule" ]]; then mode=0644; fi
@@ -140,4 +141,5 @@ if (( no_systemd )); then echo 'Skipping session changes. User service commands:
 user_systemctl daemon-reload
 if (( upgrade )); then user_systemctl try-restart "${units[@]}"; fi
 user_systemctl enable --now "${units[@]}"
+user_systemctl try-restart wireplumber.service || :
 echo 'Reconnect the controller and reload Decky.'

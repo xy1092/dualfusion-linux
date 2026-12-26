@@ -1,4 +1,6 @@
 // Both surfaces can be mounted at once. Keep Steam's other dialogs untouched.
+// Valve's SteamOS CSS targets button.<hash>.DialogButton (0,2,1) with min-width:160px,
+// padding:10px 24px, box-sizing:content-box — match button.DialogButton explicitly to win cleanly.
 export const styles = `
 .df {
   --gold: #DDB898;
@@ -10,44 +12,47 @@ export const styles = `
   --card-bg: #1e222ed4;
   --panel-blur: 22px;
   --drawer-font: 13.5px;
-  --qam-font: 13.5px;
+  --qam-font: 13px;
   --muted: #9BA3B4;
   --line: #ffffff14;
-  --gap: 10px;
+  --gap: 9px;
   background: #141720;
   color: #F5F3F0;
   font-variant-numeric: tabular-nums;
   line-height: 1.32;
 }
-.df, .df * { box-sizing: border-box; }
-.df small { display: block; color: var(--muted); font-size: .84em; overflow-wrap: anywhere; }
+.df, .df *, .df button.DialogButton { box-sizing: border-box !important; }
+.df small { display: block; color: var(--muted); font-size: .82em; overflow-wrap: anywhere; }
 .df [role=alert] { color: #FFB180; }
-.df button, .df .df-switch {
-  width: 100%; min-width: 0; min-height: 38px; margin: 0; padding: 7px 12px;
-  font: inherit; font-weight: 550; line-height: 1.35; white-space: normal;
+.df button, .df button.DialogButton, .df button.DialogButton:enabled, .df button.DialogButton:disabled, .df .df-switch {
+  width: 100%; min-width: 0 !important; max-width: 100%; min-height: 36px; margin: 0 !important; padding: 6px 10px;
+  font: inherit; font-weight: 550; line-height: 1.3; white-space: normal;
   background: #ffffff0c; border: 1px solid #ffffff1a; border-radius: 10px;
-  color: inherit; box-shadow: none; text-transform: none; letter-spacing: normal;
+  color: #F5F3F0; box-shadow: none; text-transform: none; letter-spacing: normal;
   transition: border-color .14s, background-color .14s, box-shadow .14s;
 }
-.df button:disabled { opacity: .44; }
-.df button:not(:disabled):hover { background: #ffffff16; }
-.df button:focus, .df .gpfocus, .df button:focus-visible,
+.df button:disabled, .df button.DialogButton:disabled { opacity: .44; }
+.df button:not(:disabled):hover, .df button.DialogButton:enabled:hover { background: #ffffff18; color: #F5F3F0; }
+.df button:focus, .df button.DialogButton.gpfocus, .df .gpfocus, .df button:focus-visible,
 .df select:focus, .df select:focus-visible,
 .df input:focus, .df input:focus-visible {
-  outline: 2px solid #FFF0DC; outline-offset: 2px;
-  box-shadow: 0 0 0 4px var(--gold-mid); z-index: 2;
+  outline: 2px solid #FFF0DC !important; outline-offset: 1px;
+  box-shadow: 0 0 0 3px var(--gold-mid) !important; z-index: 2;
 }
 .df [data-adjusting=true], .df .slider:has([data-adjusting=true]) {
   outline: 2px dashed var(--gold) !important; outline-offset: 3px;
   background: var(--gold-soft); border-radius: 10px;
   box-shadow: 0 0 0 5px var(--gold-mid);
 }
-.df button.df-primary, .df button.df-active {
+.df button.df-primary, .df button.DialogButton.df-primary, .df button.DialogButton.df-primary:enabled,
+.df button.df-active, .df button.DialogButton.df-active, .df button.DialogButton.df-active:enabled {
   background: var(--gold); color: var(--gold-ink); border-color: var(--gold); font-weight: 700;
 }
-.df .df-switch { display: flex; justify-content: space-between; align-items: center; gap: 9px; text-align: left; }
+.df .df-switch, .df button.DialogButton.df-switch, .df button.DialogButton.df-switch:enabled {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left;
+}
 .df-switch span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.df-switch svg { flex: none; width: 17px; height: 17px; color: var(--gold); }
+.df-switch svg { flex: none; width: 16px; height: 16px; color: var(--gold); }
 .df-switch small { white-space: pre-line; margin-top: 2px; font-size: .78em; }
 .df-switch i {
   display: block; flex: none; width: 32px; padding: 2.5px; border-radius: 99px; background: #4A505E;
@@ -60,64 +65,77 @@ export const styles = `
 .df-grid, .df-choice, .df-deck, .df-modes, .df-drawer-jumps {
   display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--gap);
 }
-.df-choice { align-items: center; min-height: 38px; grid-template-columns: minmax(74px, 1fr) minmax(0, 1.55fr); gap: 8px; }
+.df-choice { align-items: center; min-height: 36px; grid-template-columns: minmax(72px, 1fr) minmax(0, 1.55fr); gap: 8px; }
 .df-choice > * { min-width: 0; overflow-wrap: anywhere; }
 .df-slider { min-width: 0; align-self: stretch; }
 .df-slider > div { margin: 0; padding: 4px 2px; min-height: 36px; font-size: inherit; }
-.df-header { display: grid; align-items: center; grid-template-columns: 31% 1fr; gap: var(--gap); }
-.df-header svg { width: 100%; }
-.df-charge { color: var(--muted); font-size: .9em; margin-top: 2px; }
-.df-link { color: var(--gold); margin-top: 2px; }
-.df-pills { display: flex; gap: 7px; grid-column: 1/-1; }
+.df-header { display: grid; align-items: center; grid-template-columns: 32% 1fr; gap: 8px; }
+.df-header svg { width: 100%; display: block; }
+.df-charge { color: var(--muted); font-size: .88em; margin-top: 2px; }
+.df-link { color: var(--gold); font-size: .92em; margin-top: 2px; }
+.df-pills { display: flex; gap: 6px; grid-column: 1/-1; min-width: 0; }
 .df-pills span {
-  background: #ffffff10; padding: 4px 10px; border-radius: 99px; color: #D5D7E0;
-  font-size: .86em; white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
+  flex: 1; min-width: 0;
+  background: #ffffff10; padding: 3px 8px; border-radius: 99px; color: #D5D7E0;
+  font-size: .8em; white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
 }
-.df-pills span:first-child { flex: none; max-width: 50%; }
-.df-modes { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
-.df-modes button {
+.df-modes { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+.df .df-modes button, .df .df-modes button.DialogButton, .df .df-modes button.DialogButton:enabled {
   display: flex; flex-direction: row; align-items: center; justify-content: center;
-  gap: 7px; padding: 8px 8px; font-size: 13.5px; min-height: 40px;
+  gap: 6px; padding: 7px 6px; font-size: 12.5px; min-height: 36px; white-space: nowrap;
 }
 .df-modes i { display: block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
-.df-qam-block { display: flex; flex-direction: column; gap: 6px; }
+.df-qam-block { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .df-qam-label { font-size: 11.5px; color: var(--muted); letter-spacing: .02em; }
-.df-qam-triggers { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; }
-.df-qam-triggers button { min-height: 34px; padding: 4px 2px; font-size: 12.5px; border-radius: 9px; }
-.df-qam-lights, .df-accent-row { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 5px; }
-.df-accent-row { grid-template-columns: repeat(5,minmax(0,1fr)); }
-.df-qam-lights button, .df-accent-row button {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  min-height: 44px; padding: 5px 2px; font-size: 11px; border-radius: 9px;
+.df-qam-triggers { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; }
+.df .df-qam-triggers button, .df .df-qam-triggers button.DialogButton, .df .df-qam-triggers button.DialogButton:enabled {
+  min-height: 32px; padding: 4px 2px; font-size: 11.5px; border-radius: 8px; white-space: nowrap;
 }
-.df-qam-lights i, .df-accent-row i { display: block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid #ffffff30; }
-.df-qam-lights button.df-light-active, .df-accent-row button.df-light-active { border-color: var(--gold); background: var(--gold-soft); color: #FFF0DC; }
+.df-qam-lights, .df-accent-row { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 4px; }
+.df-accent-row { grid-template-columns: repeat(5,minmax(0,1fr)); gap: 5px; }
+.df .df-qam-lights button, .df .df-qam-lights button.DialogButton, .df .df-qam-lights button.DialogButton:enabled,
+.df .df-accent-row button, .df .df-accent-row button.DialogButton, .df .df-accent-row button.DialogButton:enabled {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  min-height: 40px; padding: 4px 1px; font-size: 10.5px; border-radius: 8px; white-space: nowrap;
+}
+.df-qam-lights i, .df-accent-row i { display: block; width: 11px; height: 11px; border-radius: 50%; border: 1px solid #ffffff30; flex: none; }
+.df .df-qam-lights button.df-light-active, .df .df-qam-lights button.DialogButton.df-light-active,
+.df .df-accent-row button.df-light-active, .df .df-accent-row button.DialogButton.df-light-active {
+  border-color: var(--gold); background: var(--gold-soft); color: #FFF0DC;
+}
 
-/* Unified full-height right-edge SteamOS sidebar (360px) -> smoothly widens into 676px drawer. */
+/* Unified right-edge SteamOS QAM sidebar (adapts cleanly to real ~268px Decky width and 360px preview). */
 .df-qam {
-  --gap: 10px;
-  display: flex; flex-direction: column; gap: 11px; font-size: var(--qam-font);
-  padding: 14px 14px; width: 100%; max-width: 360px; min-height: 100%; margin: auto;
+  --gap: 8px;
+  display: flex; flex-direction: column; gap: 9px; font-size: var(--qam-font);
+  padding: 8px 6px 10px; width: 100%; max-width: 360px; min-height: 100%; margin: 0 auto;
+  overflow-x: hidden;
   background: var(--panel-bg);
   backdrop-filter: blur(var(--panel-blur)) saturate(1.18);
 }
 .df-qam-card {
-  display: flex; flex-direction: column; gap: 11px;
-  padding: 13px 13px; border-radius: 14px;
+  display: flex; flex-direction: column; gap: 9px; min-width: 0;
+  padding: 10px 10px; border-radius: 12px;
   border: 1px solid var(--line); background: var(--card-bg);
 }
-.df-qam-switches { display: flex; flex-direction: column; gap: 8px; }
-.df-qam-switches .df-switch { min-height: 44px; padding: 8px 11px; border-radius: 11px; background: #151923d9; }
-.df-qam-entry { gap: 8px; }
-.df-qam button.df-primary { min-height: 44px; font-size: 14.5px; }
-.df-drawer-jumps { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
-.df-drawer-jumps button { min-height: 36px; padding: 5px 2px; font-size: 13px; border-radius: 10px; }
+.df-qam-switches { display: flex; flex-direction: column; gap: 7px; }
+.df .df-qam-switches .df-switch, .df .df-qam-switches button.DialogButton.df-switch {
+  min-height: 40px; padding: 7px 9px; border-radius: 10px; background: #151923d9;
+}
+.df-qam-entry { gap: 7px; }
+.df-qam button.df-primary, .df-qam button.DialogButton.df-primary { min-height: 40px; font-size: 13.5px; }
+.df-drawer-jumps { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
+.df .df-drawer-jumps button, .df .df-drawer-jumps button.DialogButton, .df .df-drawer-jumps button.DialogButton:enabled {
+  min-height: 34px; padding: 4px 2px; font-size: 12px; border-radius: 9px; white-space: nowrap;
+}
 
 /* Unified full-height edge-to-edge right-docked SteamOS drawer (exact continuation of QAM sidebar). */
-.df-modal {
+.df-modal, .df-modal .ModalPosition_Content, .df-modal .DialogContent {
   width: 100vw !important; height: 100vh !important; max-width: none !important; max-height: none !important;
   padding: 0 !important; margin: 0 !important; background: transparent !important;
+  box-shadow: none !important; border: none !important;
 }
+.df-modal .ModalPosition_TopBar, .df-modal .ModalPosition_Dismiss { display: none !important; }
 .df-backdrop {
   position: fixed; inset: 0; width: 100%; height: 100%; box-sizing: border-box;
   display: flex; justify-content: flex-end; align-items: stretch;
@@ -125,9 +143,9 @@ export const styles = `
   background: linear-gradient(90deg, #07090e0c 0%, #07090e44 46%, #07090e82 100%);
 }
 .df-drawer {
-  flex: none; width: min(676px, 54vw); height: 100%;
-  display: flex; flex-direction: column; gap: 12px;
-  padding: 16px 20px 14px; border-radius: 0;
+  flex: none; width: min(676px, 56vw); height: 100%;
+  display: flex; flex-direction: column; gap: 11px;
+  padding: 15px 18px 13px; border-radius: 0;
   font-size: var(--drawer-font);
   background: var(--panel-bg);
   border-left: 1px solid #ffffff22;
@@ -138,7 +156,7 @@ export const styles = `
 @keyframes df-expand-in { from { transform: translateX(24px); opacity: .82; } }
 .df-drawer-top {
   display: flex; align-items: center; gap: 6px;
-  padding-bottom: 11px; border-bottom: 1px solid var(--line);
+  padding-bottom: 10px; border-bottom: 1px solid var(--line);
 }
 .df-drawer-top .df-bumper {
   flex: none; width: auto; min-height: 30px; padding: 3px 9px;
@@ -162,14 +180,14 @@ export const styles = `
   border: 1px solid var(--gold-border); border-radius: 9px; padding: 7px 11px;
 }
 .df-drawer main {
-  display: flex; flex-direction: column; flex: 1 1 auto; gap: 12px;
+  display: flex; flex-direction: column; flex: 1 1 auto; gap: 11px;
   min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 2px 4px;
 }
-.df-cards { gap: 12px; align-items: stretch; }
+.df-cards { gap: 11px; align-items: stretch; }
 .df-fill { flex: 1 1 auto; }
 .df-drawer section {
-  display: flex; flex-direction: column; gap: 10px; min-width: 0;
-  padding: 15px 16px; justify-content: flex-start;
+  display: flex; flex-direction: column; gap: 9px; min-width: 0;
+  padding: 14px 15px; justify-content: flex-start;
   border-radius: 14px; border: 1px solid var(--line);
   background: var(--card-bg);
   transition: border-color .16s, box-shadow .16s;
@@ -183,7 +201,7 @@ export const styles = `
 .df-drawer h2 small { font-size: 12px; font-weight: normal; }
 .df-drawer h4 { font-size: 13px; margin-top: 4px; }
 .df-drawer .df-diagnostics { font-size: 13px; gap: 9px; }
-.df-quickbar { flex: none; padding: 12px 16px !important; gap: 9px !important; }
+.df-quickbar { flex: none; padding: 12px 15px !important; gap: 9px !important; }
 .df-stat-strip { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; }
 .df-stat-strip > div {
   display: flex; flex-direction: column; gap: 3px; padding: 8px 10px;
@@ -191,12 +209,14 @@ export const styles = `
 }
 .df-stat-strip span { font-size: 11.5px; color: var(--muted); }
 .df-stat-strip b { font: 700 14px monospace; color: #F5F3F0; }
-.df-padmap { padding: 12px 16px !important; gap: 8px !important; }
+.df-padmap { padding: 12px 15px !important; gap: 8px !important; }
 .df-padmap-locked { border-color: var(--gold) !important; box-shadow: 0 0 0 1px #ddb89844, 0 8px 24px #0005 !important; }
 .df-padmap-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 6px; border-bottom: 1px solid #ffffff0d; }
 .df-padmap-top h2 { border: none; padding: 0; margin: 0; }
 .df-padmap-top small { margin-top: 2px; font-size: 11.5px; }
-.df-lock-btn { flex: none; width: auto !important; min-height: 32px !important; padding: 5px 11px !important; font-size: 12px !important; white-space: nowrap !important; }
+.df .df-lock-btn, .df button.DialogButton.df-lock-btn {
+  flex: none; width: auto !important; min-height: 32px !important; padding: 5px 11px !important; font-size: 12px !important; white-space: nowrap !important;
+}
 .df-lock-bar { height: 4px; border-radius: 99px; background: #ffffff14; overflow: hidden; }
 .df-lock-fill { height: 100%; background: var(--gold); transition: width 40ms linear; }
 .df-lock-hint { color: var(--gold); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -210,13 +230,15 @@ export const styles = `
 .df-padmap-readout > div { display: flex; justify-content: space-between; gap: 8px; }
 .df-padmap-readout b { color: var(--gold); font-weight: 600; }
 .df-test-row { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
-.df-test-row button { padding: 7px 6px; font-size: 12.5px; }
+.df .df-test-row button, .df .df-test-row button.DialogButton, .df .df-test-row button.DialogButton:enabled {
+  padding: 7px 6px; font-size: 12.5px; white-space: nowrap;
+}
 .df-metrics {
   display: flex; flex-direction: column; gap: 5px; padding: 10px 12px;
   border-radius: 10px; background: #13161fdd; border: 1px solid #ffffff0d; overflow-wrap: anywhere;
 }
 .df-drawer .df-deck {
-  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding: 14px 16px; gap: 10px;
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding: 13px 15px; gap: 10px;
 }
 .df-deck .df-choice { grid-template-columns: minmax(72px, auto) minmax(0,1fr); }
 .df-params { font-size: 13px; }

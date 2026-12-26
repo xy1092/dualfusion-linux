@@ -31,6 +31,7 @@ init_paths() {
     helper_dir=/var/lib/dualfusion/bin
     system_dir=/etc/systemd/system
     units=(dualfusiond.service dualfusion-overlay.service)
+    wireplumber_rule=51-dualfusion-dualsense-audio.conf
     plugin_files=(plugin.json package.json main.py dist/index.js)
     rule=70-dualfusion.rules
     rule_path=/etc/udev/rules.d/$rule
@@ -53,6 +54,7 @@ require_payload() {
     for name in "${units[@]}"; do
         [[ -s $base/systemd/$name ]] || die "Missing unit: $name"
     done
+    [[ -s $base/wireplumber/$wireplumber_rule ]] || die "Missing WirePlumber rule: $wireplumber_rule"
     for name in "${script_files[@]}"; do
         [[ -f $base/$name && -s $base/$name ]] || die "Missing $name"
     done
@@ -110,6 +112,7 @@ parse_home_options() {
     fi
 
     plugin=$prefix/homebrew/plugins/DualFusion
+    wireplumber_dir=$prefix/.config/wireplumber/wireplumber.conf.d
     receipts=$prefix/.local/share/dualfusion-steamos
     scripts=$receipts/scripts
     [[ ! -L $scripts ]] || die 'Invalid scripts directory'
@@ -120,7 +123,7 @@ parse_home_options() {
     [[ ! -L $receipts && ! -L $receipts/$rule ]] || die 'Invalid receipt directory or rule receipt'
     if (( sandbox )); then
         local dir
-        for dir in "$prefix/.local/bin" "$prefix/.config/systemd/user" "$receipts" "$scripts" "$plugin/dist"; do
+        for dir in "$prefix/.local/bin" "$prefix/.config/systemd/user" "$wireplumber_dir" "$receipts" "$scripts" "$plugin/dist"; do
             [[ $(realpath -m -- "$dir") == "$prefix/"* ]] || die "Path escapes prefix: $dir"
         done
     fi

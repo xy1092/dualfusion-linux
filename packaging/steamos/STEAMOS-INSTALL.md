@@ -13,7 +13,7 @@ bash bootstrap.sh --archive dualfusion-steamos-x86_64.tar.gz
 
 也可用 `bash bootstrap.sh --version TAG` 下载指定版本。两种模式默认都要求外部摘要；只有显式 `--allow-unverified` 才允许缺失，错误摘要仍会中止。解压后还会检查包内 `SHA256SUMS`。手动安装请先运行 `sha256sum -c dualfusion-steamos-x86_64.tar.gz.sha256`，解压后在包内运行 `sha256sum -c SHA256SUMS && ./install-steamos.sh`。
 
-程序在 `~/.local/bin`，用户单元在 `~/.config/systemd/user`。安装器按收据保护已修改文件，先暂存再逐文件原子替换。升级会重启已运行的用户服务；请重新连接手柄并重载 Decky。系统更新后请复查设备权限、服务和 Decky 兼容性。
+程序在 `~/.local/bin`，用户单元在 `~/.config/systemd/user`，WirePlumber 音频优先级规则在 `~/.config/wireplumber/wireplumber.conf.d/51-dualfusion-dualsense-audio.conf`（防止插入 DualSense 时抢占默认扬声器/麦克风，同时保留 USB 高清触觉与手柄扬声器路由）。安装器按收据保护已修改文件，先暂存再逐文件原子替换。升级会重启已运行的用户服务；请重新连接手柄并重载 Decky。系统更新后请复查设备权限、服务和 Decky 兼容性。
 
 - 默认检测 `~/homebrew/plugins`；可指定 `--with-decky` 或 `--without-decky`。本包不安装 Decky Loader。
 - 默认用 sudo 安装 `/etc/udev/rules.d/70-dualfusion.rules`、`/var/lib/dualfusion/bin/dualfusion-priv-helper` 和 `/etc/systemd/system/dualfusion-priv.socket`、`dualfusion-priv@.service`，重载规则并启用套接字。助手由系统按连接启动，不需关闭 SteamOS 只读保护。用户守护进程不提权。

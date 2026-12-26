@@ -28,6 +28,13 @@ done
 if (( ${#managed[@]} )); then user_systemctl disable --now "${managed[@]}"; fi
 for name in "${units[@]}"; do remove_file "$prefix/.config/systemd/user/$name"; done
 if (( ${#managed[@]} )); then user_systemctl daemon-reload; fi
+had_wp=0
+if owned "$wireplumber_dir/$wireplumber_rule"; then had_wp=1; fi
+remove_file "$wireplumber_dir/$wireplumber_rule"
+if (( had_wp )); then
+    run rmdir -- "$wireplumber_dir" "$prefix/.config/wireplumber" 2>/dev/null || :
+    user_systemctl try-restart wireplumber.service || :
+fi
 for name in "${binaries[@]}"; do
     binary=$prefix/.local/bin/$name
     unit=$prefix/.config/systemd/user/$name.service

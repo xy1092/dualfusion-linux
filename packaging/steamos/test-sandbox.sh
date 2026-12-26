@@ -75,6 +75,7 @@ verify_home() {
     for file in "${units[@]}"; do
         cmp -- "$base/systemd/$file" "$HOME/.config/systemd/user/$file"
     done
+    cmp -- "$base/wireplumber/$wireplumber_rule" "$HOME/.config/wireplumber/wireplumber.conf.d/$wireplumber_rule"
     for file in "${plugin_files[@]}"; do cmp -- "$work/decky/$file" "$plugin/$file"; done
     grep -Fxq 'ExecStart=%h/.local/bin/dualfusion-overlay --backend auto' \
         "$HOME/.config/systemd/user/dualfusion-overlay.service"
