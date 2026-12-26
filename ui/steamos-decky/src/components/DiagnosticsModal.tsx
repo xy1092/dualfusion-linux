@@ -20,11 +20,11 @@ export function Diagnostics({ state, onTest }: {
   const error = [debug, health, system].map(r => r.error ||
     (r.value?.status === "error" ? r.value.message : "")).find(Boolean);
 
-  return <Focusable flow-children="row" className="df-grid df-cards">
-    <Focusable flow-children="column" className="df-col">
+  return <Focusable flow-children="row" navEntryPreferPosition={2} className="df-grid df-cards">
+    <Focusable flow-children="column" navEntryPreferPosition={3} className="df-col">
       <section className="df-diagnostics">
         <h2>{t("硬件脉冲与轮询", "Pulse Self-Test")}</h2>
-        <Focusable flow-children="row" className="df-test-row">
+        <Focusable flow-children="row" navEntryPreferPosition={2} className="df-test-row">
           <DialogButton onClick={() => { onTest?.("haptics_both"); void run(api.test("haptics_both")); }}>{t("双侧触觉", "Haptics")}</DialogButton>
           <DialogButton onClick={() => { onTest?.("triggers"); void run(api.test("triggers")); }}>{t("扳机脉冲", "Triggers")}</DialogButton>
           <DialogButton onClick={() => { onTest?.("speaker"); void run(api.chime()); }}>{t("扬声器音", "Speaker")}</DialogButton>
@@ -45,7 +45,7 @@ export function Diagnostics({ state, onTest }: {
         </div>
       </section>
     </Focusable>
-    <Focusable flow-children="column" className="df-col">
+    <Focusable flow-children="column" navEntryPreferPosition={3} className="df-col">
       <section className="df-diagnostics">
         <h2>{t("系统健康与诊断", "System Health")}</h2>
         <UsbPolling detail />

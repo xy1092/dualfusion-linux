@@ -80,11 +80,11 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
     const light = profile.lightbar_mode;
     switch (tab) {
       case 0: return <>
-        <Focusable flow-children="row" className="df-grid df-cards">
-          <Focusable flow-children="column" className="df-col">
+        <Focusable flow-children="row" navEntryPreferPosition={2} className="df-grid df-cards">
+          <Focusable flow-children="column" navEntryPreferPosition={3} className="df-col">
             <AppSettingsPanel {...props} state={snapshot} save={save} jump={() => setTab(1)} />
           </Focusable>
-          <Focusable flow-children="column" className="df-col">
+          <Focusable flow-children="column" navEntryPreferPosition={3} className="df-col">
             <section>
               <h2>{t("硬件输出与灯条", "Hardware & Lightbar")}</h2>
               <ModeSelector state={snapshot} change={change} />
@@ -121,7 +121,7 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
             {t("快捷硬件脉冲自检", "Quick Hardware Self-Test")}
             <small>{snapshot.transport === "usb" ? "USB" : snapshot.transport === "bluetooth" ? "BT 4ch" : t("未连接", "Offline")} · {snapshot.polling.hz} Hz · p50 {snapshot.polling.p50_us} μs</small>
           </h2>
-          <Focusable flow-children="row" className="df-test-row">
+          <Focusable flow-children="row" navEntryPreferPosition={2} className="df-test-row">
             <DialogButton onClick={() => { flash("haptics_both"); void run(api.test("haptics_both")); }}>{t("双侧触觉脉冲", "Test Haptics")}</DialogButton>
             <DialogButton onClick={() => { flash("triggers"); void run(api.test("triggers")); }}>{t("扳机阻力脉冲", "Test Triggers")}</DialogButton>
             <DialogButton onClick={() => { flash("speaker"); void run(api.chime()); }}>{t("扬声器测试音", "Test Speaker")}</DialogButton>

@@ -39,7 +39,7 @@ export function AppSettingsPanel({ state, profile, change, save, jump }: Profile
         onChange={auto_switch => update({ auto_switch })} />}
       <small>{state.foreground?.title || state.foreground?.app_id || t("未检测到前台 Steam 游戏", "No foreground Steam game")}</small>
       <DialogButton disabled={!state.foreground} onClick={save}>{t("保存为当前游戏方案", "Save Foreground Profile")}</DialogButton>
-      <Focusable flow-children="row" className="df-grid">
+      <Focusable flow-children="row" navEntryPreferPosition={2} className="df-grid">
         <DialogButton onClick={() => confirm(
           t("重置方案？", "Reset profile?"),
           t(`将「${profileLabel(profile.name)}」恢复为默认参数（保留游戏绑定）。`, `Restore defaults for ${profile.name}, keeping its game bindings.`),
@@ -59,7 +59,7 @@ export function AppSettingsPanel({ state, profile, change, save, jump }: Profile
       {data && <>
         <div className="df-qam-block">
           <span className="df-qam-label">{t("主题强调色", "Accent color")}</span>
-          <Focusable flow-children="row" className="df-accent-row">
+          <Focusable flow-children="row" navEntryPreferPosition={2} className="df-accent-row">
             {(Object.keys(ACCENTS) as AccentPreset[]).map(key => {
               const item = ACCENTS[key];
               const active = (data.accent_preset ?? "champagne") === key;

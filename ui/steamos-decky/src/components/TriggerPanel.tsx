@@ -156,14 +156,19 @@ export function TriggerPanel({ profile, global, change, axes }: ProfileProps & {
 
   async function apply() {
     const triggers = { sync, left, right: sync ? left : right };
+    const hasEffect = left !== "Off" || triggers.right !== "Off";
     const request = scope === "global"
       ? api.triggers("global", sync, globalEffect(left), globalEffect(triggers.right))
-      : api.profilePatch({ adaptive_triggers: triggers }, profile.id);
+      : api.profilePatch(
+          hasEffect !== profile.override_native_triggers
+            ? { adaptive_triggers: triggers, override_native_triggers: hasEffect }
+            : { adaptive_triggers: triggers },
+          profile.id);
     if (await change(request, t("扳机效果已应用", "Triggers applied"))) setDraft(undefined);
   }
 
   return <>
-    <Focusable flow-children="row" className="df-grid df-cards">
+    <Focusable flow-children="row" navEntryPreferPosition={2} className="df-grid df-cards">
       {(["left", "right"] as const).map(side => {
         const l2 = side === "left";
         const key = l2 ? "l2_trigger" : "r2_trigger";
@@ -174,14 +179,14 @@ export function TriggerPanel({ profile, global, change, axes }: ProfileProps & {
           ? { sync, left: value, right: value } : { ...current, [side]: value });
         const toggle = (field: "hair_trigger" | "rapid_trigger", enabled: boolean) =>
           void change(api.profilePatch({ [key]: { [field]: enabled ? shortTravel : null } }, profile.id));
-        return <Focusable key={side} flow-children="column" className="df-col">
+        return <Focusable key={side} flow-children="column" navEntryPreferPosition={3} className="df-col">
           <section>
             <h2>{l2 ? "L2" : "R2"} <small>{sync ? t("左右同步", "Synced") : t("独立设置", "Independent")}</small></h2>
             <CurveGraph kind="trigger" effect={effect} input={axes && (l2 ? axes.l2 : axes.r2) / 255} />
             <Choice label={t("阻力效果", "Effect")} options={effectLabels} value={name} fallback={t("自定义效果", "Custom effect")}
               onChange={value => update(presets[value])} />
             {effect !== "Off" && <div className="df-params">{parameters(effect, update, t)}</div>}
-            <Focusable flow-children="row" className="df-grid">
+            <Focusable flow-children="row" navEntryPreferPosition={2} className="df-grid">
               <Switch label={t("短行程", "Hair")} checked={profile[key].hair_trigger != null}
                 onChange={v => toggle("hair_trigger", v)} />
               <Switch label={t("连发 RT", "Rapid RT")} checked={profile[key].rapid_trigger != null}
@@ -192,15 +197,15 @@ export function TriggerPanel({ profile, global, change, axes }: ProfileProps & {
       })}
     </Focusable>
     <section className="df-deck">
-      <Focusable flow-children="row" className="df-grid">
+      <Focusable flow-children="row" navEntryPreferPosition={2} className="df-grid">
         <Switch label={t("L2 / R2 同步", "L2 / R2 Sync")} checked={sync} onChange={sync => setDraft({ ...current, sync })} />
         <NativeTriggerToggle profile={profile} change={change} />
       </Focusable>
-      <Focusable flow-children="row" className="df-grid">
+      <Focusable flow-children="row" navEntryPreferPosition={2} className="df-grid">
         <Choice label={t("生效范围", "Scope")} options={{ profile: t("当前方案", "Profile"), global: t("全局覆盖", "Global") }} value={scope} onChange={setScope} />
         <DialogButton className="df-primary" onClick={apply}>{t("应用扳机效果", "Apply Effects")}{draft && " *"}</DialogButton>
       </Focusable>
-      <Focusable flow-children="row" className="df-grid">
+      <Focusable flow-children="row" navEntryPreferPosition={2} className="df-grid">
         <DialogButton disabled={!global} onClick={async () => {
           if (await change(api.clearGlobalTriggers(), t("已清除全局覆盖", "Global override cleared"))) setScope("profile");
         }}>{global ? t("清除全局扳机覆盖", "Clear active global override") : t("无全局覆盖", "No global override")}</DialogButton>

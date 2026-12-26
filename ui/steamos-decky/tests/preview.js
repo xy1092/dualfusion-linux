@@ -98,7 +98,7 @@ const Button = ({ className, style, onClick, disabled, children }) =>
   h("button", { className, style, onClick, disabled }, children);
 const GamepadButton = { BUMPER_LEFT: 4, BUMPER_RIGHT: 5 };
 
-function Focusable({ onButtonDown, onSecondaryButton, onOptionsButton, onCancel, ...props }) {
+function Focusable({ onButtonDown, onSecondaryButton, onOptionsButton, onCancel, onCancelButton, onOKButton, onMenuButton, onGamepadDirection, navEntryPreferPosition, ...props }) {
   React.useEffect(() => {
     if (!onButtonDown && !onSecondaryButton && !onOptionsButton && !onCancel) return;
     function press(event) {

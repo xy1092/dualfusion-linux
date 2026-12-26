@@ -64,7 +64,7 @@ export function Isolation({ state, change }: { state: Snapshot; change: Change }
   </div>;
 }
 
-export function UsbPolling({ detail = false }: { detail?: boolean }) {
+export function UsbPolling({ detail = false, compact = false }: { detail?: boolean; compact?: boolean }) {
   const { t } = useT();
   const [sending, setSending] = useState(false);
   const poll = useLive(api.pollInfo, !sending);
@@ -76,7 +76,9 @@ export function UsbPolling({ detail = false }: { detail?: boolean }) {
   const enabled = info.active_module_jspoll === 1;
   const oc = info.oc_module_loaded == null ? "OC ?" : info.oc_module_loaded ? t("超频模块已加载", "OC loaded") : t("无超频模块", "No OC");
   const rate = !info.wired ? t("未插线", "Not wired") : info.measured_hz ? info.measured_hz + " Hz" : t("等待采样", "Waiting");
-  const status = `${oc} · jspoll ${info.active_module_jspoll ?? "?"}\n${info.simulated ? t("模拟", "Simulated") : t("实测", "Measured")} · ${rate}`;
+  const status = compact
+    ? (info.simulated ? `${t("模拟", "Simulated")} · ${rate}` : oc)
+    : `${oc} · jspoll ${info.active_module_jspoll ?? "?"}\n${info.simulated ? t("模拟", "Simulated") : t("实测", "Measured")} · ${rate}`;
   const busy = sending || info.pending;
   async function toggle() {
     setSending(true);

@@ -115,24 +115,32 @@ export const styles = `
 
 /* Unified right-edge SteamOS QAM sidebar (adapts cleanly to real ~268px Decky width and 360px preview). */
 .df-qam {
-  --gap: 8px;
-  display: flex; flex-direction: column; gap: 9px; font-size: var(--qam-font);
-  padding: 8px 6px 10px; width: 100%; max-width: 360px; min-height: 100%; margin: 0 auto;
+  --gap: 9px;
+  display: flex; flex-direction: column; gap: 12px; font-size: var(--qam-font);
+  padding: 10px 7px 14px; width: 100%; max-width: 360px; min-height: 100%; margin: 0 auto;
   overflow-x: hidden;
   background: var(--panel-bg);
   backdrop-filter: blur(var(--panel-blur)) saturate(1.18);
 }
 .df-qam-card {
-  display: flex; flex-direction: column; gap: 9px; min-width: 0;
-  padding: 10px 10px; border-radius: 12px;
+  display: flex; flex-direction: column; gap: 11px; min-width: 0;
+  padding: 12px 11px; border-radius: 13px;
   border: 1px solid var(--line); background: var(--card-bg);
 }
-.df-qam-switches { display: flex; flex-direction: column; gap: 7px; }
-.df .df-qam-switches .df-switch, .df .df-qam-switches button.DialogButton.df-switch {
-  min-height: 40px; padding: 7px 9px; border-radius: 10px; background: #151923d9;
+.df-qam-controls { gap: 13px; }
+.df-qam-switches {
+  display: flex; flex-direction: column; gap: 0;
+  border-top: 1px solid #ffffff12; padding-top: 4px;
 }
-.df-qam-entry { gap: 7px; }
-.df-qam button.df-primary, .df-qam button.DialogButton.df-primary { min-height: 40px; font-size: 13.5px; }
+.df-qam-switches > * + * { border-top: 1px solid #ffffff0d; }
+.df .df-qam-switches .df-switch, .df .df-qam-switches button.DialogButton.df-switch {
+  min-height: 42px; padding: 8px 6px; border-radius: 8px;
+  background: transparent; border: none;
+}
+.df .df-qam-switches .df-switch:not(:disabled):hover,
+.df .df-qam-switches button.DialogButton.df-switch:enabled:hover { background: #ffffff10; }
+.df-qam-entry { gap: 9px; }
+.df-qam button.df-primary, .df-qam button.DialogButton.df-primary { min-height: 42px; font-size: 13.5px; }
 .df-drawer-jumps { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
 .df .df-drawer-jumps button, .df .df-drawer-jumps button.DialogButton, .df .df-drawer-jumps button.DialogButton:enabled {
   min-height: 34px; padding: 4px 2px; font-size: 12px; border-radius: 9px; white-space: nowrap;

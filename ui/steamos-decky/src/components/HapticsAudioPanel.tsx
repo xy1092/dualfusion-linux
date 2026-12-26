@@ -23,8 +23,8 @@ export function HapticsAudioPanel({ state, profile, change }: ProfileProps & { s
   if (typeof target === "object") targets.push({ data: "named", label: target.named_target });
 
   return <>
-    <Focusable flow-children="row" className="df-grid df-cards">
-      <Focusable flow-children="column" className="df-col">
+    <Focusable flow-children="row" navEntryPreferPosition={2} className="df-grid df-cards">
+      <Focusable flow-children="column" navEntryPreferPosition={3} className="df-col">
         <section>
           <h2>PipeWire · 4ch A2H</h2>
           <Switch label={t("桌面音频转触觉 (A2H)", "Desktop Audio-to-Haptics")} checked={audio.enabled}
@@ -41,7 +41,7 @@ export function HapticsAudioPanel({ state, profile, change }: ProfileProps & { s
             "Splits game audio low bands into stereo HD voice-coil waveforms over USB and BT 0x32.")}</small>
         </section>
       </Focusable>
-      <Focusable flow-children="column" className="df-col">
+      <Focusable flow-children="column" navEntryPreferPosition={3} className="df-col">
         <section>
           <h2>{t("蓝牙音频与静音", "BT Audio & Mute")}</h2>
           <Levels profile={profile} state={state} change={change} />
@@ -60,7 +60,7 @@ export function HapticsAudioPanel({ state, profile, change }: ProfileProps & { s
               selectedOption={typeof target === "object" ? "named" : target}
               onChange={({ data }) => void change(api.muteTarget(data === "named" ? target : data))} />
           </div>
-          <Focusable flow-children="row" className="df-grid">
+          <Focusable flow-children="row" navEntryPreferPosition={2} className="df-grid">
             <DialogButton onClick={() => void run(api.test("haptics_both"))}>{t("触觉测试", "Test Haptics")}</DialogButton>
             <DialogButton onClick={() => void run(api.chime())}>{t("扬声器测试音", "Test Speaker")}</DialogButton>
           </Focusable>

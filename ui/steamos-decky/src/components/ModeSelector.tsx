@@ -10,13 +10,18 @@ export function ModeSelector({ state, change }: { state: Snapshot; change: Chang
     direct: t("原生直连", "Direct"),
     virtual_ds5: t("虚拟 DS5", "Virtual DS5"),
   };
-  return <Focusable flow-children="row" className="df-modes">
+  return <Focusable flow-children="row" navEntryPreferPosition={2} className="df-modes">
     {steamModes.map(mode => {
       const { color } = modes[mode];
       const active = state.effective_mode === mode;
       return <DialogButton key={mode} aria-pressed={active} style={{
         borderColor: active ? color : undefined, background: active ? color + "28" : undefined,
-      }} onClick={() => void change(api.mode(mode, state.transport ?? "auto"))}>
+      }} onClick={async () => {
+        const ok = await change(api.mode(mode, state.transport ?? "auto"));
+        if (ok && mode === "virtual_ds5" && !state.hide_physical) {
+          await change(api.hide(true));
+        }
+      }}>
         <i style={{ background: color, boxShadow: active ? "0 0 10px " + color : undefined }} />{labels[mode]}
       </DialogButton>;
     })}
