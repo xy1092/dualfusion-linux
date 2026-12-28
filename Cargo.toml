@@ -6,6 +6,7 @@ members = [
     "crates/dualfusion-daemon",
     "crates/dualfusion-cli",
     "crates/dualfusion-overlay",
+    "crates/dualfusion-desktop",
 ]
 resolver = "3"
 

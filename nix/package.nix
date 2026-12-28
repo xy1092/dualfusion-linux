@@ -133,6 +133,51 @@ let
     cp -r plugin.json *.qml components "$dest/"
   '';
 
+  desktop-ui = pkgs.buildNpmPackage {
+    pname = "dualfusion-desktop-ui";
+    inherit version;
+    src = lib.fileset.toSource {
+      root = ../ui/desktop;
+      fileset = lib.fileset.unions [
+        ../ui/desktop/src
+        ../ui/desktop/scripts
+        ../ui/desktop/package.json
+        ../ui/desktop/package-lock.json
+        ../ui/desktop/tsconfig.json
+        ../ui/desktop/rollup.config.mjs
+      ];
+    };
+    npmDeps = pkgs.importNpmLock { npmRoot = ../ui/desktop; };
+    npmConfigHook = pkgs.importNpmLock.npmConfigHook;
+    preBuild = "npm run typecheck";
+    installPhase = ''
+      runHook preInstall
+      install -Dm644 dist/index.html "$out/index.html"
+      runHook postInstall
+    '';
+  };
+
+  desktop = rustPackage "dualfusion-desktop" [ "dualfusion-desktop" ] {
+    nativeBuildInputs = [
+      pkgs.pkg-config
+      pkgs.wrapGAppsHook3
+    ];
+    buildInputs = [
+      pkgs.gtk3
+      pkgs.webkitgtk_4_1
+      pkgs.libsoup_3
+      pkgs.glib-networking
+    ];
+    DUALFUSION_DESKTOP_HTML = "${desktop-ui}/index.html";
+    postInstall = ''
+      install -Dm644 ${../packaging/desktop/dualfusion-desktop.desktop} \
+        "$out/share/applications/dualfusion-desktop.desktop"
+      install -Dm644 ${../packaging/desktop/dualfusion.svg} \
+        "$out/share/icons/hicolor/scalable/apps/dualfusion.svg"
+    '';
+    meta.mainProgram = "dualfusion-desktop";
+  };
+
   steamos-decky = pkgs.buildNpmPackage {
     pname = "dualfusion-steamos-decky";
     inherit version;
@@ -163,7 +208,10 @@ let
       cp dist/index.js "$dest/decky/dist/"
       cp -r ${../packaging/steamos/systemd} "$dest/systemd"
       cp -r ${../packaging/steamos/systemd-system} "$dest/systemd-system"
-      for name in 70-dualfusion.rules common.sh install-steamos.sh uninstall-steamos.sh; do
+      cp -r ${../packaging/steamos/wireplumber} "$dest/wireplumber"
+      mkdir -p "$dest/kmod"
+      cp ${../packaging/kmod/dualfusion_usb_oc.c} ${../packaging/kmod/Makefile} "$dest/kmod/"
+      for name in 70-dualfusion.rules common.sh install-steamos.sh install-oc-kmod.sh uninstall-steamos.sh; do
         cp "${../packaging/steamos}/$name" "$dest/$name"
       done
       cp ${../packaging/steamos/STEAMOS-INSTALL.md} "$dest/STEAMOS-INSTALL.md"
@@ -197,6 +245,8 @@ in
     daemon
     overlay
     inir-plugin
+    desktop-ui
+    desktop
     steamos-decky
     dualfusion
     ;

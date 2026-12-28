@@ -98,6 +98,10 @@
           udev
           libxkbcommon
           wayland
+          gtk3
+          webkitgtk_4_1
+          libsoup_3
+          dbus
           nodejs
           pnpm
           nixfmt

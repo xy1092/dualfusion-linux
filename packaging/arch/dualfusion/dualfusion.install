@@ -1,0 +1,17 @@
+post_install() {
+  udevadm control --reload-rules >/dev/null 2>&1 || true
+  udevadm trigger --action=change --subsystem-match=misc --sysname-match=uhid --sysname-match=uinput >/dev/null 2>&1 || true
+  cat <<'EOF'
+==> DualFusion installed. Enable system helper socket & user services:
+    sudo systemctl enable --now dualfusion-priv.socket
+    systemctl --user enable --now dualfusiond.service dualfusion-overlay.service dualfusion-desktop.service
+    systemctl --user try-restart wireplumber.service
+==> For 1000 Hz USB overclock on standard DualSense, also install dualfusion-usb-oc-dkms.
+EOF
+}
+
+post_upgrade() {
+  udevadm control --reload-rules >/dev/null 2>&1 || true
+  echo '==> Restart user services to pick up the updated DualFusion binaries:'
+  echo '    systemctl --user try-restart dualfusiond.service dualfusion-overlay.service dualfusion-desktop.service'
+}

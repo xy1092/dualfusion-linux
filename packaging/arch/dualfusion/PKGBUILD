@@ -1,0 +1,100 @@
+# Maintainer: xy1092 <https://github.com/xy1092/dualfusion-linux>
+pkgname=dualfusion
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="DualSense / Edge protocol fusion daemon, 4ch HD haptics, adaptive triggers, overlay & desktop studio"
+arch=('x86_64')
+url="https://github.com/xy1092/dualfusion-linux"
+license=('MIT')
+depends=(
+  'glibc'
+  'libpipewire'
+  'opus'
+  'gtk3'
+  'webkit2gtk-4.1'
+  'libsoup3'
+)
+makedepends=(
+  'rust'
+  'cargo'
+  'clang'
+  'pkgconf'
+  'pipewire'
+  'systemd-libs'
+  'nodejs'
+  'npm'
+)
+optdepends=(
+  'dualfusion-usb-oc-dkms: 1000 Hz USB polling overclock kernel module for standard DualSense'
+  'wireplumber: PipeWire session manager (audio non-hijack rule included)'
+)
+install=dualfusion.install
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+prepare() {
+  cd "${srcdir}/${pkgname}-linux-${pkgver}"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "${srcdir}/${pkgname}-linux-${pkgver}"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+
+  npm --prefix ui/desktop ci --ignore-scripts
+  npm --prefix ui/desktop run typecheck
+  npm --prefix ui/desktop run build
+
+  npm --prefix ui/steamos-decky ci --ignore-scripts
+  npm --prefix ui/steamos-decky run typecheck
+  npm --prefix ui/steamos-decky run build
+
+  cargo build --frozen --release \
+    --bin dualfusiond \
+    --bin dualfusionctl \
+    --bin dualfusion-overlay \
+    --bin dualfusion-desktop
+
+  cc -O2 -Wall -Wextra -Werror packaging/helper/dualfusion-priv-helper.c \
+    -o target/release/dualfusion-priv-helper
+}
+
+package() {
+  cd "${srcdir}/${pkgname}-linux-${pkgver}"
+
+  install -Dm755 target/release/dualfusiond "${pkgdir}/usr/bin/dualfusiond"
+  install -Dm755 target/release/dualfusionctl "${pkgdir}/usr/bin/dualfusionctl"
+  install -Dm755 target/release/dualfusion-overlay "${pkgdir}/usr/bin/dualfusion-overlay"
+  install -Dm755 target/release/dualfusion-desktop "${pkgdir}/usr/bin/dualfusion-desktop"
+  install -Dm755 target/release/dualfusion-priv-helper "${pkgdir}/var/lib/dualfusion/bin/dualfusion-priv-helper"
+
+  install -Dm644 packaging/steamos/70-dualfusion.rules "${pkgdir}/usr/lib/udev/rules.d/70-dualfusion.rules"
+  install -Dm644 packaging/steamos/wireplumber/51-dualfusion-dualsense-audio.conf \
+    "${pkgdir}/etc/wireplumber/wireplumber.conf.d/51-dualfusion-dualsense-audio.conf"
+
+  install -Dm644 packaging/steamos/systemd-system/dualfusion-priv.socket \
+    "${pkgdir}/usr/lib/systemd/system/dualfusion-priv.socket"
+  install -Dm644 packaging/steamos/systemd-system/dualfusion-priv@.service \
+    "${pkgdir}/usr/lib/systemd/system/dualfusion-priv@.service"
+
+  sed 's|%h/.local/bin/|/usr/bin/|g' packaging/steamos/systemd/dualfusiond.service | \
+    install -Dm644 /dev/stdin "${pkgdir}/usr/lib/systemd/user/dualfusiond.service"
+  sed 's|%h/.local/bin/|/usr/bin/|g' packaging/steamos/systemd/dualfusion-overlay.service | \
+    install -Dm644 /dev/stdin "${pkgdir}/usr/lib/systemd/user/dualfusion-overlay.service"
+  sed 's|%h/.local/bin/|/usr/bin/|g' packaging/desktop/dualfusion-desktop.service | \
+    install -Dm644 /dev/stdin "${pkgdir}/usr/lib/systemd/user/dualfusion-desktop.service"
+
+  install -Dm644 packaging/desktop/dualfusion-desktop.desktop \
+    "${pkgdir}/usr/share/applications/dualfusion-desktop.desktop"
+  install -Dm644 packaging/desktop/dualfusion.svg \
+    "${pkgdir}/usr/share/icons/hicolor/scalable/apps/dualfusion.svg"
+
+  install -Dm644 ui/steamos-decky/plugin.json "${pkgdir}/usr/share/dualfusion/decky/plugin.json"
+  install -Dm644 ui/steamos-decky/package.json "${pkgdir}/usr/share/dualfusion/decky/package.json"
+  install -Dm644 ui/steamos-decky/main.py "${pkgdir}/usr/share/dualfusion/decky/main.py"
+  install -Dm644 ui/steamos-decky/dist/index.js "${pkgdir}/usr/share/dualfusion/decky/dist/index.js"
+
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE" 2>/dev/null || true
+}
