@@ -3,6 +3,7 @@ use gtk4::ApplicationWindow;
 use gtk4::gdk;
 use gtk4::prelude::*;
 
+#[cfg_attr(not(all(target_os = "linux", has_gtk4_layer_shell)), allow(dead_code))]
 #[derive(Clone, Copy, Debug)]
 struct LayerPlacement {
     left: bool,
