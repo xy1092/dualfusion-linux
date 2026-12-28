@@ -9,6 +9,8 @@
 [![Releases](https://img.shields.io/github/v/release/xy1092/dualfusion-linux?include_prereleases&label=Release)](https://github.com/xy1092/dualfusion-linux/releases)
 [![Platform](https://img.shields.io/badge/Linux-Arch%20%7C%20SteamOS%20%7C%20NixOS%20%7C%20Wayland%2FX11-2DD4BF)](#下载与安装)
 
+**简体中文** · [English](README_EN.md)
+
 [界面预览](#界面预览) · [核心特性](#核心特性) · [下载与安装](#下载与安装) · [系统文档](#按系统文档) · [快速试用](#无需手柄试用)
 
 </div>
@@ -29,8 +31,8 @@
 </table>
 
 <p align="center">
-  <img src="docs/assets/radial-wheel.png" width="460" alt="游戏内无焦点 5 扇区轮盘" /><br />
-  <sub><b>游戏内无焦点 5 扇区轮盘 (`dualfusion-overlay`)</b> · 长按静音键呼出，不抢占游戏焦点（Gamescope / Wayland layer-shell）</sub>
+  <img src="docs/assets/radial-wheel.png" width="560" alt="游戏内无焦点 5 扇区轮盘" /><br />
+  <sub><b>游戏内无焦点 5 扇区轮盘</b> · 长按手柄静音键呼出，不抢占游戏焦点（支持 Niri / iNiR、Gamescope 与 Wayland layer-shell）</sub>
 </p>
 
 ---
