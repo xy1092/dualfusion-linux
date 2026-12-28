@@ -9,8 +9,12 @@ use serde_json::Value;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
+#[cfg(target_os = "linux")]
+use tao::platform::unix::WindowExtUnix;
 use tao::window::WindowBuilder;
 use wry::WebViewBuilder;
+#[cfg(target_os = "linux")]
+use wry::WebViewBuilderExtUnix;
 use wry::http::Response;
 
 const EMBEDDED_HTML: &[u8] = include_bytes!(env!("DUALFUSION_DESKTOP_HTML_PATH"));
@@ -109,7 +113,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let ipc_socket = cli.socket.clone();
     let ipc_proxy = proxy.clone();
-    let webview = WebViewBuilder::new()
+    let builder = WebViewBuilder::new()
         .with_custom_protocol("dualfusion".into(), move |_id, _req| {
             Response::builder()
                 .header("Content-Type", "text/html; charset=utf-8")
@@ -134,8 +138,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 });
             });
         })
-        .with_url("dualfusion://localhost/")
-        .build(&window)?;
+        .with_url("dualfusion://localhost/");
+
+    #[cfg(target_os = "linux")]
+    let webview = {
+        let vbox = window
+            .default_vbox()
+            .ok_or("tao GTK window missing default_vbox")?;
+        builder.build_gtk(vbox)?
+    };
+    #[cfg(not(target_os = "linux"))]
+    let webview = builder.build(&window)?;
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
