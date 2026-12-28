@@ -73,7 +73,13 @@ nix eval --json github:xy1092/dualfusion-linux#homeManagerModules --apply builti
 
 - **系统层 `services.dualfusion`** 负责设备权限、用户组、内核参数及 RTKit。T08 的系统包默认是 `pkgs.dualfusion`；这里两层都显式指定同一个 flake 包，避免依赖未配置的 nixpkgs overlay。
 - **用户层 `programs.dualfusion`** 管理 `dualfusiond.service`、桌面插件及可选独立轮盘。会话服务以当前用户运行，在 PipeWire 和图形会话之后启动，失败时重启。不要再以 root 启动另一个 daemon。
-- **包选择**：`daemon` 提供无图形界面的服务、CLI 和受限 ACL 助手；`overlay`、`inir-plugin`、`steamos-decky` 分开提供前端。`default` / `dualfusion` 是组合包。若两层都只选 `daemon`，请同时关闭用户模块的 `enableInirPlugin` 与 `enableOverlay`。
+- **包选择**：
+  - `daemon`：纯无图形底层服务、CLI 与受限 ACL 助手（**零 Wayland/X11/GTK/Qt/Node 依赖**）；
+  - `desktop`：纯 Rust 系统托盘（`dualfusion-desktop`）+ 原生 GTK 4 浮窗（`dualfusion-flyout`），适用于 KDE / GNOME / Hyprland / Sway / Niri 等任意桌面；
+  - `inir-plugin`：Niri + iNiR 原生 Quickshell/QML 插件；
+  - `overlay`：独立无焦点 5 扇区游戏轮盘；
+  - `steamos-decky`：Steam 大屏 Decky 插件；
+  - `default` / `dualfusion`：组合包。若两层都只选 `daemon`，请同时关闭用户模块的 `enableInirPlugin` 与 `enableOverlay`。
 
 ## 2. 先构建，再激活
 

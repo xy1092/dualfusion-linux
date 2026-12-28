@@ -1,10 +1,24 @@
-# DualFusion · SteamOS 安装与卸载
+# DualFusion · SteamOS / Steam Deck / Bazzite 安装与卸载
 
-适用于 x86_64 Steam Deck / SteamOS 3.x；Bazzite 也可按此布局安装，但请先确认用户服务、设备权限和动态库。安装器不写入 `/usr`，不关闭只读保护，不安装内核模块，不编辑引导配置。**使用桌面用户运行脚本，不要用 sudo 运行整份脚本。**
+适用于 x86_64 Steam Deck / SteamOS 3.x / Bazzite。安装器不写入 `/usr`，不关闭只读保护，不编辑引导配置，OTA 更新后保留用户数据与规则。**请以普通桌面用户（如 `deck`）运行脚本，不要用 `sudo` 运行整份脚本。**
 
-## 1. Desktop Mode 安装
+## 方式一：一行命令自动下载安装（推荐）
 
-切到桌面模式，在发行包所在目录打开终端。只使用可信来源；如发布者提供外部校验值，先核对压缩包。包内校验清单只检查完整性，不能代替来源验证。
+在 Steam Deck 切换到 **Desktop Mode**，打开 Konsole 终端运行（自动从 [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) 下载最新发行包、校验 SHA256、安装二进制 + systemd 用户服务 + Decky 插件 + 持久 udev 规则并启动）：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/xy1092/dualfusion-linux/main/packaging/steamos/bootstrap.sh | bash
+```
+
+> 常用参数（在 `bash` 后加 `-s --` 传入）：
+> - 指定版本：`... | bash -s -- --version v0.1.0`
+> - 国内镜像加速：`... | bash -s -- --mirror https://你的镜像前缀/`
+> - 仅预览不写入：`... | bash -s -- --dry-run`
+> - 暂不用 sudo：`... | bash -s -- --no-sudo`
+
+## 方式二：手动下载发行包离线安装
+
+前往 [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) 下载 `dualfusion-steamos-x86_64.tar.gz`，切到桌面模式并在发行包所在目录打开终端：
 
 ```bash
 tar -xzf dualfusion-steamos-x86_64.tar.gz

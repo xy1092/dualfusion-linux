@@ -10,8 +10,8 @@ use ksni::{Icon, ToolTip, Tray};
 use serde_json::{Value, json};
 
 use crate::TrayCmd;
-use crate::anchor::{DesktopPrefs, FlyoutAnchor};
-use crate::ipc;
+use dualfusion_desktop::ipc;
+use dualfusion_desktop::prefs::{DesktopPrefs, FlyoutAnchor};
 
 #[derive(Clone, Debug, Default)]
 pub struct TraySnapshot {
@@ -201,7 +201,7 @@ impl DualFusionTray {
 
     fn apply_trigger(&self, kind: &str) {
         let effect = match kind {
-            "Feedback" => json!({"Feedback": {"start_pos": 2, "force": 3}}),
+            "Feedback" => json!({"Feedback": {"start_pos": 48, "force": 120}}),
             "Weapon" => json!({"Weapon": {"start_pos": 2, "end_pos": 6, "force": 5}}),
             "Bow" => json!({"Bow": {"start_zone": 2, "end_zone": 6, "force": 6, "snap": 5}}),
             _ => json!("Off"),

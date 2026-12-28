@@ -1,0 +1,410 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::thread;
+
+use dualfusion_desktop::ipc;
+use gtk4::glib;
+use serde_json::{Value, json};
+
+#[derive(Clone, Copy, Debug)]
+pub struct ModeInfo {
+    pub key: &'static str,
+    pub zh: &'static str,
+    pub short_zh: &'static str,
+    pub en: &'static str,
+    pub color_hex: &'static str,
+    pub rgb: (f64, f64, f64),
+    pub glyph: &'static str,
+    pub arc_indent: i32,
+}
+
+pub const ARC_MODES: &[ModeInfo] = &[
+    ModeInfo {
+        key: "xbox360",
+        zh: "Xbox 360",
+        short_zh: "Xbox",
+        en: "Xbox 360",
+        color_hex: "#22C55E",
+        rgb: (0.133, 0.773, 0.369),
+        glyph: "A",
+        arc_indent: 0,
+    },
+    ModeInfo {
+        key: "direct",
+        zh: "原生直连",
+        short_zh: "直连",
+        en: "Native Direct",
+        color_hex: "#2DD4BF",
+        rgb: (0.176, 0.831, 0.749),
+        glyph: "◎",
+        arc_indent: 12,
+    },
+    ModeInfo {
+        key: "virtual_ds5",
+        zh: "虚拟 DS5",
+        short_zh: "DS5",
+        en: "Virtual DS5",
+        color_hex: "#5865F2",
+        rgb: (0.345, 0.396, 0.949),
+        glyph: "△",
+        arc_indent: 18,
+    },
+    ModeInfo {
+        key: "keyboard",
+        zh: "键鼠模式",
+        short_zh: "键盘",
+        en: "Keyboard",
+        color_hex: "#D97706",
+        rgb: (0.851, 0.467, 0.024),
+        glyph: "K",
+        arc_indent: 12,
+    },
+    ModeInfo {
+        key: "ds4",
+        zh: "DualShock 4",
+        short_zh: "DS4",
+        en: "DualShock 4",
+        color_hex: "#D6456B",
+        rgb: (0.839, 0.271, 0.420),
+        glyph: "○",
+        arc_indent: 2,
+    },
+];
+
+pub fn mode_info(key: &str) -> &'static ModeInfo {
+    ARC_MODES
+        .iter()
+        .find(|m| m.key == key)
+        .unwrap_or(&ARC_MODES[1])
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct AppData {
+    pub state: Option<Value>,
+    pub profile: Option<Value>,
+    pub profiles: Vec<(String, String, bool)>,
+    pub settings: Option<Value>,
+    pub poll_info: Option<Value>,
+    pub error: Option<String>,
+}
+
+impl AppData {
+    pub fn online(&self) -> bool {
+        self.state
+            .as_ref()
+            .and_then(|s| s.get("model"))
+            .and_then(Value::as_str)
+            .is_some_and(|m| m != "none")
+    }
+
+    pub fn is_edge(&self) -> bool {
+        self.state
+            .as_ref()
+            .and_then(|s| s.get("model"))
+            .and_then(Value::as_str)
+            == Some("dualsense_edge")
+    }
+
+    pub fn effective_mode(&self) -> &str {
+        self.state
+            .as_ref()
+            .and_then(|s| s.get("effective_mode"))
+            .and_then(Value::as_str)
+            .unwrap_or("direct")
+    }
+
+    pub fn transport(&self) -> &str {
+        self.state
+            .as_ref()
+            .and_then(|s| s.get("transport"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+    }
+
+    pub fn hz(&self) -> u64 {
+        self.state
+            .as_ref()
+            .and_then(|s| s.pointer("/polling/hz"))
+            .and_then(Value::as_u64)
+            .or_else(|| {
+                self.poll_info
+                    .as_ref()
+                    .and_then(|p| p.get("measured_hz"))
+                    .and_then(Value::as_u64)
+            })
+            .unwrap_or(0)
+    }
+
+    pub fn battery(&self) -> Option<(u64, bool)> {
+        let s = self.state.as_ref()?;
+        let pct = s.pointer("/battery/percent")?.as_u64()?;
+        let chg = s
+            .pointer("/battery/charging")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        Some((pct, chg))
+    }
+
+    pub fn hide_physical(&self) -> bool {
+        self.state
+            .as_ref()
+            .and_then(|s| s.get("hide_physical"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    }
+
+    pub fn isolation_degraded(&self) -> bool {
+        self.state
+            .as_ref()
+            .and_then(|s| s.get("isolation_degraded"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    }
+
+    pub fn paused(&self) -> bool {
+        self.state
+            .as_ref()
+            .and_then(|s| s.get("paused"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    }
+
+    pub fn muted(&self) -> bool {
+        self.state
+            .as_ref()
+            .and_then(|s| s.get("muted"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    }
+
+    pub fn mute_target(&self) -> Value {
+        self.state
+            .as_ref()
+            .and_then(|s| s.get("mute_target"))
+            .cloned()
+            .unwrap_or_else(|| json!("controller"))
+    }
+
+    pub fn rumble_percent(&self) -> u64 {
+        self.state
+            .as_ref()
+            .and_then(|s| s.get("rumble_percent"))
+            .and_then(Value::as_u64)
+            .unwrap_or(100)
+    }
+
+    pub fn speaker_volume(&self) -> i64 {
+        self.state
+            .as_ref()
+            .and_then(|s| s.get("speaker_volume"))
+            .and_then(Value::as_i64)
+            .unwrap_or(-1)
+    }
+
+    pub fn a2h_enabled(&self) -> bool {
+        self.state
+            .as_ref()
+            .and_then(|s| s.pointer("/audio_to_haptics/enabled"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    }
+
+    pub fn touchpad_mouse(&self) -> bool {
+        self.profile
+            .as_ref()
+            .and_then(|p| p.pointer("/touchpad/mode"))
+            .and_then(Value::as_str)
+            == Some("Mouse")
+    }
+
+    pub fn profile_id(&self) -> String {
+        self.profile
+            .as_ref()
+            .and_then(|p| p.get("id"))
+            .and_then(Value::as_str)
+            .or_else(|| {
+                self.state
+                    .as_ref()
+                    .and_then(|s| s.get("active_profile_id"))
+                    .and_then(Value::as_str)
+            })
+            .unwrap_or("global")
+            .to_string()
+    }
+
+    pub fn profile_name(&self) -> String {
+        self.profile
+            .as_ref()
+            .and_then(|p| p.get("name"))
+            .and_then(Value::as_str)
+            .unwrap_or("Global")
+            .to_string()
+    }
+
+    pub fn oc_enabled(&self) -> bool {
+        self.poll_info
+            .as_ref()
+            .and_then(|p| p.get("active_module_jspoll"))
+            .and_then(Value::as_u64)
+            == Some(1)
+    }
+
+    pub fn oc_can_toggle(&self) -> bool {
+        self.poll_info
+            .as_ref()
+            .and_then(|p| p.get("can_toggle"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+            || self
+                .poll_info
+                .as_ref()
+                .and_then(|p| p.get("simulated"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+    }
+
+    pub fn english(&self) -> bool {
+        match self
+            .settings
+            .as_ref()
+            .and_then(|s| s.get("language"))
+            .and_then(Value::as_str)
+        {
+            Some("en") => true,
+            Some("zh_cn") => false,
+            _ => std::env::var("LANG")
+                .map(|l| !l.to_ascii_lowercase().starts_with("zh"))
+                .unwrap_or(false),
+        }
+    }
+
+    pub fn accent_preset(&self) -> &str {
+        self.settings
+            .as_ref()
+            .and_then(|s| s.get("accent_preset"))
+            .and_then(Value::as_str)
+            .unwrap_or("champagne")
+    }
+
+    pub fn surface_style(&self) -> &str {
+        self.settings
+            .as_ref()
+            .and_then(|s| s.get("surface_style"))
+            .and_then(Value::as_str)
+            .unwrap_or("solid")
+    }
+
+    pub fn ui_scale(&self) -> &str {
+        self.settings
+            .as_ref()
+            .and_then(|s| s.get("ui_scale"))
+            .and_then(Value::as_str)
+            .unwrap_or("standard")
+    }
+
+    pub fn first_warning(&self) -> Option<String> {
+        self.state
+            .as_ref()
+            .and_then(|s| s.get("health_warnings"))
+            .and_then(Value::as_array)
+            .and_then(|arr| arr.first())
+            .and_then(Value::as_str)
+            .map(String::from)
+    }
+}
+
+static NEXT_CB: AtomicU64 = AtomicU64::new(1);
+
+type FetchCallback = Box<dyn FnOnce(AppData)>;
+type RpcCallback = Box<dyn FnOnce(Value)>;
+
+thread_local! {
+    static FETCH_CBS: RefCell<HashMap<u64, FetchCallback>> = RefCell::new(HashMap::new());
+    static RPC_CBS: RefCell<HashMap<u64, RpcCallback>> = RefCell::new(HashMap::new());
+}
+
+/// Fetches a full bundle of daemon state on a background thread and invokes `on_done` on the GTK main loop.
+pub fn fetch_all_async<F>(socket: PathBuf, include_meta: bool, on_done: F)
+where
+    F: FnOnce(AppData) + 'static,
+{
+    let id = NEXT_CB.fetch_add(1, Ordering::Relaxed);
+    FETCH_CBS.with(|m| m.borrow_mut().insert(id, Box::new(on_done)));
+    thread::spawn(move || {
+        let mut data = AppData::default();
+        let st = ipc::dispatch(&socket, "get_state", &[]);
+        if st.get("status").and_then(Value::as_str) == Some("state") {
+            data.state = st.get("data").cloned();
+        } else {
+            data.error = st
+                .get("message")
+                .and_then(Value::as_str)
+                .map(String::from)
+                .or_else(|| Some("Cannot connect to dualfusiond".into()));
+            glib::MainContext::default().invoke(move || {
+                if let Some(cb) = FETCH_CBS.with(|m| m.borrow_mut().remove(&id)) {
+                    cb(data);
+                }
+            });
+            return;
+        }
+
+        let prof = ipc::dispatch(&socket, "profile_get", &[]);
+        if prof.get("status").and_then(Value::as_str) == Some("ok") {
+            data.profile = prof.get("data").cloned();
+        }
+
+        let poll = ipc::dispatch(&socket, "poll_info", &[]);
+        if poll.get("status").and_then(Value::as_str) == Some("ok") {
+            data.poll_info = poll.get("data").cloned();
+        }
+
+        if include_meta {
+            let plist = ipc::dispatch(&socket, "profile_list", &[]);
+            if let Some(arr) = plist.get("profiles").and_then(Value::as_array) {
+                for item in arr {
+                    if let (Some(id), Some(name)) = (
+                        item.get("id").and_then(Value::as_str),
+                        item.get("name").and_then(Value::as_str),
+                    ) {
+                        let is_global = item
+                            .get("is_global")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false);
+                        data.profiles
+                            .push((id.to_string(), name.to_string(), is_global));
+                    }
+                }
+            }
+            let set = ipc::dispatch(&socket, "get_app_settings", &[]);
+            if set.get("status").and_then(Value::as_str) == Some("ok") {
+                data.settings = set.get("data").cloned();
+            }
+        }
+
+        glib::MainContext::default().invoke(move || {
+            if let Some(cb) = FETCH_CBS.with(|m| m.borrow_mut().remove(&id)) {
+                cb(data);
+            }
+        });
+    });
+}
+
+/// Runs a single IPC RPC on a worker thread and invokes `on_done` on the GTK main loop.
+pub fn call_rpc_async<F>(socket: PathBuf, method: &'static str, args: Vec<Value>, on_done: F)
+where
+    F: FnOnce(Value) + 'static,
+{
+    let id = NEXT_CB.fetch_add(1, Ordering::Relaxed);
+    RPC_CBS.with(|m| m.borrow_mut().insert(id, Box::new(on_done)));
+    thread::spawn(move || {
+        let reply = ipc::dispatch(&socket, method, &args);
+        glib::MainContext::default().invoke(move || {
+            if let Some(cb) = RPC_CBS.with(|m| m.borrow_mut().remove(&id)) {
+                cb(reply);
+            }
+        });
+    });
+}

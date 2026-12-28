@@ -2,8 +2,10 @@
 
 本目录提供两份标准 Arch `PKGBUILD`（可直接用于本地 `makepkg -si` 或提交至 AUR）：
 
-1. **`dualfusion/`**：安装守护进程 `dualfusiond`、命令行 `dualfusionctl`、游戏内轮盘 `dualfusion-overlay`、通用桌面端与系统托盘 `dualfusion-desktop`、提权隔离助手 `dualfusion-priv-helper`、udev 权限规则、WirePlumber 防手柄抢占声卡规则、systemd 单元、桌面启动器与图标。
+1. **`dualfusion/`**：安装守护进程 `dualfusiond`、命令行 `dualfusionctl`、游戏内轮盘 `dualfusion-overlay`、纯 Rust 系统托盘 `dualfusion-desktop`、原生 GTK 4 浮窗 `dualfusion-flyout`、提权隔离助手 `dualfusion-priv-helper`、udev 权限规则、WirePlumber 防手柄抢占声卡规则、systemd 单元、桌面启动器与图标。
 2. **`dualfusion-usb-oc-dkms/`**：安装 `dualfusion_usb_oc` 的 **DKMS 内核模块**（开机自动加载并默认开启 1000 Hz，后续 Arch 每次 `pacman -Syu` 升级内核会自动重编）。
+
+> 完整图文与桌面环境适配说明见 [docs/ARCH-INSTALL.md](../../docs/ARCH-INSTALL.md)。
 
 ## 本地构建与安装
 

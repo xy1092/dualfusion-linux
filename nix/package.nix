@@ -133,43 +133,15 @@ let
     cp -r plugin.json *.qml components "$dest/"
   '';
 
-  desktop-ui = pkgs.buildNpmPackage {
-    pname = "dualfusion-desktop-ui";
-    inherit version;
-    src = lib.fileset.toSource {
-      root = ../ui/desktop;
-      fileset = lib.fileset.unions [
-        ../ui/desktop/src
-        ../ui/desktop/scripts
-        ../ui/desktop/package.json
-        ../ui/desktop/package-lock.json
-        ../ui/desktop/tsconfig.json
-        ../ui/desktop/rollup.config.mjs
-      ];
-    };
-    npmDeps = pkgs.importNpmLock { npmRoot = ../ui/desktop; };
-    npmConfigHook = pkgs.importNpmLock.npmConfigHook;
-    preBuild = "npm run typecheck";
-    installPhase = ''
-      runHook preInstall
-      install -Dm644 dist/index.html "$out/index.html"
-      runHook postInstall
-    '';
-  };
-
-  desktop = rustPackage "dualfusion-desktop" [ "dualfusion-desktop" ] {
+  desktop = rustPackage "dualfusion-desktop" [ "dualfusion-desktop" "dualfusion-flyout" ] {
     nativeBuildInputs = [
       pkgs.pkg-config
-      pkgs.wrapGAppsHook3
+      pkgs.wrapGAppsHook4
     ];
     buildInputs = [
-      pkgs.gtk3
-      pkgs.gtk-layer-shell
-      pkgs.webkitgtk_4_1
-      pkgs.libsoup_3
-      pkgs.glib-networking
+      pkgs.gtk4
+      pkgs.gtk4-layer-shell
     ];
-    DUALFUSION_DESKTOP_HTML = "${desktop-ui}/index.html";
     postInstall = ''
       install -Dm644 ${../packaging/desktop/dualfusion-desktop.desktop} \
         "$out/share/applications/dualfusion-desktop.desktop"
@@ -246,7 +218,6 @@ in
     daemon
     overlay
     inir-plugin
-    desktop-ui
     desktop
     steamos-decky
     dualfusion

@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[lib]
+name = "dualfusion_desktop"
+path = "src/lib.rs"
+
 [[bin]]
 name = "dualfusion-desktop"
 path = "src/main.rs"
@@ -13,8 +17,3 @@ dualfusion-ipc = { path = "../dualfusion-ipc" }
 ksni = { version = "0.3", features = ["blocking"] }
 serde.workspace = true
 serde_json.workspace = true
-tao = "0.32"
-wry = "0.50"
-
-[target.'cfg(target_os = "linux")'.dependencies]
-gtk = "0.18"

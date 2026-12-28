@@ -98,10 +98,8 @@
           udev
           libxkbcommon
           wayland
-          gtk3
-          gtk-layer-shell
-          webkitgtk_4_1
-          libsoup_3
+          gtk4
+          gtk4-layer-shell
           dbus
           nodejs
           pnpm
