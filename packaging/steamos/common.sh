@@ -32,6 +32,7 @@ init_paths() {
     oc_service=dualfusion-oc-kmod.service
     system_units=(dualfusion-priv@.service "$socket" "$oc_service")
     helper_dir=/var/lib/dualfusion/bin
+    # shellcheck disable=SC2034
     kmod_dir=/var/lib/dualfusion/kmod
     system_dir=/etc/systemd/system
     units=(dualfusiond.service dualfusion-overlay.service)
