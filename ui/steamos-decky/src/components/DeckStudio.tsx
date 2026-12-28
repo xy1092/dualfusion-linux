@@ -2,6 +2,7 @@ import { ConfirmModal, DialogButton, Focusable, GamepadButton, ModalRoot, showMo
 import { useEffect, useRef, useState } from "react";
 import { api, modes, run, useLive, type Profile, type Snapshot } from "../bridge";
 import { isEnglish, langContext } from "../i18n";
+import { activeSteamWindow } from "../steamWindow";
 import { styles } from "../styles";
 import { themeStyle } from "../theme";
 import { useController, useSettings } from "../useController";
@@ -109,7 +110,7 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
                   strTitle={t("恢复默认应用设置？", "Reset app settings?")}
                   strDescription={t("恢复全部全局应用设置（保留已有游戏方案）。", "Restore all app defaults. Profiles are kept.")}
                   bDestructiveWarning strOKButtonText={t("确认", "Confirm")} strCancelButtonText={t("取消", "Cancel")}
-                  onOK={() => void change(api.resetAppSettings())} />)}>
+                  onOK={() => void change(api.resetAppSettings())} />, activeSteamWindow())}>
                   {t("恢复默认应用设置", "Reset app settings")}
                 </DialogButton>
               </>}

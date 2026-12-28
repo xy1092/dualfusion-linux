@@ -2,6 +2,7 @@ import { DialogBody, DialogButton, DialogHeader, Focusable, ModalRoot, showModal
 import { useState } from "react";
 import { api, notify, run, useLive, type Snapshot } from "../bridge";
 import { langContext, useT } from "../i18n";
+import { activeSteamWindow } from "../steamWindow";
 import { UsbPolling } from "./Controls";
 
 const row = { display: "flex", gap: 8, marginTop: 12 };
@@ -63,7 +64,7 @@ export function Diagnostics({ state, onTest }: {
         </>}
         <DialogButton onClick={() => {
           const LangProvider = langContext().Provider;
-          showModal(<LangProvider value={english}><DiagnosticsModal /></LangProvider>);
+          showModal(<LangProvider value={english}><DiagnosticsModal /></LangProvider>, activeSteamWindow());
         }}>
           {t("查看 / 复制诊断报告与日志", "View / Copy Report & Logs")}
         </DialogButton>

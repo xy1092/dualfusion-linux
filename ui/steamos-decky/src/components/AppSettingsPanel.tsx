@@ -2,6 +2,7 @@ import { ConfirmModal, DialogButton, Dropdown, Focusable, showModal } from "@dec
 import { useCallback, useState } from "react";
 import { api, useLive, type AppSettings, type Snapshot } from "../bridge";
 import { useT } from "../i18n";
+import { activeSteamWindow } from "../steamWindow";
 import { ACCENTS, type AccentPreset, type SurfaceStyle, type UiScale } from "../theme";
 import { useSettings } from "../useController";
 import { Choice } from "./Choice";
@@ -9,7 +10,7 @@ import { Switch, type ProfileProps } from "./Controls";
 
 function confirm(title: string, message: string, okText: string, cancelText: string, action: () => void) {
   showModal(<ConfirmModal strTitle={title} strDescription={message} bDestructiveWarning
-    strOKButtonText={okText} strCancelButtonText={cancelText} onOK={action} />);
+    strOKButtonText={okText} strCancelButtonText={cancelText} onOK={action} />, activeSteamWindow());
 }
 
 export function AppSettingsPanel({ state, profile, change, save, jump }: ProfileProps & {

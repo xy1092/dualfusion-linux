@@ -33,6 +33,25 @@ export const styles = `
 }
 .df button:disabled, .df button.DialogButton:disabled { opacity: .44; }
 .df button:not(:disabled):hover, .df button.DialogButton:enabled:hover { background: #ffffff18; color: #F5F3F0; }
+/* Beat Valve's button.<hash>.DialogButton:enabled.gpfocus (white bg / dark ink)
+   and [disabled].gpfocus (pure black bg) cleanly across all DualFusion buttons. */
+.df button.DialogButton:not([aria-pressed=true]):enabled.gpfocus,
+.df button.DialogButton:not([aria-pressed=true]):enabled:active,
+.df button.DialogButton:not([aria-pressed=true]).gpfocus {
+  background: #ffffff20 !important;
+  color: #FFF8EE !important;
+}
+.df button.DialogButton[aria-pressed=true].gpfocus,
+.df button.DialogButton[aria-pressed=true]:enabled.gpfocus,
+.df button.DialogButton[aria-pressed=true]:enabled:active {
+  color: #FFF8EE !important;
+}
+.df button.DialogButton:disabled.gpfocus,
+.df button.DialogButton[disabled].gpfocus {
+  background: #ffffff0c !important;
+  color: #F5F3F0 !important;
+}
+.df button.DialogButton.gpfocus small { color: #CBD2DF !important; }
 .df button:focus, .df button.DialogButton.gpfocus, .df .gpfocus, .df button:focus-visible,
 .df select:focus, .df select:focus-visible,
 .df input:focus, .df input:focus-visible {
@@ -45,8 +64,10 @@ export const styles = `
   box-shadow: 0 0 0 5px var(--gold-mid);
 }
 .df button.df-primary, .df button.DialogButton.df-primary, .df button.DialogButton.df-primary:enabled,
-.df button.df-active, .df button.DialogButton.df-active, .df button.DialogButton.df-active:enabled {
-  background: var(--gold); color: var(--gold-ink); border-color: var(--gold); font-weight: 700;
+.df button.df-primary.gpfocus, .df button.DialogButton.df-primary:enabled.gpfocus, .df button.DialogButton.df-primary:enabled:active,
+.df button.df-active, .df button.DialogButton.df-active, .df button.DialogButton.df-active:enabled,
+.df button.df-active.gpfocus, .df button.DialogButton.df-active:enabled.gpfocus, .df button.DialogButton.df-active:enabled:active {
+  background: var(--gold) !important; color: var(--gold-ink) !important; border-color: var(--gold); font-weight: 700;
 }
 .df .df-switch, .df button.DialogButton.df-switch, .df button.DialogButton.df-switch:enabled {
   display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left;

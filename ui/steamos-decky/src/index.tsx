@@ -7,6 +7,7 @@ import { DeckStudio } from "./components/DeckStudio";
 import { DualOrbHeader, DualOrbIcon } from "./components/DualOrbHeader";
 import { ModeSelector } from "./components/ModeSelector";
 import { isEnglish, langContext } from "./i18n";
+import { activeSteamWindow } from "./steamWindow";
 import { styles } from "./styles";
 import { themeStyle } from "./theme";
 import { useController, useSettings } from "./useController";
@@ -64,7 +65,7 @@ function QuickAccess() {
     </PanelSection>;
   }
 
-  const openDrawer = (initialTab = 0) => showModal(<DeckStudio initialTab={initialTab} />, undefined,
+  const openDrawer = (initialTab = 0) => showModal(<DeckStudio initialTab={initialTab} />, activeSteamWindow(),
     { bNeverPopOut: true, bHideActionIcons: true, fnOnClose: retry });
   const activeTrigger = triggerKind(snapshot.global_triggers?.left ?? profile?.adaptive_triggers.left);
 
