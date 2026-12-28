@@ -69,7 +69,9 @@
 curl -fsSL https://raw.githubusercontent.com/xy1092/dualfusion-linux/main/packaging/steamos/bootstrap.sh | bash
 ```
 
-离线安装可前往 [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) 手动下载 `dualfusion-steamos-x86_64.tar.gz`，详见 [docs/STEAMOS-INSTALL.md](docs/STEAMOS-INSTALL.md)。
+离线安装可前往 [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) 手动下载 `dualfusion-steamos-x86_64.tar.gz`。
+
+> **SteamOS 专属精简说明**：为了避免与 **Steam Input** 冲突并保持只读根分区 OTA 安全，SteamOS Decky 版特意精简了与 Steam Input 重叠的按键映射 / 摇杆曲线 / 陀螺仪 / Xbox·DS4·键鼠切换，专注提供自适应扳机、蓝牙 4ch 高清触觉与音频、A2H、防抢占声卡、1000 Hz 超频与硬件检测。完整删减清单与原因见 [docs/STEAMOS-INSTALL.md](docs/STEAMOS-INSTALL.md#steamos-版本精简说明删减了什么以及为什么)。
 
 </details>
 

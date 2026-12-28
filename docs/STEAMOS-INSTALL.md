@@ -2,6 +2,22 @@
 
 适用于 x86_64 Steam Deck / SteamOS 3.x / Bazzite。安装器不写入 `/usr`，不关闭只读保护，不编辑引导配置，OTA 更新后保留用户数据与规则。**请以普通桌面用户（如 `deck`）运行脚本，不要用 `sudo` 运行整份脚本。**
 
+## SteamOS 版本精简说明（删减了什么，以及为什么）
+
+与面向通用桌面 Linux（Arch / NixOS / Ubuntu 等）的完整桌面端不同，**SteamOS（Decky 插件）版本做了刻意精简**，专注于补齐 **Steam Input 自身做不到的 DualSense 底层硬件能力**，避免与 SteamOS 生态重叠或冲突：
+
+| 删减 / 精简项目 | 原因说明 |
+| --- | --- |
+| **隐藏 `Xbox 360`、`DualShock 4`、`桌面键鼠` 模式**<br>（QAM 仅保留 `原生直连` 与 `虚拟 DS5`） | SteamOS Gaming Mode 下游戏统一经由 **Steam Input** 管理，Steam 本身已内置完整的 Xbox / DS4 协议转换与键鼠布局；再叠加一层虚拟手柄极易导致双输入或键位冲突。保留「原生直连」+「虚拟 DS5（用于蓝牙 4ch 高清触觉、扳机覆写与 Edge 扩展）」最稳定。<br><sub>注：底层 `dualfusiond` 仍保留全部 5 种模式，Desktop Mode 如确有需要可用 `dualfusionctl mode` 切换。</sub> |
+| **移除按键重映射、摇杆曲线 / 死区、陀螺仪 / Flick Stick、触控板鼠标页面** | 这些能力在 SteamOS 游戏控制器设置（Steam Input）中已有更深度的原生支持（含社区布局与按游戏动作集自动切换）。在 Decky 插件里重复实现会与 Steam Input 互相覆盖、增加排错成本。 |
+| **移除 Xbox 冲击扳机（`0B13` 四马达）开关** | SteamOS 模式下不再主打虚拟 Xbox 输出，隐去该项可保持面板清爽、避免误解。 |
+| **不打包 GTK 4 托盘浮窗（`dualfusion-desktop` / `dualfusion-flyout`）** | Gaming Mode 运行在 Gamescope 下，没有桌面系统托盘；由 **Decky QAM 侧边栏 + 4 页展开抽屉（概览 / 扳机 / 音频 / 检测）+ Gamescope 静音键轮盘** 接管，全部控件针对手柄方向键与 `L1/R1` 焦点导航优化（并内置「测试输入锁定」，长按 `○` 退出，避免测按键时界面乱跳）。 |
+| **默认不修改只读根分区 `/usr`；1000 Hz 内核模块按需安装** | SteamOS 采用 A/B 只读根分区，强制改系统分区会在系统 OTA 更新后失效或引发异常。默认安装仅落盘至 `~/.local/`、`/etc/udev/rules.d/` 与 `/var/lib/dualfusion/`，OTA 后自动保留；普通 DualSense 有线 1000 Hz 超频提供免解锁根分区的独立安装脚本 `install-oc-kmod.sh` 按需启用。 |
+
+**SteamOS 完整保留的核心能力**：自适应扳机全模式调校与覆写、PipeWire 原生蓝牙 4ch 高清触觉与无线音麦、Audio-to-Haptics (A2H) 实时音频转触觉、WirePlumber 防插手柄抢占声卡规则、灯条与静音橙灯控制、实时手柄硬件图示检测、隐藏实体手柄开关与有线 1000 Hz 超频支持。
+
+---
+
 ## 方式一：一行命令自动下载安装（推荐）
 
 在 Steam Deck 切换到 **Desktop Mode**，打开 Konsole 终端运行（自动从 [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) 下载最新发行包、校验 SHA256、安装二进制 + systemd 用户服务 + Decky 插件 + 持久 udev 规则并启动）：

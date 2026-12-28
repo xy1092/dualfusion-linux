@@ -69,7 +69,9 @@ Switch to **Desktop Mode** and run in Konsole (downloads the latest GitHub Relea
 curl -fsSL https://raw.githubusercontent.com/xy1092/dualfusion-linux/main/packaging/steamos/bootstrap.sh | bash
 ```
 
-For offline installation, download `dualfusion-steamos-x86_64.tar.gz` from [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases). Full guide: [docs/STEAMOS-INSTALL.md](docs/STEAMOS-INSTALL.md).
+For offline installation, download `dualfusion-steamos-x86_64.tar.gz` from [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases).
+
+> **Note on SteamOS Streamlining**: To stay in harmony with **Steam Input** and keep the read-only rootfs OTA-safe, the SteamOS Decky frontend intentionally omits features that overlap with Steam Input (button remapping, stick curves/deadzones, gyro/Flick Stick, touchpad mouse, and Xbox/DS4/Keyboard output toggles — keeping only `Direct` & `Virtual DS5` in QAM) as well as the GTK 4 desktop tray. It focuses strictly on hardware capabilities Steam Input lacks: Adaptive Triggers, PipeWire 4ch BT HD Haptics & audio, A2H DSP, non-hijack audio rules, 1000 Hz overclocking, and live hardware testing. Full breakdown: [docs/STEAMOS-INSTALL.md](docs/STEAMOS-INSTALL.md#steamos-版本精简说明删减了什么以及为什么).
 
 </details>
 
