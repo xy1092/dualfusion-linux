@@ -198,6 +198,7 @@ declare global {
     ipc?: { postMessage(msg: string): void };
     __DF_REPLY__?: (reqId: number, payload: unknown) => void;
     __DF_REFRESH__?: () => void;
+    __DF_SET_PAGE__?: (page: string) => void;
   }
 }
 
@@ -283,6 +284,34 @@ export const api = {
   chime: method<[]>("speaker_test"),
   debug: method<[], Ok & { data: Debug }>("get_bt_debug"),
   health: method<[], Ok & { overlay: string; warnings: string[] }>("get_daemon_health"),
+  windowHide: (): Promise<Ok | Failure> =>
+    typeof window.ipc?.postMessage === "function"
+      ? invoke<Ok>("window_hide", [])
+      : Promise.resolve({ status: "ok" }),
+  windowDrag: (): Promise<Ok | Failure> =>
+    typeof window.ipc?.postMessage === "function"
+      ? invoke<Ok>("window_drag", [])
+      : Promise.resolve({ status: "ok" }),
+  windowSetPin: (pinned: boolean): Promise<Ok | Failure> =>
+    typeof window.ipc?.postMessage === "function"
+      ? invoke<Ok>("window_set_pin", [pinned])
+      : Promise.resolve({ status: "ok" }),
+  windowGetPrefs: (): Promise<Data<{ anchor: string; release_on_hide: boolean }> | Failure> =>
+    typeof window.ipc?.postMessage === "function"
+      ? invoke<Data<{ anchor: string; release_on_hide: boolean }>>("window_get_prefs", [])
+      : Promise.resolve({ status: "ok", data: { anchor: "auto", release_on_hide: true } }),
+  windowSetAnchor: (anchor: string): Promise<Ok | Failure> =>
+    typeof window.ipc?.postMessage === "function"
+      ? invoke<Ok>("window_set_anchor", [anchor])
+      : Promise.resolve({ status: "ok" }),
+  windowSetReleaseOnHide: (enabled: boolean): Promise<Ok | Failure> =>
+    typeof window.ipc?.postMessage === "function"
+      ? invoke<Ok>("window_set_release_on_hide", [enabled])
+      : Promise.resolve({ status: "ok" }),
+  windowQuit: (): Promise<Ok | Failure> =>
+    typeof window.ipc?.postMessage === "function"
+      ? invoke<Ok>("window_quit", [])
+      : Promise.resolve({ status: "ok" }),
 };
 
 // Lightweight toast pub-sub for desktop notifications.

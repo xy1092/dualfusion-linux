@@ -11,6 +11,7 @@ depends=(
   'libpipewire'
   'opus'
   'gtk3'
+  'gtk-layer-shell'
   'webkit2gtk-4.1'
   'libsoup3'
 )

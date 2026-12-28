@@ -164,6 +164,7 @@ let
     ];
     buildInputs = [
       pkgs.gtk3
+      pkgs.gtk-layer-shell
       pkgs.webkitgtk_4_1
       pkgs.libsoup_3
       pkgs.glib-networking

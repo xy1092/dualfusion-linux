@@ -1,6 +1,6 @@
 import { api, type Binding, type Profile } from "../bridge";
 import { useT } from "../i18n";
-import { Choice, type TabProps } from "./Controls";
+import { Choice, FluentSelect, type TabProps } from "./Controls";
 
 const BUTTONS: [number, string][] = [
   [0, "D-Pad ↑"], [1, "D-Pad →"], [2, "D-Pad ↓"], [3, "D-Pad ←"],
@@ -51,15 +51,18 @@ export function RemapTab({ profile, change }: TabProps) {
       <div className="df-remap-grid">
         {BUTTONS.map(([idx, label]) => {
           const cur = bindings[idx]?.base ?? null;
+          const remapOpts = [
+            { value: "", label: t("默认", "Default") },
+            ...BUTTONS.map(([targetIdx, targetLabel]) => ({ value: String(targetIdx), label: targetLabel })),
+          ];
           return <div key={idx} className="df-remap-cell">
             <span>{label}</span>
-            <select className="df-select" aria-label={label} value={cur === null ? "" : String(cur)}
-              onChange={e => setBase(idx, e.target.value === "" ? null : Number(e.target.value))}>
-              <option value="">{t("默认", "Default")}</option>
-              {BUTTONS.map(([targetIdx, targetLabel]) => (
-                <option key={targetIdx} value={String(targetIdx)}>{targetLabel}</option>
-              ))}
-            </select>
+            <FluentSelect
+              ariaLabel={label}
+              options={remapOpts}
+              value={cur === null ? "" : String(cur)}
+              onChange={v => setBase(idx, v === "" ? null : Number(v))}
+            />
           </div>;
         })}
       </div>

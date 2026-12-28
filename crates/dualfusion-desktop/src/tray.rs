@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -7,9 +8,9 @@ use ksni::blocking::TrayMethods;
 use ksni::menu::{CheckmarkItem, MenuItem, StandardItem, SubMenu};
 use ksni::{Icon, ToolTip, Tray};
 use serde_json::{Value, json};
-use tao::event_loop::EventLoopProxy;
 
-use crate::UserEvent;
+use crate::TrayCmd;
+use crate::anchor::{DesktopPrefs, FlyoutAnchor};
 use crate::ipc;
 
 #[derive(Clone, Debug, Default)]
@@ -176,8 +177,9 @@ fn dual_orb_icon() -> Icon {
 
 struct DualFusionTray {
     socket: PathBuf,
-    proxy: EventLoopProxy<UserEvent>,
+    tx: Sender<TrayCmd>,
     snap: Arc<Mutex<TraySnapshot>>,
+    prefs: Arc<Mutex<DesktopPrefs>>,
 }
 
 impl DualFusionTray {
@@ -186,7 +188,7 @@ impl DualFusionTray {
         if let Ok(mut guard) = self.snap.lock() {
             *guard = next;
         }
-        let _ = self.proxy.send_event(UserEvent::RefreshUi);
+        let _ = self.tx.send(TrayCmd::RefreshUi);
     }
 
     fn apply_mode(&self, mode: &str) {
@@ -244,8 +246,8 @@ impl Tray for DualFusionTray {
         }
     }
 
-    fn activate(&mut self, _x: i32, _y: i32) {
-        let _ = self.proxy.send_event(UserEvent::ToggleWindow);
+    fn activate(&mut self, x: i32, y: i32) {
+        let _ = self.tx.send(TrayCmd::ToggleAt(x, y));
     }
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
@@ -288,6 +290,34 @@ impl Tray for DualFusionTray {
         })
         .collect();
 
+        let cur_anchor = self
+            .prefs
+            .lock()
+            .map(|p| p.anchor)
+            .unwrap_or(FlyoutAnchor::Auto);
+        let anchor_menu: Vec<MenuItem<Self>> = [
+            (FlyoutAnchor::Auto, "跟随托盘图标（自动）"),
+            (FlyoutAnchor::TopRight, "右上角（顶栏旁）"),
+            (FlyoutAnchor::BottomRight, "右下角（任务栏旁）"),
+            (FlyoutAnchor::TopLeft, "左上角"),
+            (FlyoutAnchor::BottomLeft, "左下角"),
+            (FlyoutAnchor::TopCenter, "顶部居中"),
+            (FlyoutAnchor::BottomCenter, "底部居中"),
+            (FlyoutAnchor::Center, "屏幕居中"),
+        ]
+        .into_iter()
+        .map(|(a, label)| {
+            MenuItem::Checkmark(CheckmarkItem {
+                label: label.into(),
+                checked: cur_anchor == a,
+                activate: Box::new(move |this: &mut Self| {
+                    let _ = this.tx.send(TrayCmd::SetAnchor(a));
+                }),
+                ..Default::default()
+            })
+        })
+        .collect();
+
         vec![
             MenuItem::Standard(StandardItem {
                 label: s.summary(),
@@ -296,10 +326,22 @@ impl Tray for DualFusionTray {
             }),
             MenuItem::Separator,
             MenuItem::Standard(StandardItem {
-                label: "显示 / 隐藏主控台".into(),
+                label: "显示 / 隐藏状态浮窗".into(),
                 activate: Box::new(|this: &mut Self| {
-                    let _ = this.proxy.send_event(UserEvent::ToggleWindow);
+                    let _ = this.tx.send(TrayCmd::ToggleWindow);
                 }),
+                ..Default::default()
+            }),
+            MenuItem::Standard(StandardItem {
+                label: "软件设置".into(),
+                activate: Box::new(|this: &mut Self| {
+                    let _ = this.tx.send(TrayCmd::OpenPage("settings".into()));
+                }),
+                ..Default::default()
+            }),
+            MenuItem::SubMenu(SubMenu {
+                label: "浮窗贴靠位置".into(),
+                submenu: anchor_menu,
                 ..Default::default()
             }),
             MenuItem::SubMenu(SubMenu {
@@ -407,7 +449,7 @@ impl Tray for DualFusionTray {
             MenuItem::Standard(StandardItem {
                 label: "退出 DualFusion".into(),
                 activate: Box::new(|this: &mut Self| {
-                    let _ = this.proxy.send_event(UserEvent::Quit);
+                    let _ = this.tx.send(TrayCmd::Quit);
                 }),
                 ..Default::default()
             }),
@@ -415,12 +457,13 @@ impl Tray for DualFusionTray {
     }
 }
 
-pub fn spawn_tray(socket: PathBuf, proxy: EventLoopProxy<UserEvent>) -> bool {
+pub fn spawn_tray(socket: PathBuf, tx: Sender<TrayCmd>, prefs: Arc<Mutex<DesktopPrefs>>) -> bool {
     let snap = Arc::new(Mutex::new(TraySnapshot::fetch(&socket)));
     let tray = DualFusionTray {
         socket: socket.clone(),
-        proxy,
+        tx,
         snap: snap.clone(),
+        prefs,
     };
     let handle = match tray.spawn() {
         Ok(h) => h,

@@ -15,19 +15,19 @@ export const ACCENTS: Record<AccentPreset, { color: string; ink: string; zh: str
 
 export const SURFACES: Record<SurfaceStyle, { bg: string; rail: string; card: string }> = {
   solid: {
-    bg: "#12151e",
-    rail: "#0e1118",
-    card: "#191e2a",
+    bg: "#202022",
+    rail: "#1C1C1E",
+    card: "#29292B",
   },
   frosted: {
-    bg: "linear-gradient(155deg, #161b26, #0f121a)",
-    rail: "#10141ef2",
-    card: "#1b202cd6",
+    bg: "#1F1F21",
+    rail: "#1B1B1DF2",
+    card: "#28282AE8",
   },
   ultra: {
-    bg: "linear-gradient(155deg, #121622, #0b0e15)",
-    rail: "#0d1018e0",
-    card: "#171c28b0",
+    bg: "#1B1B1D",
+    rail: "#18181AE0",
+    card: "#252528C8",
   },
 };
 

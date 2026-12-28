@@ -23,7 +23,11 @@ export function useController(active = true) {
 
   const change: Change = async (operation, success) => {
     const ok = await run(operation, success);
-    if (ok) reload();
+    if (ok) {
+      const fresh = await api.state();
+      if (fresh.status === "state") state.setValue(fresh);
+      profile.reload();
+    }
     return ok;
   };
 
@@ -42,4 +46,11 @@ export function useSettings(revision = 0) {
   const data = res.value?.status === "ok" ? res.value.data : undefined;
   const error = res.error || (res.value?.status === "error" ? res.value.message : "");
   return { data, error, retry: res.reload, raw: res.value as Ok | undefined };
+}
+
+export function useProfiles(revision = 0) {
+  const read = useCallback(() => api.profiles(), [revision]);
+  const res = useLive(read, true, 0);
+  const list = res.value?.status === "ok" ? res.value.profiles : [];
+  return { list, reload: res.reload };
 }

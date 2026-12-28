@@ -1,45 +1,63 @@
 import { useEffect, useRef, useState } from "react";
-import { api, modes, notify, run, subscribeToasts, type ToastItem } from "./bridge";
-import { AudioTab } from "./components/AudioTab";
-import { AxesTab } from "./components/AxesTab";
+import { api, notify, run, subscribeToasts, type ToastItem } from "./bridge";
 import { DualOrbIcon } from "./components/Controls";
-import { DiagnosticsTab } from "./components/DiagnosticsTab";
-import { OverviewTab } from "./components/OverviewTab";
-import { RemapTab } from "./components/RemapTab";
-import { TriggersTab } from "./components/TriggersTab";
+import { PrimaryFlyout, type FlyoutPage } from "./components/PrimaryFlyout";
+import { SubPages } from "./components/SubPages";
 import { isEnglish, langContext } from "./i18n";
 import { styles } from "./styles";
 import { themeStyle } from "./theme";
-import { useController, useSettings } from "./useController";
+import { useController, useProfiles, useSettings } from "./useController";
 
-const NAV_ITEMS = [
-  { id: "overview", zh: "概览与方案", en: "Overview", icon: "M3 12l9-9 9 9M5 10v10h14V10" },
-  { id: "triggers", zh: "自适应扳机", en: "Triggers", icon: "M5 6h14l-2 12H7L5 6zm4 4v4m6-4v4" },
-  { id: "audio", zh: "音频与触觉", en: "Audio & A2H", icon: "M3 10v4m4-8v12m5-16v20m5-16v12m4-8v4" },
-  { id: "axes", zh: "摇杆与体感", en: "Axes & Gyro", icon: "M12 3v18M3 12h18M12 12m-5 0a5 5 0 1 0 10 0a5 5 0 1 0-10 0" },
-  { id: "remap", zh: "按键映射", en: "Remapping", icon: "M4 7h6v6H4zm10 0h6v6h-6zM9 17h6" },
-  { id: "diag", zh: "检测与设置", en: "Test & Settings", icon: "M4 12h4l2-6 4 12 2-6h4" },
-] as const;
-
-type TabId = (typeof NAV_ITEMS)[number]["id"];
+function initialPage(): FlyoutPage {
+  const p = new URLSearchParams(window.location.search).get("page");
+  if (p === "controls" || p === "feel" || p === "test" || p === "settings") return p;
+  return "home";
+}
 
 export function App() {
   const { state, snapshot, profile, change, save, retry, error } = useController(true);
   const settings = useSettings(snapshot?.state_revision ?? 0);
+  const profiles = useProfiles(snapshot?.state_revision ?? 0);
   const english = isEnglish(settings.data?.language);
   const t = (zh: string, en: string) => (english ? en : zh);
 
-  const [tab, setTab] = useState<TabId>("overview");
+  const [page, setPage] = useState<FlyoutPage>(initialPage);
+  const [pinned, setPinned] = useState(true);
   const [starting, setStarting] = useState(false);
   const [pulseKind, setPulseKind] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const pulseTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => subscribeToasts(item => {
-    setToasts(prev => [...prev.slice(-3), item]);
-    window.setTimeout(() => setToasts(prev => prev.filter(x => x.id !== item.id)), 2600);
+    setToasts(prev => [...prev.slice(-2), item]);
+    window.setTimeout(() => setToasts(prev => prev.filter(x => x.id !== item.id)), 2400);
   }), []);
   useEffect(() => () => window.clearTimeout(pulseTimer.current), []);
+
+  useEffect(() => {
+    window.__DF_SET_PAGE__ = next => {
+      if (next === "home" || next === "controls" || next === "feel" || next === "test" || next === "settings") {
+        setPage(next);
+      }
+    };
+    return () => { delete window.__DF_SET_PAGE__; };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (page !== "home") setPage("home");
+      else void api.windowHide();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [page]);
+
+  const togglePin = () => {
+    const next = !pinned;
+    setPinned(next);
+    void api.windowSetPin(next);
+  };
 
   const onPulse = (kind: "haptics_both" | "triggers" | "speaker") => {
     setPulseKind(kind);
@@ -60,96 +78,81 @@ export function App() {
     }
   }
 
-  const online = !!snapshot && snapshot.model !== "none";
-  const modeColor = snapshot ? modes[snapshot.effective_mode].color : "#78808E";
+  const startDrag = (e: React.MouseEvent<HTMLElement>) => {
+    if (e.button !== 0) return;
+    if ((e.target as HTMLElement).closest("button, input, select")) return;
+    void api.windowDrag();
+  };
+
   const failure = state.value?.status === "error" ? state.value : undefined;
-  const activeNav = NAV_ITEMS.find(n => n.id === tab) ?? NAV_ITEMS[0];
   const LangProvider = langContext().Provider;
+  const themeVars = themeStyle(settings.data);
 
-  return <LangProvider value={english}>
-    <style>{styles}</style>
-    <div className="df-app" style={themeStyle(settings.data)}>
-      <aside className="df-rail">
-        <div className="df-brand">
-          <DualOrbIcon size={28} />
-          <div>
-            <div className="df-brand-title">DualFusion</div>
-            <div className="df-brand-sub">{t("Linux 桌面控制中心", "Linux Desktop Studio")}</div>
-          </div>
-        </div>
-        <nav className="df-nav" aria-label={t("导航", "Navigation")}>
-          {NAV_ITEMS.map(item => <button type="button" key={item.id} data-tab={item.id}
-            className={tab === item.id ? "df-nav-active" : undefined}
-            onClick={() => setTab(item.id)}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-              <path d={item.icon} />
-            </svg>
-            <span>{t(item.zh, item.en)}</span>
-          </button>)}
-        </nav>
-        <div className="df-rail-footer">
-          <div className="df-rail-status">
-            <div className="df-rail-status-top">
-              <span className="df-dot" style={{ background: online ? modeColor : "#64748b" }} />
-              <span>{online ? (snapshot.model === "dualsense_edge" ? "DualSense Edge" : "DualSense") : t("未连接手柄", "Offline")}</span>
-            </div>
-            <small>
-              {online
-                ? `${snapshot.transport === "usb" ? "USB" : "BT"} · ${snapshot.polling.hz} Hz · ${snapshot.battery?.percent ?? "—"}%`
-                : snapshot ? t("守护进程在线 · 等待插线/蓝牙", "Daemon online · waiting") : t("守护进程未连接", "Daemon offline")}
-            </small>
-          </div>
-        </div>
-      </aside>
-
-      <div className="df-workspace">
-        <header className="df-topbar">
-          <h1>{t(activeNav.zh, activeNav.en)}</h1>
-          <div className="df-topbar-right">
-            {snapshot && <>
-              <span className="df-chip">
-                <span className="df-dot" style={{ background: modeColor }} />
-                {modes[snapshot.effective_mode].label}
-              </span>
-              {online && <span className="df-chip">{snapshot.transport === "usb" ? "USB" : "BT"} · {snapshot.polling.hz} Hz</span>}
-              {snapshot.battery && <span className="df-chip">{snapshot.battery.percent}%{snapshot.battery.charging ? " ⚡" : ""}</span>}
-            </>}
-            <button type="button" className="df-btn" onClick={retry}>{t("刷新", "Refresh")}</button>
-          </div>
-        </header>
-
-        <main className="df-main">
-          {!snapshot || !profile || error ? (
-            <section className="df-card df-offline">
-              <DualOrbIcon size={44} />
-              <strong>{t("无法连接到 DualFusion 守护进程", "Cannot connect to dualfusiond")}</strong>
+  return (
+    <LangProvider value={english}>
+      <style>{styles}</style>
+      <div className="df-app wf-root" style={themeVars}>
+        {!snapshot || !profile || error ? (
+          <div className="wf-shell">
+            <header className="wf-head" onMouseDown={startDrag}>
+              <div className="wf-profile-btn" style={{ cursor: "grab" }}>
+                <DualOrbIcon size={18} />
+                <span className="wf-profile-name">DualFusion</span>
+              </div>
+              <div className="wf-head-btns">
+                <button type="button" className="wf-iconbtn" onClick={() => void api.windowHide()}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
+                    <path d="M18 6L6 18M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </header>
+            <section className="df-card df-offline" style={{ margin: "auto 16px" }}>
+              <DualOrbIcon size={40} />
+              <strong>{t("无法连接到 dualfusiond", "Cannot connect to dualfusiond")}</strong>
               <p className="df-muted">{error || failure?.message || t("正在连接…", "Connecting…")}</p>
               {failure?.hint && <code className="df-codebox">{failure.hint}</code>}
-              <div style={{ display: "flex", gap: 10 }}>
+              <div style={{ display: "flex", gap: 8 }}>
                 <button type="button" className="df-btn df-primary" disabled={starting} onClick={() => void startDaemon()}>
-                  {starting ? t("正在启动…", "Starting…") : t("启动 dualfusiond", "Start dualfusiond")}
+                  {starting ? t("正在启动…", "Starting…") : t("启动守护进程", "Start daemon")}
                 </button>
                 <button type="button" className="df-btn" onClick={retry}>{t("重试", "Retry")}</button>
               </div>
             </section>
-          ) : (
-            <>
-              {tab === "overview" && <OverviewTab state={snapshot} profile={profile} change={change} save={save} onPulse={onPulse} />}
-              {tab === "triggers" && <TriggersTab state={snapshot} profile={profile} change={change} />}
-              {tab === "audio" && <AudioTab state={snapshot} profile={profile} change={change} />}
-              {tab === "axes" && <AxesTab state={snapshot} profile={profile} change={change} />}
-              {tab === "remap" && <RemapTab state={snapshot} profile={profile} change={change} />}
-              {tab === "diag" && <DiagnosticsTab state={snapshot} profile={profile} change={change} pulseKind={pulseKind} onPulse={onPulse} />}
-            </>
-          )}
-        </main>
-      </div>
+          </div>
+        ) : page === "home" ? (
+          <PrimaryFlyout
+            state={snapshot}
+            profile={profile}
+            profiles={profiles.list}
+            change={change}
+            pinned={pinned}
+            onTogglePin={togglePin}
+            onOpenPage={setPage}
+            onRefresh={retry}
+            onPulse={onPulse}
+          />
+        ) : (
+          <SubPages
+            page={page}
+            state={snapshot}
+            profile={profile}
+            change={change}
+            save={save}
+            pulseKind={pulseKind}
+            onPulse={onPulse}
+            onBack={() => setPage("home")}
+          />
+        )}
 
-      <div className="df-toasts" aria-live="polite">
-        {toasts.map(item => (
-          <div key={item.id} className={item.tone === "err" ? "df-toast df-toast-err" : "df-toast"}>{item.text}</div>
-        ))}
+        <div className="df-toasts" aria-live="polite">
+          {toasts.map(item => (
+            <div key={item.id} className={item.tone === "err" ? "df-toast df-toast-err" : "df-toast"}>
+              {item.text}
+            </div>
+          ))}
+        </div>
       </div>
-    </div>
-  </LangProvider>;
+    </LangProvider>
+  );
 }

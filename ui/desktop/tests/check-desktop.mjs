@@ -84,38 +84,82 @@ try {
   const { targetId } = await call("Target.createTarget", { url: "about:blank" });
   ({ sessionId } = await call("Target.attachToTarget", { targetId, flatten: true }));
   for (const domain of ["Page", "Runtime", "Log"]) await call(domain + ".enable");
-  await call("Emulation.setDeviceMetricsOverride", { width: 1080, height: 720, deviceScaleFactor: 1, mobile: false });
+  await call("Emulation.setDeviceMetricsOverride", { width: 396, height: 524, deviceScaleFactor: 1, mobile: false });
   await call("Page.navigate", { url });
 
-  await wait("document.querySelector('.df-hero')?.innerText.includes('DualSense')");
+  // Verify Win11-style Primary Flyout renders cleanly with zero overflow at 396x524.
+  await wait("document.querySelector('.wf-readout')?.innerText.includes('DualSense')");
+  const homeCheck = await js(`(() => {
+    const shell = document.querySelector('.wf-shell');
+    return {
+      overflowX: shell ? shell.scrollWidth > shell.clientWidth + 2 : true,
+      overflowY: shell ? shell.scrollHeight > shell.clientHeight + 2 : true,
+      modes: document.querySelectorAll('.wf-rail-btn').length,
+      readout: document.querySelector('.wf-readout')?.textContent,
+    };
+  })()`);
+  console.log("flyout-home", homeCheck);
+  assert.equal(homeCheck.overflowX, false, "Primary flyout horizontal overflow");
+  assert.equal(homeCheck.overflowY, false, "Primary flyout vertical overflow");
+  assert.equal(homeCheck.modes, 5, "Expected 5 protocol rail items");
 
-  for (const tab of ["overview", "triggers", "audio", "axes", "remap", "diag"]) {
-    await js(`document.querySelector('[data-tab="${tab}"]')?.click()`);
-    await sleep(220);
-    const check = await js(`(() => {
-      const main = document.querySelector('.df-main');
+  // Clicking the Dual-Orb steps to the next mode in arc order (direct -> virtual_ds5).
+  await js(`document.querySelector('[data-orb-cycle]')?.click()`);
+  await wait("document.querySelector('.wf-readout')?.innerText.includes('DS5')");
+  // Scrolling mouse wheel up on the hero area steps back to Direct, scrolling down steps to DS5.
+  await js(`document.querySelector('.wf-hero')?.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true }))`);
+  await wait("document.querySelector('.wf-readout')?.innerText.includes('原生直连')");
+  await js(`document.querySelector('[data-mode="xbox360"]')?.click()`);
+  await wait("document.querySelector('.wf-readout')?.innerText.includes('Xbox')");
+  const virtualCheck = await js(`(() => {
+    const shell = document.querySelector('.wf-shell');
+    return {
+      overflowX: shell ? shell.scrollWidth > shell.clientWidth + 2 : true,
+      overflowY: shell ? shell.scrollHeight > shell.clientHeight + 2 : true,
+      hasShield: !!document.querySelector('.wf-shield'),
+      hasFeel: !!document.querySelector('[data-open-page="feel"]'),
+    };
+  })()`);
+  console.log("flyout-virtual", virtualCheck);
+  assert.equal(virtualCheck.overflowX, false, "Virtual flyout horizontal overflow");
+  assert.equal(virtualCheck.overflowY, false, "Virtual flyout vertical overflow");
+  assert.equal(virtualCheck.hasShield, true, "Expected Hide Physical shield");
+  assert.equal(virtualCheck.hasFeel, true, "Expected Triggers & Feel entry");
+
+  // Verify all 4 in-place subpages open cleanly with zero horizontal overflow and navigate back.
+  for (const page of ["controls", "feel", "test", "settings"]) {
+    await js(`document.querySelector('[data-open-page="${page}"]')?.click()`);
+    await wait("!!document.querySelector('.wf-subhead h1')");
+    await sleep(160);
+    const subCheck = await js(`(() => {
+      const main = document.querySelector('.wf-submain');
       return {
-        tab: "${tab}",
-        title: document.querySelector('.df-topbar h1')?.textContent,
-        cards: document.querySelectorAll('.df-main .df-card').length,
+        page: "${page}",
+        title: document.querySelector('.wf-subhead h1')?.textContent,
+        tabs: document.querySelectorAll('.wf-tab').length,
         overflowX: main ? main.scrollWidth > main.clientWidth + 2 : true,
       };
     })()`);
-    console.log("desktop-tab", check);
-    assert.ok(check.cards >= 1, `Expected cards on ${tab}`);
-    assert.equal(check.overflowX, false, `Horizontal overflow on ${tab}`);
+    console.log("flyout-subpage", subCheck);
+    assert.ok(subCheck.tabs >= 2, `Expected tabs on ${page}`);
+    assert.equal(subCheck.overflowX, false, `Horizontal overflow on ${page}`);
+    if (page === "test") {
+      assert.ok(await js("!!document.querySelector('.df-padmap-body svg')"), "ControllerMap SVG missing");
+    }
+    if (page === "settings") {
+      await js(`document.querySelector('[data-subtab="appearance"]')?.click()`);
+      await wait("!!document.querySelector('[data-accent=\"aurora\"]')");
+      await js(`document.querySelector('[data-accent="aurora"]')?.click()`);
+      await wait(`getComputedStyle(document.querySelector('.df-app')).getPropertyValue('--gold').trim().toLowerCase() === '#4ce0c6'`);
+      await js(`document.querySelector('[data-accent="champagne"]')?.click()`);
+      await wait(`getComputedStyle(document.querySelector('.df-app')).getPropertyValue('--gold').trim().toLowerCase() === '#ddb898'`);
+    }
+    await js(`document.querySelector('[data-back-home]')?.click()`);
+    await wait("!!document.querySelector('.wf-orb-stage')");
   }
 
-  // Verify live theme accent switch on Diagnostics & Settings tab.
-  await js(`document.querySelector('[data-accent="aurora"]')?.click()`);
-  await wait(`getComputedStyle(document.querySelector('.df-app')).getPropertyValue('--gold').trim().toLowerCase() === '#4ce0c6'`);
-  await js(`document.querySelector('[data-accent="champagne"]')?.click()`);
-  await wait(`getComputedStyle(document.querySelector('.df-app')).getPropertyValue('--gold').trim().toLowerCase() === '#ddb898'`);
-
-  // Verify live ControllerMap SVG is mounted on Diagnostics tab.
-  assert.ok(await js("!!document.querySelector('.df-padmap-body svg')"), "ControllerMap SVG missing");
   assert.deepEqual(errors, []);
-  console.log("PASS DualFusion Desktop Studio UI (6 tabs, live ControllerMap, live themes, zero overflow)");
+  console.log("PASS DualFusion Win11-style Flyout (Direct + Virtual + 4 in-place subpages, zero overflow)");
 } finally {
   for (const child of children.reverse()) {
     if (child.exitCode !== null || child.signalCode) continue;

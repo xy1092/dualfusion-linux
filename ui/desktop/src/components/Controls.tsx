@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, modes, notify, useLive, type Change, type Profile, type Snapshot } from "../bridge";
 import { useT } from "../i18n";
 
@@ -90,16 +90,104 @@ export function Slider({ label, value, onChange, min = 0, max = 100, suffix = "%
   </div>;
 }
 
+export function FluentSelect<T extends string>({
+  options,
+  value,
+  fallback,
+  ariaLabel,
+  onChange,
+}: {
+  options: Array<{ value: T; label: string }>;
+  value: T | undefined;
+  fallback?: string;
+  ariaLabel?: string;
+  onChange: (v: T) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [openUp, setOpenUp] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocDown);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("mousedown", onDocDown);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
+
+  const selected = options.find(o => o.value === value);
+
+  const toggleOpen = () => {
+    if (!open && wrapRef.current) {
+      const rect = wrapRef.current.getBoundingClientRect();
+      setOpenUp(window.innerHeight - rect.bottom < 190 && rect.top > 160);
+    }
+    setOpen(v => !v);
+  };
+
+  return (
+    <div ref={wrapRef} className="wf-select-wrap">
+      <button
+        type="button"
+        className={open ? "wf-select-btn wf-select-open" : "wf-select-btn"}
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={toggleOpen}
+      >
+        <span className="wf-select-label">{selected?.label ?? fallback ?? "—"}</span>
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
+      {open && (
+        <div role="listbox" className={openUp ? "wf-select-menu wf-select-up" : "wf-select-menu"}>
+          {options.map(opt => {
+            const active = opt.value === value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={active}
+                className={active ? "wf-select-opt wf-select-opt-on" : "wf-select-opt"}
+                onClick={() => {
+                  setOpen(false);
+                  if (opt.value !== value) onChange(opt.value);
+                }}
+              >
+                <span>{opt.label}</span>
+                {active && <span className="wf-select-check">✓</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Choice<T extends string>({ label, options, value, fallback, onChange }: {
   label: string; options: Record<T, string>; value: T | undefined; fallback?: string; onChange: (v: T) => void;
 }) {
-  return <label className="df-field">
-    <span>{label}</span>
-    <select className="df-select" value={value ?? ""} onChange={e => onChange(e.target.value as T)}>
-      {value === undefined && fallback && <option value="" disabled>{fallback}</option>}
-      {(Object.keys(options) as T[]).map(key => <option key={key} value={key}>{options[key]}</option>)}
-    </select>
-  </label>;
+  const items = (Object.keys(options) as T[]).map(key => ({ value: key, label: options[key] }));
+  return (
+    <div className="df-field">
+      <span>{label}</span>
+      <FluentSelect options={items} value={value} fallback={fallback} ariaLabel={label} onChange={onChange} />
+    </div>
+  );
 }
 
 export function UsbPolling() {

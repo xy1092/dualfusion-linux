@@ -508,6 +508,7 @@ name = "dualfusion-desktop"
 version = "0.1.0"
 dependencies = [
  "dualfusion-ipc",
+ "gtk",
  "ksni",
  "serde",
  "serde_json",
