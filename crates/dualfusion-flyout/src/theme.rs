@@ -345,63 +345,67 @@ scale.df-pill-scale slider, scale.df-scale slider {{
   box-shadow: none;
 }}
 
-/* Zone 4: Option B — Teenage Engineering / Nothing 1×4 Hardware Squircle Keycaps + LED Pinhole */
-.df-keycap {{
+/* Zone 4: Option F — Nothing OS 3.0 2×2 Architectural Micro-Tiles */
+.df-ftile {{
   background-color: {tile};
   background-image: none;
   border: 1px solid {edge};
-  border-radius: 15px;
+  border-radius: 14px;
   color: {muted};
-  padding: 8px 9px 7px 9px;
-  min-height: 68px;
+  padding: 6px 10px 6px 7px;
+  min-height: 44px;
   box-shadow: none;
 }}
-.df-keycap:hover {{
-  border-color: rgba({mode_rgb}, 0.45);
+.df-ftile:hover {{
+  border-color: rgba({mode_rgb}, 0.44);
   color: {text};
 }}
-.df-keycap.df-keycap-on {{
+.df-ftile.df-ftile-on {{
   background-color: {tile2};
   border-color: rgba({mode_rgb}, 0.58);
   color: {text};
 }}
-.df-keycap-ic {{
-  font-size: 14px;
-  color: {muted};
-}}
-.df-keycap.df-keycap-on .df-keycap-ic {{
-  color: {mode_hex};
-}}
-.df-keycap-nav .df-keycap-ic {{
-  color: {text};
-}}
-.df-led-pin {{
+.df-ftile-badge {{
   background-color: {card};
   border: 1px solid {edge};
-  border-radius: 999px;
-  min-width: 7px;
-  min-height: 7px;
+  border-radius: 9px;
+  min-width: 28px;
+  min-height: 28px;
 }}
-.df-keycap.df-keycap-on .df-led-pin {{
-  background-color: {mode_hex};
-  border-color: {mode_hex};
+.df-ftile.df-ftile-on .df-ftile-badge {{
+  background-color: {paper};
+  border-color: {paper};
 }}
-.df-keycap-lbl {{
+.df-ftile.df-ftile-nav .df-ftile-badge {{
+  background-color: {tile2};
+  border-color: {edge};
+}}
+.df-ftile-lbl {{
   font-size: 11px;
   font-weight: 700;
+  color: {muted};
+}}
+.df-ftile.df-ftile-on .df-ftile-lbl,
+.df-ftile.df-ftile-nav .df-ftile-lbl {{
   color: {text};
 }}
-.df-keycap:not(.df-keycap-on):not(.df-keycap-nav) .df-keycap-lbl {{
-  color: {muted};
-}}
-.df-keycap-sub {{
+.df-ftile-sub {{
   font-family: monospace;
-  font-size: 8.5px;
-  font-weight: 600;
+  font-size: 9px;
+  font-weight: 700;
   color: {dim};
 }}
-.df-keycap.df-keycap-on .df-keycap-sub {{
-  color: {muted};
+.df-ftile.df-ftile-on .df-ftile-sub {{
+  color: {mode_hex};
+}}
+.df-ftile-dot {{
+  background-color: {edge};
+  border-radius: 999px;
+  min-width: 5px;
+  min-height: 5px;
+}}
+.df-ftile.df-ftile-on .df-ftile-dot {{
+  background-color: {mode_hex};
 }}
 
 /* Switches (GTK4 Switch — Nothing Matte Paper) */
@@ -572,74 +576,119 @@ popover.background button.df-pop-active {{
   font-weight: 700;
 }}
 
-/* Nothing OS 3.0 Stick-Focused Radial HUD (464 × 288) */
-.df-rad-card {{
-  background-color: {card};
-  background-image: radial-gradient({dot_rgba} 0.9px, transparent 0.9px);
-  background-size: 12px 12px;
-  border-radius: 26px;
-  border: 1px solid {edge};
-  box-shadow: 0 24px 60px {shadow_rgba};
-  padding: 16px 20px;
+/* Restrained Mineral Glass Transparent Floating Radial HUD (760 × 456, ZERO outer card!) */
+.df-rad-root {{
+  background-color: transparent;
+  background-image: none;
+  border: none;
+  box-shadow: none;
+  padding: 10px 10px;
+}}
+.df-rad-slider-pill {{
+  background-color: rgba(15, 17, 23, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 999px;
+  padding: 16px 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+}}
+.df-rad-sl-val {{
+  font-family: monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(238, 240, 245, 0.90);
 }}
 button.df-rad-r1 {{
-  background-color: {tile};
+  background-color: rgba(15, 17, 23, 0.88);
   background-image: none;
-  border: 1px solid {edge};
+  border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 999px;
-  color: {text};
-  padding: 4px 14px;
-  min-height: 28px;
-  font-size: 11px;
+  color: #E8EBF2;
+  padding: 7px 18px;
+  min-height: 36px;
+  font-size: 13px;
   font-weight: 700;
-  box-shadow: none;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.40);
 }}
 button.df-rad-r1:hover {{
-  background-color: {tile2};
-  border-color: rgba({mode_rgb}, 0.55);
+  border-color: rgba(207, 162, 94, 0.58);
+}}
+.df-rad-r1-cap {{
+  background-color: rgba(207, 162, 94, 0.18);
+  border: 1px solid rgba(207, 162, 94, 0.38);
+  border-radius: 6px;
+  color: #D8B377;
+  font-family: monospace;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 6px;
 }}
 button.df-ps-btn {{
-  background-color: {tile};
+  background-color: rgba(15, 17, 23, 0.88);
   background-image: none;
-  border: 1px solid {edge};
+  border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 999px;
-  color: {text};
-  min-width: 42px;
-  min-height: 42px;
+  color: #E8EBF2;
+  min-width: 62px;
+  min-height: 62px;
   padding: 0;
-  font-size: 9.5px;
-  font-weight: 600;
-  box-shadow: none;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
 }}
 button.df-ps-btn:hover {{
-  background-color: {tile2};
+  border-color: rgba(255, 255, 255, 0.28);
 }}
-button.df-ps-btn.df-ps-on {{
-  background-color: {tile2};
-  border-color: rgba({mode_rgb}, 0.65);
-  color: {mode_hex};
+.df-ps-sym-tri {{ color: #58B98B; font-size: 16px; font-weight: 800; }}
+.df-ps-sym-sq  {{ color: #7B9BE6; font-size: 16px; font-weight: 800; }}
+.df-ps-sym-cir {{ color: #CF748E; font-size: 16px; font-weight: 800; }}
+.df-ps-sym-x   {{ color: #9B8EE0; font-size: 16px; font-weight: 800; }}
+.df-ps-lbl     {{ color: rgba(238, 240, 246, 0.90); font-size: 11px; font-weight: 600; }}
+button.df-ps-btn.df-ps-tri.df-ps-on {{
+  background-color: rgba(47, 107, 81, 0.86);
+  border-color: rgba(88, 185, 139, 0.85);
+}}
+button.df-ps-btn.df-ps-sq.df-ps-on {{
+  background-color: rgba(59, 83, 138, 0.86);
+  border-color: rgba(123, 155, 230, 0.85);
+}}
+button.df-ps-btn.df-ps-on .df-ps-sym-tri,
+button.df-ps-btn.df-ps-on .df-ps-sym-sq {{
+  color: #F5F7FB;
+}}
+.df-rad-batt-pill {{
+  background-color: rgba(15, 17, 23, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 999px;
+  padding: 6px 14px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.40);
+}}
+.df-rad-batt-txt {{
+  font-family: monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #E5E8F0;
 }}
 scale.df-vscale trough {{
-  background-color: {edge};
+  background-color: rgba(255, 255, 255, 0.14);
   background-image: none;
   border-radius: 999px;
-  min-width: 3px;
+  min-width: 8px;
 }}
 scale.df-vscale highlight {{
-  background-color: {paper};
+  background-color: {mode_hex};
   background-image: none;
   border-radius: 999px;
-  min-width: 3px;
+  min-width: 8px;
 }}
 scale.df-vscale slider {{
-  background-color: {paper};
+  background-color: #ECEBE6;
   background-image: none;
-  border: 2px solid {card};
+  border: 2px solid {mode_hex};
   border-radius: 999px;
-  min-width: 13px;
-  min-height: 13px;
+  min-width: 18px;
+  min-height: 18px;
   margin: 0 -5px;
-  box-shadow: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
 }}
 "#
     )

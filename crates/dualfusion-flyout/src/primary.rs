@@ -13,7 +13,8 @@ use gtk4::{
 use serde_json::json;
 
 use crate::draw::{
-    EmblemState, Led5State, build_led_5x7, build_led_mode_16, build_magnetic_emblem,
+    EmblemState, FeatureIconState, Led5State, build_feature_icon, build_led_5x7, build_led_mode_16,
+    build_magnetic_emblem,
 };
 use crate::model::{ARC_MODES, AppData, call_rpc_async, mode_info};
 use crate::theme;
@@ -21,7 +22,6 @@ use crate::theme;
 #[derive(Clone, Copy, Debug)]
 struct KeycapSpec {
     action: &'static str,
-    icon: &'static str,
     label_zh: &'static str,
     label_en: &'static str,
     page: Option<&'static str>,
@@ -33,33 +33,29 @@ fn keycaps_for_mode(mode: &str) -> [KeycapSpec; 4] {
         "direct" => [
             KeycapSpec {
                 action: "trig",
-                icon: "↱",
-                label_zh: "扳机",
-                label_en: "Trigger",
+                label_zh: "扳机阻力",
+                label_en: "Triggers",
                 page: Some("trig"),
                 nav_only: false,
             },
             KeycapSpec {
                 action: "a2h",
-                icon: "∿",
-                label_zh: "触觉",
+                label_zh: "音频触觉",
                 label_en: "Haptics",
                 page: Some("a2h"),
                 nav_only: false,
             },
             KeycapSpec {
                 action: "gyro",
-                icon: "◎",
-                label_zh: "体感",
-                label_en: "Gyro",
+                label_zh: "体感陀螺",
+                label_en: "Gyro Aim",
                 page: Some("gyro"),
                 nav_only: false,
             },
             KeycapSpec {
                 action: "led",
-                icon: "☀",
-                label_zh: "灯条",
-                label_en: "LED",
+                label_zh: "灯条光效",
+                label_en: "Lightbar",
                 page: Some("led"),
                 nav_only: false,
             },
@@ -67,33 +63,29 @@ fn keycaps_for_mode(mode: &str) -> [KeycapSpec; 4] {
         "xbox360" => [
             KeycapSpec {
                 action: "gyro",
-                icon: "◎",
-                label_zh: "体感",
-                label_en: "Gyro",
+                label_zh: "体感陀螺",
+                label_en: "Gyro Aim",
                 page: Some("gyro"),
                 nav_only: false,
             },
             KeycapSpec {
                 action: "trig",
-                icon: "↱",
-                label_zh: "扳机",
-                label_en: "Trigger",
+                label_zh: "扳机阻力",
+                label_en: "Triggers",
                 page: Some("trig"),
                 nav_only: false,
             },
             KeycapSpec {
                 action: "a2h",
-                icon: "∿",
-                label_zh: "触觉",
+                label_zh: "音频触觉",
                 label_en: "Haptics",
                 page: Some("a2h"),
                 nav_only: false,
             },
             KeycapSpec {
                 action: "map",
-                icon: "⊞",
-                label_zh: "映射",
-                label_en: "Map",
+                label_zh: "按键映射",
+                label_en: "Mapping",
                 page: Some("map"),
                 nav_only: true,
             },
@@ -101,32 +93,28 @@ fn keycaps_for_mode(mode: &str) -> [KeycapSpec; 4] {
         "keyboard" => [
             KeycapSpec {
                 action: "touch",
-                icon: "▢",
-                label_zh: "触控",
-                label_en: "Touch",
+                label_zh: "触控鼠标",
+                label_en: "Touchpad",
                 page: Some("touch"),
                 nav_only: false,
             },
             KeycapSpec {
                 action: "gyro",
-                icon: "◎",
-                label_zh: "陀螺",
-                label_en: "Gyro",
+                label_zh: "体感陀螺",
+                label_en: "Gyro Aim",
                 page: Some("gyro"),
                 nav_only: false,
             },
             KeycapSpec {
                 action: "map",
-                icon: "⊞",
-                label_zh: "映射",
-                label_en: "Map",
+                label_zh: "按键映射",
+                label_en: "Mapping",
                 page: Some("map"),
                 nav_only: true,
             },
             KeycapSpec {
                 action: "paused",
-                icon: "⏸",
-                label_zh: "暂停",
+                label_zh: "暂停映射",
                 label_en: "Pause",
                 page: None,
                 nav_only: false,
@@ -135,33 +123,29 @@ fn keycaps_for_mode(mode: &str) -> [KeycapSpec; 4] {
         "ds4" => [
             KeycapSpec {
                 action: "touch",
-                icon: "▢",
-                label_zh: "触控",
-                label_en: "Touch",
+                label_zh: "触控鼠标",
+                label_en: "Touchpad",
                 page: Some("touch"),
                 nav_only: false,
             },
             KeycapSpec {
                 action: "gyro",
-                icon: "◎",
-                label_zh: "体感",
-                label_en: "Gyro",
+                label_zh: "体感陀螺",
+                label_en: "Gyro Aim",
                 page: Some("gyro"),
                 nav_only: false,
             },
             KeycapSpec {
                 action: "a2h",
-                icon: "∿",
-                label_zh: "触觉",
+                label_zh: "音频触觉",
                 label_en: "Haptics",
                 page: Some("a2h"),
                 nav_only: false,
             },
             KeycapSpec {
                 action: "map",
-                icon: "⊞",
-                label_zh: "映射",
-                label_en: "Map",
+                label_zh: "按键映射",
+                label_en: "Mapping",
                 page: Some("map"),
                 nav_only: true,
             },
@@ -169,33 +153,29 @@ fn keycaps_for_mode(mode: &str) -> [KeycapSpec; 4] {
         _ => [
             KeycapSpec {
                 action: "trig",
-                icon: "↱",
-                label_zh: "扳机",
-                label_en: "Trigger",
+                label_zh: "扳机阻力",
+                label_en: "Triggers",
                 page: Some("trig"),
                 nav_only: false,
             },
             KeycapSpec {
                 action: "a2h",
-                icon: "∿",
-                label_zh: "触觉",
+                label_zh: "音频触觉",
                 label_en: "Haptics",
                 page: Some("a2h"),
                 nav_only: false,
             },
             KeycapSpec {
                 action: "touch",
-                icon: "▢",
-                label_zh: "触控",
-                label_en: "Touch",
+                label_zh: "触控鼠标",
+                label_en: "Touchpad",
                 page: Some("touch"),
                 nav_only: false,
             },
             KeycapSpec {
                 action: "map",
-                icon: "⊞",
-                label_zh: "映射",
-                label_en: "Map",
+                label_zh: "按键映射",
+                label_en: "Mapping",
                 page: Some("map"),
                 nav_only: true,
             },
@@ -206,7 +186,8 @@ fn keycaps_for_mode(mode: &str) -> [KeycapSpec; 4] {
 #[derive(Clone)]
 struct KeycapWidgets {
     frame: GtkBox,
-    icon_lbl: Label,
+    icon_state: Rc<RefCell<FeatureIconState>>,
+    icon_area: DrawingArea,
     title_lbl: Label,
     sub_lbl: Label,
     spec: Rc<RefCell<KeycapSpec>>,
@@ -577,79 +558,79 @@ impl PrimaryView {
         root.append(&slider_card);
 
         // ============================================================
-        // Zone 4: Option B — Teenage Engineering / Nothing 1×4 Hardware Squircle Keycaps + LED Pinhole
+        // Zone 4: Option F — Nothing OS 3.0 2×2 Architectural Micro-Tiles + Cairo Vector Badges
         // ============================================================
         let key_grid = Grid::new();
         key_grid.set_column_spacing(7);
+        key_grid.set_row_spacing(7);
         key_grid.set_column_homogeneous(true);
+        key_grid.set_row_homogeneous(true);
+        let init_light = prefs::load_prefs().light_theme;
         let init_specs = keycaps_for_mode("virtual_ds5");
         let mut keycaps = Vec::with_capacity(4);
         for (i, sp) in init_specs.into_iter().enumerate() {
-            let frame = GtkBox::new(Orientation::Vertical, 0);
-            frame.add_css_class("df-keycap");
+            let frame = GtkBox::new(Orientation::Horizontal, 8);
+            frame.add_css_class("df-ftile");
             frame.set_hexpand(true);
+            frame.set_valign(Align::Center);
 
-            let top = GtkBox::new(Orientation::Horizontal, 4);
-            top.set_valign(Align::Center);
-            let icon_lbl = Label::new(Some(sp.icon));
-            icon_lbl.add_css_class("df-keycap-ic");
-            let ksp = GtkBox::new(Orientation::Horizontal, 0);
-            ksp.set_hexpand(true);
-            let led_pin = GtkBox::new(Orientation::Horizontal, 0);
-            led_pin.add_css_class("df-led-pin");
-            led_pin.set_valign(Align::Center);
-            top.append(&icon_lbl);
-            top.append(&ksp);
-            top.append(&led_pin);
+            let badge = GtkBox::new(Orientation::Horizontal, 0);
+            badge.add_css_class("df-ftile-badge");
+            badge.set_halign(Align::Center);
+            badge.set_valign(Align::Center);
+            let icon_state = Rc::new(RefCell::new(FeatureIconState {
+                action: sp.action,
+                active: false,
+                nav_only: sp.nav_only,
+                light_theme: init_light,
+            }));
+            let icon_area = build_feature_icon(icon_state.clone(), 16);
+            icon_area.set_halign(Align::Center);
+            icon_area.set_valign(Align::Center);
+            icon_area.set_hexpand(true);
+            icon_area.set_vexpand(true);
+            badge.append(&icon_area);
 
-            let mid_sp = GtkBox::new(Orientation::Vertical, 0);
-            mid_sp.set_vexpand(true);
+            let body = GtkBox::new(Orientation::Horizontal, 6);
+            body.set_hexpand(true);
+            body.set_valign(Align::Center);
 
-            let bot = GtkBox::new(Orientation::Vertical, 2);
             let title_lbl = Label::new(Some(sp.label_zh));
-            title_lbl.add_css_class("df-keycap-lbl");
+            title_lbl.add_css_class("df-ftile-lbl");
             title_lbl.set_halign(Align::Start);
-            let sub_lbl = Label::new(Some("OFF"));
-            sub_lbl.add_css_class("df-keycap-sub");
-            sub_lbl.set_halign(Align::Start);
-            bot.append(&title_lbl);
-            bot.append(&sub_lbl);
+            title_lbl.set_hexpand(true);
+            title_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
 
-            frame.append(&top);
-            frame.append(&mid_sp);
-            frame.append(&bot);
-            key_grid.attach(&frame, i as i32, 0, 1, 1);
+            let meta_row = GtkBox::new(Orientation::Horizontal, 5);
+            meta_row.set_valign(Align::Center);
+            let sub_lbl = Label::new(Some("OFF"));
+            sub_lbl.add_css_class("df-ftile-sub");
+            let dot = GtkBox::new(Orientation::Horizontal, 0);
+            dot.add_css_class("df-ftile-dot");
+            dot.set_valign(Align::Center);
+            meta_row.append(&sub_lbl);
+            meta_row.append(&dot);
+
+            body.append(&title_lbl);
+            body.append(&meta_row);
+
+            frame.append(&badge);
+            frame.append(&body);
+            key_grid.attach(&frame, (i % 2) as i32, (i / 2) as i32, 1, 1);
 
             let spec_cell = Rc::new(RefCell::new(sp));
-            // Left click on bottom labels -> open dedicated 1-to-1 subpage;
-            // Left click on top/card -> toggle feature (or open page if nav_only);
-            // Right click anywhere on keycap -> open dedicated 1-to-1 subpage!
+            // Left click on icon badge -> quick toggle (or open subpage if nav_only);
+            // Left click on title/meta -> open dedicated 1-to-1 subpage;
+            // Right click anywhere on tile -> open dedicated 1-to-1 subpage!
             {
                 let sc = spec_cell.clone();
                 let open = on_open_page.clone();
                 let sock = socket.clone();
                 let ld = last_data.clone();
                 let r = on_refresh.clone();
-                let bot_click = GestureClick::new();
-                bot_click.connect_released(move |g, _, _, _| {
+                let badge_click = GestureClick::new();
+                badge_click.connect_released(move |g, _, _, _| {
                     g.set_state(gtk4::EventSequenceState::Claimed);
-                    let cur = *sc.borrow();
-                    if let Some(p) = cur.page {
-                        open(p);
-                    } else {
-                        dispatch_keycap_toggle(cur.action, &ld.borrow(), &sock, &r);
-                    }
-                });
-                bot.add_controller(bot_click);
-            }
-            {
-                let sc = spec_cell.clone();
-                let open = on_open_page.clone();
-                let sock = socket.clone();
-                let ld = last_data.clone();
-                let r = on_refresh.clone();
-                let card_click = GestureClick::new();
-                card_click.connect_released(move |_, _, _, _| {
                     let cur = *sc.borrow();
                     if cur.nav_only {
                         if let Some(p) = cur.page {
@@ -659,7 +640,24 @@ impl PrimaryView {
                         dispatch_keycap_toggle(cur.action, &ld.borrow(), &sock, &r);
                     }
                 });
-                frame.add_controller(card_click);
+                badge.add_controller(badge_click);
+            }
+            {
+                let sc = spec_cell.clone();
+                let open = on_open_page.clone();
+                let sock = socket.clone();
+                let ld = last_data.clone();
+                let r = on_refresh.clone();
+                let body_click = GestureClick::new();
+                body_click.connect_released(move |_, _, _, _| {
+                    let cur = *sc.borrow();
+                    if let Some(p) = cur.page {
+                        open(p);
+                    } else {
+                        dispatch_keycap_toggle(cur.action, &ld.borrow(), &sock, &r);
+                    }
+                });
+                body.add_controller(body_click);
             }
             {
                 let sc = spec_cell.clone();
@@ -676,7 +674,8 @@ impl PrimaryView {
 
             keycaps.push(KeycapWidgets {
                 frame,
-                icon_lbl,
+                icon_state,
+                icon_area,
                 title_lbl,
                 sub_lbl,
                 spec: spec_cell,
@@ -1005,7 +1004,12 @@ impl PrimaryView {
         let specs = keycaps_for_mode(mode_key);
         for (w, sp) in self.keycaps.iter().zip(specs) {
             *w.spec.borrow_mut() = sp;
-            w.icon_lbl.set_text(sp.icon);
+            {
+                let mut ist = w.icon_state.borrow_mut();
+                ist.action = sp.action;
+                ist.nav_only = sp.nav_only;
+            }
+            w.icon_area.queue_draw();
             w.title_lbl
                 .set_text(if en { sp.label_en } else { sp.label_zh });
         }
@@ -1238,11 +1242,10 @@ impl PrimaryView {
         }
         self.syncing_widgets.set(false);
 
-        // Option B 1×4 Hardware Squircle Keycaps
+        // Option F 2×2 Architectural Micro-Tiles + Cairo Vector Badges
         let specs = keycaps_for_mode(&effective_mode);
         for (w, sp) in self.keycaps.iter().zip(specs) {
             *w.spec.borrow_mut() = sp;
-            w.icon_lbl.set_text(sp.icon);
             w.title_lbl
                 .set_text(if en { sp.label_en } else { sp.label_zh });
             let (is_on, sub) = match sp.action {
@@ -1290,13 +1293,21 @@ impl PrimaryView {
                 _ => (false, "MAP".into()),
             };
             w.sub_lbl.set_text(&sub);
-            w.frame.remove_css_class("df-keycap-on");
-            w.frame.remove_css_class("df-keycap-nav");
+            w.frame.remove_css_class("df-ftile-on");
+            w.frame.remove_css_class("df-ftile-nav");
             if sp.nav_only {
-                w.frame.add_css_class("df-keycap-nav");
+                w.frame.add_css_class("df-ftile-nav");
             } else if is_on {
-                w.frame.add_css_class("df-keycap-on");
+                w.frame.add_css_class("df-ftile-on");
             }
+            {
+                let mut ist = w.icon_state.borrow_mut();
+                ist.action = sp.action;
+                ist.active = is_on && !sp.nav_only;
+                ist.nav_only = sp.nav_only;
+                ist.light_theme = light;
+            }
+            w.icon_area.queue_draw();
         }
     }
 }

@@ -27,7 +27,7 @@ use model::{AppData, call_rpc_async, fetch_all_async};
 use primary::PrimaryView;
 
 const FLYOUT_W: i32 = 376;
-const FLYOUT_H: i32 = 388;
+const FLYOUT_H: i32 = 408;
 
 #[derive(Clone, Debug)]
 struct Cli {

@@ -6,7 +6,7 @@ import Quickshell
 import Quickshell.Wayland
 import "Modes.js" as Modes
 
-// Nothing OS 3.0 3-Column Stick-Focused Radial HUD (464x288).
+// Transparent 760x456 Restrained Mineral Glass Radial HUD (Style 1, ZERO outer card).
 // Quickshell creates PanelWindow via the active display backend at runtime.
 PanelWindow { // qmllint disable uncreatable-type
     id: root
@@ -29,25 +29,24 @@ PanelWindow { // qmllint disable uncreatable-type
     readonly property real amount: frame?.slider_value ?? (gain ? stateData?.audio_to_haptics?.gain ?? 1
                                           : target === "speaker_vol" ? service.speaker : Math.max(0, service.rumble))
     readonly property real sliderRatio: Math.max(0, Math.min(1, amount / (gain ? 4 : 100)))
-    readonly property string sliderLedText: gain ? amount.toFixed(1) + "X"
+    readonly property string sliderText: gain ? amount.toFixed(1) + "X"
         : amount < 0 ? "AUTO" : Math.round(amount) + "%"
-    readonly property string hubLedText: !present
-        ? (service.english ? "SCAN" : "寻航中")
-        : (service.english ? focusInfo.code : focusInfo.ledName)
+    readonly property string hubTitle: !present
+        ? (service.english ? "Scanning" : "寻航中")
+        : (service.english ? focusInfo.enName : focusInfo.name)
     readonly property real rawStickAngleDeg: frame?.right_stick_angle_deg ?? focusInfo.ang
     readonly property real rawStickMag: frame?.right_stick_magnitude ?? 0
 
-    // Smooth wedge-expansion & stick-tracking animation state
+    // Smooth wedge-expansion & 360-deg stick-tracking animation state
     property var focusWeights: [0, 0, 1, 0, 0]
     property real stickX: 0
     property real stickY: 0
     property real targetStickX: 0
     property real targetStickY: 0
-    property real emblemAngle: -35
     property bool animating: false
 
     function syncTargets(): void {
-        const mag = rawStickMag > 0.12 ? Math.min(1, rawStickMag) : 0.72
+        const mag = rawStickMag > 0.12 ? Math.min(1, rawStickMag) : 0.78
         const deg = rawStickMag > 0.12 ? rawStickAngleDeg : focusInfo.ang
         const rad = deg * Math.PI / 180
         targetStickX = Math.cos(rad) * mag
@@ -64,30 +63,14 @@ PanelWindow { // qmllint disable uncreatable-type
             stickX = targetStickX
             stickY = targetStickY
             wheelCanvas.requestPaint()
-            hubEmblem.requestPaint()
-            hubLed.requestPaint()
         }
     }
     onFocusIndexChanged: {
-        emblemAngle += 180
         syncTargets()
         wheelCanvas.requestPaint()
-        hubLed.requestPaint()
     }
     onRawStickAngleDegChanged: syncTargets()
     onRawStickMagChanged: syncTargets()
-    onSliderLedTextChanged: leftLed.requestPaint()
-    onBatteryPctChanged: battLed.requestPaint()
-    onPresentChanged: {
-        hubEmblem.requestPaint()
-        hubLed.requestPaint()
-        battLed.requestPaint()
-    }
-
-    Behavior on emblemAngle {
-        NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
-    }
-    onEmblemAngleChanged: if (visible) hubEmblem.requestPaint()
 
     Timer {
         interval: 16
@@ -131,8 +114,8 @@ PanelWindow { // qmllint disable uncreatable-type
     exclusionMode: ExclusionMode.Ignore
     mask: Region {}
     color: "transparent"
-    implicitWidth: 500
-    implicitHeight: 320
+    implicitWidth: 760
+    implicitHeight: 456
     anchors {
         top: root.placement.startsWith("top_")
         bottom: root.placement.startsWith("bottom_")
@@ -140,128 +123,111 @@ PanelWindow { // qmllint disable uncreatable-type
         right: root.placement.endsWith("_right")
     }
 
-    Rectangle {
-        id: hudCard
+    // 100% transparent floating root — ZERO rectangular backdrop card!
+    Item {
         anchors.centerIn: parent
-        width: 464
-        height: 288
-        radius: 26
-        color: "#F215171D"
-        border.width: 1
-        border.color: Modes.edge
-        clip: true
-
-        // 12px Nothing OS dot-grid backdrop
-        Canvas {
-            anchors.fill: parent
-            onVisibleChanged: if (visible) requestPaint()
-            Component.onCompleted: requestPaint()
-            onPaint: {
-                const ctx = getContext("2d")
-                ctx.reset()
-                Modes.drawDotGrid(ctx, width, height, 12, 0.85, "rgba(184,189,202,0.18)")
-            }
-        }
+        width: 740
+        height: 436
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 18
-            anchors.rightMargin: 18
-            anchors.topMargin: 16
-            anchors.bottomMargin: 16
-            spacing: 10
+            spacing: 28
 
-            // Left Column: Vertical Nothing Dotted Slider + 5x7 LED percentage
-            ColumnLayout {
-                Layout.preferredWidth: 46
-                Layout.fillHeight: true
-                Layout.topMargin: 14
-                Layout.bottomMargin: 14
-                spacing: 8
+            // ============================================================
+            // Left Column: Floating Smoked-Glass Vertical Slider Pill
+            // ============================================================
+            Rectangle {
+                Layout.alignment: Qt.AlignVCenter
+                Layout.preferredWidth: 52
+                Layout.preferredHeight: 312
+                radius: 26
+                color: "#E00F1117"
+                border.width: 1
+                border.color: "#22FFFFFF"
 
-                Rectangle {
-                    Layout.alignment: Qt.AlignHCenter
-                    width: 28; height: 28; radius: 14
-                    color: Modes.tile
-                    border.width: 1
-                    border.color: Modes.edge
-                    Text {
-                        anchors.centerIn: parent
-                        text: root.gain ? "◈" : (root.target === "speaker_vol" ? "♪" : "∿")
-                        textFormat: Text.PlainText
-                        color: Modes.muted
-                        font.pixelSize: 13
-                        font.bold: true
-                    }
-                }
-
-                // Vertical dotted track + matte paper fill & 12px circular knob
-                Item {
-                    id: vTrack
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: 26
-                    Layout.fillHeight: true
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.topMargin: 16
+                    anchors.bottomMargin: 16
+                    spacing: 12
 
                     Canvas {
-                        anchors.fill: parent
-                        onHeightChanged: requestPaint()
+                        Layout.alignment: Qt.AlignHCenter
+                        width: 22; height: 22
+                        antialiasing: true
                         onVisibleChanged: if (visible) requestPaint()
                         Component.onCompleted: requestPaint()
                         onPaint: {
                             const ctx = getContext("2d")
                             ctx.reset()
-                            ctx.fillStyle = Modes.dim
-                            const cx = width / 2
-                            for (let py = 3; py < height - 2; py += 7) {
-                                ctx.beginPath()
-                                ctx.arc(cx, py, 1.15, 0, Math.PI * 2)
-                                ctx.fill()
-                            }
+                            ctx.strokeStyle = "rgba(235, 237, 242, 0.85)"
+                            ctx.lineWidth = 1.9
+                            ctx.lineCap = "round"
+                            ctx.lineJoin = "round"
+                            ctx.beginPath()
+                            ctx.moveTo(2, 11); ctx.lineTo(5, 11); ctx.lineTo(7.2, 6)
+                            ctx.lineTo(10.4, 16); ctx.lineTo(13.6, 8); ctx.lineTo(16.2, 12.5)
+                            ctx.lineTo(18, 11); ctx.lineTo(20, 11)
+                            ctx.stroke()
                         }
                     }
 
-                    Rectangle {
-                        id: vFill
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.bottom: parent.bottom
-                        width: 3
-                        height: parent.height * root.sliderRatio
-                        radius: 2
-                        color: Modes.paper
-                        Behavior on height { NumberAnimation { duration: 75; easing.type: Easing.OutQuad } }
+                    Item {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.preferredWidth: 24
+                        Layout.fillHeight: true
+
+                        Rectangle {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            width: 8
+                            radius: 4
+                            color: "#22FFFFFF"
+                        }
+
+                        Rectangle {
+                            id: vFill
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottom: parent.bottom
+                            width: 8
+                            height: Math.max(8, parent.height * root.sliderRatio)
+                            radius: 4
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: root.focusInfo.mineral }
+                                GradientStop { position: 1.0; color: root.focusInfo.deep }
+                            }
+                            Behavior on height { NumberAnimation { duration: 75; easing.type: Easing.OutQuad } }
+                        }
+
+                        Rectangle {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: Math.max(0, Math.min(parent.height - height, parent.height - vFill.height - height / 2))
+                            width: 18; height: 18; radius: 9
+                            color: "#ECEBE6"
+                            border.width: 2
+                            border.color: root.focusInfo.mineral
+                        }
                     }
 
-                    Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        y: Math.max(0, Math.min(parent.height - height, parent.height - vFill.height - height / 2))
-                        width: 12; height: 12; radius: 6
-                        color: Modes.paper
-                        border.width: 2
-                        border.color: Modes.surface
-                    }
-                }
-
-                Canvas {
-                    id: leftLed
-                    Layout.alignment: Qt.AlignHCenter
-                    readonly property real px: 1.35
-                    Layout.preferredWidth: Math.ceil(Modes.measureLed5x7(root.sliderLedText, px).w)
-                    Layout.preferredHeight: Math.ceil(Modes.measureLed5x7(root.sliderLedText, px).h)
-                    antialiasing: true
-                    onVisibleChanged: if (visible) requestPaint()
-                    Component.onCompleted: requestPaint()
-                    onPaint: {
-                        const ctx = getContext("2d")
-                        ctx.reset()
-                        Modes.drawLed5x7(ctx, root.sliderLedText, 0, 0, px, Modes.text, "rgba(53,58,71,0.38)")
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: root.sliderText
+                        textFormat: Text.PlainText
+                        color: "#E8EBF2"
+                        font.family: "monospace"
+                        font.pixelSize: 12
+                        font.bold: true
                     }
                 }
             }
 
-            // Center Column: 248x248 Machined 60-Tick Ring + 5 Rounded Expanding Wedges + 94px Hub
+            // ============================================================
+            // Center: 436x436 Transparent Restrained Mineral Glass Wheel
+            // ============================================================
             Item {
-                Layout.preferredWidth: 248
-                Layout.preferredHeight: 248
+                Layout.preferredWidth: 436
+                Layout.preferredHeight: 436
                 Layout.alignment: Qt.AlignCenter
 
                 Canvas {
@@ -273,50 +239,12 @@ PanelWindow { // qmllint disable uncreatable-type
                     onPaint: {
                         const ctx = getContext("2d")
                         ctx.reset()
-                        const cx = 124
-                        const cy = 124
+                        const cx = 218
+                        const cy = 218
                         const fMode = root.focusInfo
 
-                        // Outer 60-tick machined instrument ring
-                        for (let i = 0; i < 60; ++i) {
-                            const a = (-90 + i * 6) * Math.PI / 180
-                            const major = (i % 12) === 0
-                            const r0 = major ? 116.5 : 118.5
-                            const r1 = 122
-                            ctx.beginPath()
-                            ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0)
-                            ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1)
-                            ctx.strokeStyle = major ? "rgba(236,239,245,0.34)" : "rgba(236,239,245,0.14)"
-                            ctx.lineWidth = major ? 1.25 : 0.85
-                            ctx.stroke()
-                        }
-
-                        // 94px Center Hub Disc (r = 47)
-                        ctx.beginPath()
-                        ctx.arc(cx, cy, 47, 0, Math.PI * 2)
-                        ctx.fillStyle = Modes.tile
-                        ctx.fill()
-                        ctx.lineWidth = 1.15
-                        ctx.strokeStyle = Modes.lerpColor(Modes.edge, fMode.color, 0.55)
-                        ctx.stroke()
-
-                        // Continuous 360-deg stick-tracking inner directional arc (zero blur)
-                        const sAng = Math.atan2(root.stickY, root.stickX)
-                        const sMag = Math.min(1, Math.hypot(root.stickX, root.stickY))
-                        if (sMag > 0.08) {
-                            const arcSpan = (0.36 + 0.30 * sMag) * 0.5
-                            ctx.save()
-                            ctx.lineCap = "round"
-                            ctx.lineWidth = 2.6
-                            ctx.strokeStyle = fMode.color
-                            ctx.beginPath()
-                            ctx.arc(cx, cy, 52.5, sAng - arcSpan, sAng + arcSpan)
-                            ctx.stroke()
-                            ctx.restore()
-                        }
-
-                        // 5 Rounded Annular Wedge Sectors (pure matte --paper on focus)
-                        const gapDeg = 6.5
+                        // 1. Five translucent smoked-glass wedges with anodized mineral velvet focus
+                        const gapDeg = 5.4
                         const halfSpan = (72 - gapDeg) / 2
                         for (let idx = 0; idx < Modes.all.length; ++idx) {
                             const mo = Modes.all[idx]
@@ -324,31 +252,44 @@ PanelWindow { // qmllint disable uncreatable-type
                             const midRad = mo.ang * Math.PI / 180
                             const a0 = (mo.ang - halfSpan) * Math.PI / 180
                             const a1 = (mo.ang + halfSpan) * Math.PI / 180
-                            const rIn = 59.5
-                            const rOut = 103 + f * 9.5
-                            const shift = f * 3.5
-                            const wx = cx + Math.cos(midRad) * shift
-                            const wy = cy + Math.sin(midRad) * shift
+                            const rIn = 88 + f * 4.5
+                            const rOut = 176 + f * 15
 
-                            Modes.drawRoundedWedge(ctx, wx, wy, rIn, rOut, a0, a1, 8.5)
-                            ctx.fillStyle = Modes.lerpColor(Modes.tile, Modes.paper, f)
+                            Modes.drawRoundedWedge(ctx, cx, cy, rIn, rOut, a0, a1, 14)
+                            ctx.fillStyle = "rgba(16, 18, 25, 0.80)"
                             ctx.fill()
-                            ctx.lineWidth = f > 0.5 ? 1.2 : 1.0
-                            ctx.strokeStyle = Modes.lerpColor(Modes.edge, Modes.paper, f * 0.85)
+
+                            if (f > 0.02) {
+                                const grad = ctx.createLinearGradient(
+                                    cx + Math.cos(midRad) * rIn, cy + Math.sin(midRad) * rIn,
+                                    cx + Math.cos(midRad) * rOut, cy + Math.sin(midRad) * rOut
+                                )
+                                grad.addColorStop(0, mo.deep)
+                                grad.addColorStop(1, mo.mid)
+                                ctx.save()
+                                ctx.globalAlpha = f * 0.92
+                                ctx.fillStyle = grad
+                                ctx.fill()
+                                ctx.restore()
+                            }
+
+                            ctx.save()
+                            if (f > 0.08) {
+                                ctx.strokeStyle = mo.mineral
+                                ctx.globalAlpha = 0.35 + f * 0.55
+                                ctx.lineWidth = 1.65
+                            } else {
+                                ctx.strokeStyle = "rgba(255, 255, 255, 0.12)"
+                                ctx.lineWidth = 1.15
+                            }
                             ctx.stroke()
+                            ctx.restore()
 
-                            // Mode signal pip near inner rim
-                            const pr = rIn + 7.5
-                            ctx.beginPath()
-                            ctx.arc(wx + Math.cos(midRad) * pr, wy + Math.sin(midRad) * pr, 2.0 + f * 0.6, 0, Math.PI * 2)
-                            ctx.fillStyle = mo.color
-                            ctx.fill()
-
-                            // Crisp monochrome geometric glyph (--muted -> --ink on --paper)
-                            const gr = (rIn + rOut) * 0.5 + 3.2
-                            const gx = wx + Math.cos(midRad) * gr
-                            const gy = wy + Math.sin(midRad) * gr
-                            const gCol = Modes.lerpColor(Modes.muted, Modes.ink, f)
+                            // Crisp geometric mode glyph (mineral color idle -> warm white focused)
+                            const gr = (rIn + rOut) * 0.5
+                            const gx = cx + Math.cos(midRad) * gr
+                            const gy = cy + Math.sin(midRad) * gr
+                            const gCol = Modes.lerpColor(mo.mineral, "#F5F6FA", f)
                             const gScale = 1 + f * 0.14
 
                             ctx.save()
@@ -356,160 +297,179 @@ PanelWindow { // qmllint disable uncreatable-type
                             ctx.scale(gScale, gScale)
                             ctx.strokeStyle = gCol
                             ctx.fillStyle = gCol
+                            ctx.lineWidth = 3.2
                             ctx.lineCap = "round"
                             ctx.lineJoin = "round"
                             if (mo.key === "xbox360") {
-                                ctx.font = "bold 17px sans-serif"
-                                ctx.textAlign = "center"
-                                ctx.textBaseline = "middle"
-                                ctx.fillText("A", 0, 1)
-                            } else if (mo.key === "direct") {
-                                ctx.lineWidth = 2.2
-                                ctx.beginPath(); ctx.arc(0, 0, 6.8, 0, Math.PI * 2); ctx.stroke()
-                                ctx.beginPath(); ctx.arc(0, 0, 2.3, 0, Math.PI * 2); ctx.fill()
-                            } else if (mo.key === "virtual_ds5") {
-                                ctx.lineWidth = 2.2
                                 ctx.beginPath()
-                                ctx.moveTo(0, -7.2); ctx.lineTo(7.2, 5.6); ctx.lineTo(-7.2, 5.6)
+                                ctx.moveTo(0, -15); ctx.lineTo(13, 14)
+                                ctx.moveTo(0, -15); ctx.lineTo(-13, 14)
+                                ctx.moveTo(-7.5, 4.5); ctx.lineTo(7.5, 4.5)
+                                ctx.stroke()
+                            } else if (mo.key === "direct") {
+                                ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.stroke()
+                                ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill()
+                            } else if (mo.key === "virtual_ds5") {
+                                ctx.beginPath()
+                                ctx.moveTo(0, -14.5); ctx.lineTo(14.5, 11.5); ctx.lineTo(-14.5, 11.5)
                                 ctx.closePath(); ctx.stroke()
                             } else if (mo.key === "keyboard") {
-                                ctx.font = "bold 17px sans-serif"
-                                ctx.textAlign = "center"
-                                ctx.textBaseline = "middle"
-                                ctx.fillText("K", 0, 1)
+                                ctx.beginPath()
+                                ctx.moveTo(-9, -14); ctx.lineTo(-9, 14)
+                                ctx.moveTo(10, -13.5); ctx.lineTo(-8, 0.8); ctx.lineTo(11, 14)
+                                ctx.stroke()
                             } else {
-                                ctx.lineWidth = 2.2
-                                ctx.beginPath(); ctx.arc(0, 0, 6.8, 0, Math.PI * 2); ctx.stroke()
+                                ctx.beginPath(); ctx.arc(0, 0, 13.5, 0, Math.PI * 2); ctx.stroke()
                             }
+                            ctx.restore()
+                        }
+
+                        // 2. Floating Smoked-Glass Center Hub Disc (r = 79)
+                        const hubR = 79
+                        ctx.beginPath()
+                        ctx.arc(cx, cy, hubR, 0, Math.PI * 2)
+                        ctx.fillStyle = "rgba(15, 17, 23, 0.88)"
+                        ctx.fill()
+                        ctx.lineWidth = 1.3
+                        ctx.strokeStyle = "rgba(255, 255, 255, 0.13)"
+                        ctx.stroke()
+
+                        // 3. Continuous 360-deg stick-tracking mineral arc on hub rim (zero blur)
+                        const sAng = Math.atan2(root.stickY, root.stickX)
+                        const sMag = Math.min(1, Math.hypot(root.stickX, root.stickY))
+                        if (sMag > 0.08) {
+                            const arcSpan = (22 + 10 * sMag) * Math.PI / 180
+                            ctx.save()
+                            ctx.lineCap = "round"
+                            ctx.lineWidth = 3.6
+                            ctx.strokeStyle = fMode.mineral
+                            ctx.globalAlpha = Math.min(1, 0.45 + 0.55 * sMag)
+                            ctx.beginPath()
+                            ctx.arc(cx, cy, hubR + 1.5, sAng - arcSpan, sAng + arcSpan)
+                            ctx.stroke()
                             ctx.restore()
                         }
                     }
                 }
 
-                // 94px Center Hub UI: mini 24-tick Emblem #5 + 16px LED mode name + profile name
+                // Center Hub Overlay: Mineral dot + Bold Mode Title + Mineral Profile Name
                 Column {
                     anchors.centerIn: parent
-                    spacing: 5
-                    width: 86
+                    spacing: 8
+                    width: 142
 
-                    Canvas {
-                        id: hubEmblem
+                    Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: 22; height: 22
-                        antialiasing: true
+                        width: 10; height: 10; radius: 5
+                        color: root.focusInfo.mineral
                         transform: Translate {
-                            x: root.stickX * 2.5
-                            y: root.stickY * 2.5
-                        }
-                        onVisibleChanged: if (visible) requestPaint()
-                        Component.onCompleted: requestPaint()
-                        onPaint: {
-                            const ctx = getContext("2d")
-                            ctx.reset()
-                            Modes.drawEmblem24(ctx, width, root.present, root.paused, root.focusInfo.color, root.emblemAngle, 0)
+                            x: root.stickX * 3
+                            y: root.stickY * 3
                         }
                     }
 
-                    Canvas {
-                        id: hubLed
+                    Text {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        readonly property real px: 0.86
-                        width: Math.ceil(Modes.measureLed16(root.hubLedText, px).w)
-                        height: Math.ceil(Modes.measureLed16(root.hubLedText, px).h)
-                        antialiasing: true
-                        onVisibleChanged: if (visible) requestPaint()
-                        Component.onCompleted: requestPaint()
-                        onPaint: {
-                            const ctx = getContext("2d")
-                            ctx.reset()
-                            Modes.drawLed16(ctx, root.hubLedText, 0, 0, px, Modes.text, false)
-                        }
+                        width: 138
+                        horizontalAlignment: Text.AlignHCenter
+                        text: root.hubTitle
+                        textFormat: Text.PlainText
+                        color: "#F2F4F8"
+                        font.pixelSize: 20
+                        font.bold: true
+                        elide: Text.ElideRight
                     }
 
-                    Row {
+                    Text {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: 4
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 4; height: 4; radius: 2
-                            color: root.focusInfo.color
-                        }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: Math.min(implicitWidth, 72)
-                            text: root.service.profileLabel
-                            textFormat: Text.PlainText
-                            color: Modes.muted
-                            font.family: "monospace"
-                            font.pixelSize: 9
-                            elide: Text.ElideRight
-                        }
+                        width: 130
+                        horizontalAlignment: Text.AlignHCenter
+                        text: root.service.profileLabel
+                        textFormat: Text.PlainText
+                        color: root.focusInfo.mineral
+                        font.pixelSize: 12
+                        font.bold: true
+                        elide: Text.ElideRight
                     }
                 }
             }
 
-            // Right Column: [ R1 改键 ] + Spatial PS Diamond + Nothing Battery & 5x7 LED %
+            // ============================================================
+            // Right Column: Floating [R1 改键模式] + Muted Mineral △□○✕ Diamond + Battery
+            // ============================================================
             ColumnLayout {
-                Layout.preferredWidth: 122
-                Layout.fillHeight: true
-                Layout.topMargin: 14
-                Layout.bottomMargin: 14
-                spacing: 8
+                Layout.preferredWidth: 188
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 18
 
-                // Slim [ R1 改键 ] capsule
+                // Floating [ R1 改键模式 ] smoked-glass capsule
                 Rectangle {
                     Layout.alignment: Qt.AlignHCenter
-                    implicitWidth: r1Row.implicitWidth + 24
-                    implicitHeight: 28
-                    radius: 14
-                    color: Modes.tile
+                    implicitWidth: r1Row.implicitWidth + 32
+                    implicitHeight: 36
+                    radius: 18
+                    color: "#E00F1117"
                     border.width: 1
-                    border.color: Modes.edge
+                    border.color: "#26FFFFFF"
                     Row {
                         id: r1Row
                         anchors.centerIn: parent
-                        spacing: 6
-                        Text {
-                            text: "R1"
-                            textFormat: Text.PlainText
-                            color: Modes.text
-                            font.family: "monospace"
-                            font.pixelSize: 10
-                            font.bold: true
+                        spacing: 8
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: r1Key.implicitWidth + 12
+                            height: 20
+                            radius: 6
+                            color: "#2ACFA25E"
+                            border.width: 1
+                            border.color: "#60CFA25E"
+                            Text {
+                                id: r1Key
+                                anchors.centerIn: parent
+                                text: "R1"
+                                textFormat: Text.PlainText
+                                color: "#D8B377"
+                                font.family: "monospace"
+                                font.pixelSize: 11
+                                font.bold: true
+                            }
                         }
                         Text {
-                            text: root.service.t("改键", "Remap")
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.service.t("改键模式", "Remap")
                             textFormat: Text.PlainText
-                            color: Modes.muted
-                            font.pixelSize: 11
+                            color: "#E8EBF2"
+                            font.pixelSize: 13
                             font.bold: true
                         }
                     }
                 }
 
-                // Monochrome spatial PlayStation diamond (118x118)
+                // Muted Mineral PlayStation Diamond (184x184)
                 Item {
                     Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: 118
-                    Layout.preferredHeight: 118
+                    Layout.preferredWidth: 184
+                    Layout.preferredHeight: 184
 
                     component PsNode: Rectangle {
                         id: node
                         required property string shape
                         required property string caption
+                        required property color accent
+                        required property color deepFill
                         property bool active: false
-                        width: 40; height: 40; radius: 20
-                        color: active ? Modes.tile2 : Modes.tile
+                        width: 62; height: 62; radius: 31
+                        color: active ? Qt.alpha(deepFill, 0.90) : "#E00F1117"
                         border.width: 1
-                        border.color: active ? Qt.alpha(root.focusInfo.color, 0.65) : Modes.edge
+                        border.color: active ? Qt.alpha(accent, 0.86) : "#26FFFFFF"
                         Column {
                             anchors.centerIn: parent
-                            spacing: 2
+                            spacing: 3
                             Canvas {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                width: 12; height: 12
+                                width: 16; height: 16
                                 antialiasing: true
-                                readonly property color strokeCol: node.active ? root.focusInfo.color : Modes.text
+                                readonly property color strokeCol: node.active ? "#F5F7FB" : node.accent
                                 onStrokeColChanged: requestPaint()
                                 onVisibleChanged: if (visible) requestPaint()
                                 Component.onCompleted: requestPaint()
@@ -517,25 +477,25 @@ PanelWindow { // qmllint disable uncreatable-type
                                     const ctx = getContext("2d")
                                     ctx.reset()
                                     ctx.strokeStyle = strokeCol
-                                    ctx.lineWidth = 1.6
+                                    ctx.lineWidth = 2.0
                                     ctx.lineCap = "round"
                                     ctx.lineJoin = "round"
                                     if (node.shape === "tri") {
                                         ctx.beginPath()
-                                        ctx.moveTo(6, 2); ctx.lineTo(10.5, 10); ctx.lineTo(1.5, 10); ctx.closePath()
+                                        ctx.moveTo(8, 2.5); ctx.lineTo(14, 13.5); ctx.lineTo(2, 13.5); ctx.closePath()
                                         ctx.stroke()
                                     } else if (node.shape === "sq") {
                                         ctx.beginPath()
-                                        ctx.roundedRect(2.2, 2.2, 7.6, 7.6, 1.2, 1.2)
+                                        ctx.roundedRect(3, 3, 10, 10, 1.5, 1.5)
                                         ctx.stroke()
                                     } else if (node.shape === "cir") {
                                         ctx.beginPath()
-                                        ctx.arc(6, 6, 4.1, 0, Math.PI * 2)
+                                        ctx.arc(8, 8, 5.5, 0, Math.PI * 2)
                                         ctx.stroke()
                                     } else {
                                         ctx.beginPath()
-                                        ctx.moveTo(2.6, 2.6); ctx.lineTo(9.4, 9.4)
-                                        ctx.moveTo(9.4, 2.6); ctx.lineTo(2.6, 9.4)
+                                        ctx.moveTo(3.5, 3.5); ctx.lineTo(12.5, 12.5)
+                                        ctx.moveTo(12.5, 3.5); ctx.lineTo(3.5, 12.5)
                                         ctx.stroke()
                                     }
                                 }
@@ -544,75 +504,86 @@ PanelWindow { // qmllint disable uncreatable-type
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: node.caption
                                 textFormat: Text.PlainText
-                                color: node.active ? Modes.text : Modes.muted
-                                font.pixelSize: 9
+                                color: "#EAEDF5"
+                                font.pixelSize: 11
                                 font.bold: true
                             }
                         }
                     }
 
                     PsNode {
-                        x: 59 - width / 2; y: 19 - height / 2
+                        x: 61; y: 0
                         shape: "tri"
+                        accent: "#58B98B"
+                        deepFill: "#2F6B51"
                         active: root.paused
                         caption: active ? root.service.t("继续", "Go") : root.service.t("暂停", "Hold")
                     }
                     PsNode {
-                        x: 20 - width / 2; y: 59 - height / 2
+                        x: 0; y: 61
                         shape: "sq"
+                        accent: "#7B9BE6"
+                        deepFill: "#3B538A"
                         active: root.hidePhysical
                         caption: active ? root.service.t("已隐", "Hid") : root.service.t("隐藏", "Hide")
                     }
                     PsNode {
-                        x: 98 - width / 2; y: 59 - height / 2
+                        x: 122; y: 61
                         shape: "cir"
+                        accent: "#CF748E"
+                        deepFill: "#73384D"
                         caption: root.service.t("退出", "Exit")
                     }
                     PsNode {
-                        x: 59 - width / 2; y: 99 - height / 2
+                        x: 61; y: 122
                         shape: "x"
+                        accent: "#9B8EE0"
+                        deepFill: "#4A4278"
                         caption: root.service.t("方案", "Prof")
                     }
                 }
 
-                // Bottom monochrome battery bar + 5x7 LED %
-                Row {
+                // Floating Smoked-Glass Battery Pill
+                Rectangle {
                     Layout.alignment: Qt.AlignHCenter
-                    spacing: 7
-                    Item {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 17; height: 9
-                        Rectangle {
-                            width: 15; height: 9; radius: 2
-                            color: "transparent"
-                            border.width: 1
-                            border.color: Modes.muted
+                    implicitWidth: battRow.implicitWidth + 28
+                    implicitHeight: 32
+                    radius: 16
+                    color: "#E00F1117"
+                    border.width: 1
+                    border.color: "#22FFFFFF"
+                    Row {
+                        id: battRow
+                        anchors.centerIn: parent
+                        spacing: 8
+                        Item {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 24; height: 12
                             Rectangle {
-                                x: 2; y: 2
-                                width: Math.max(0, Math.round(11 * Math.min(1, root.batteryPct / 100)))
-                                height: 5; radius: 1
-                                color: root.present ? Modes.text : Modes.dim
+                                width: 21; height: 12; radius: 3
+                                color: "transparent"
+                                border.width: 1
+                                border.color: "#C858B98B"
+                                Rectangle {
+                                    x: 2; y: 2
+                                    width: Math.max(0, Math.round(17 * Math.min(1, root.batteryPct / 100)))
+                                    height: 8; radius: 1
+                                    color: root.present ? "#58B98B" : "#798090"
+                                }
+                            }
+                            Rectangle {
+                                x: 22; y: 3; width: 2; height: 6; radius: 1
+                                color: "#C858B98B"
                             }
                         }
-                        Rectangle {
-                            x: 15; y: 3; width: 2; height: 3; radius: 1
-                            color: Modes.muted
-                        }
-                    }
-                    Canvas {
-                        id: battLed
-                        anchors.verticalCenter: parent.verticalCenter
-                        readonly property string str: root.present ? root.batteryPct + "%" : "--"
-                        readonly property real px: 1.4
-                        width: Math.ceil(Modes.measureLed5x7(str, px).w)
-                        height: Math.ceil(Modes.measureLed5x7(str, px).h)
-                        antialiasing: true
-                        onVisibleChanged: if (visible) requestPaint()
-                        Component.onCompleted: requestPaint()
-                        onPaint: {
-                            const ctx = getContext("2d")
-                            ctx.reset()
-                            Modes.drawLed5x7(ctx, str, 0, 0, px, Modes.text, "rgba(53,58,71,0.38)")
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.present ? root.batteryPct + "%" : "--"
+                            textFormat: Text.PlainText
+                            color: "#E5E8F0"
+                            font.family: "monospace"
+                            font.pixelSize: 12
+                            font.bold: true
                         }
                     }
                 }

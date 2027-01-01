@@ -18,11 +18,11 @@ var danger = "#D9535A"
 
 // IMPORTANT: Only these 5 protocol entries may use the `key: "..."` field (validated by check-ipc.py).
 var all = [
-    { key: "xbox360", name: "Xbox 360", shortName: "Xbox", code: "X360", ledName: "XBOX 360", glyph: "A", ang: -90, color: "#79C99B" },
-    { key: "direct", name: "原生直连", shortName: "直连", code: "DIR", ledName: "原生直连", glyph: "◎", ang: -18, color: "#73C6CC" },
-    { key: "virtual_ds5", name: "虚拟 DS5", shortName: "DS5", code: "DS5", ledName: "虚拟 DS5", glyph: "△", ang: 54, color: "#8EA9F0" },
-    { key: "keyboard", name: "键盘鼠标", shortName: "键鼠", code: "KBM", ledName: "键鼠映射", glyph: "K", ang: 126, color: "#D9A66C" },
-    { key: "ds4", name: "DualShock 4", shortName: "DS4", code: "DS4", ledName: "虚拟 DS4", glyph: "○", ang: 198, color: "#D68298" }
+    { key: "xbox360", name: "Xbox 360", enName: "Xbox 360", shortName: "Xbox", code: "X360", ledName: "XBOX 360", glyph: "A", ang: -90, color: "#79C99B", mineral: "#58B98B", deep: "#1F4234", mid: "#2F6B51" },
+    { key: "direct", name: "原生直连", enName: "Native Direct", shortName: "直连", code: "DIR", ledName: "原生直连", glyph: "◎", ang: -18, color: "#73C6CC", mineral: "#59B2C4", deep: "#1D3C47", mid: "#2C6070" },
+    { key: "virtual_ds5", name: "虚拟 DS5", enName: "Virtual DS5", shortName: "DS5", code: "DS5", ledName: "虚拟 DS5", glyph: "△", ang: 54, color: "#8EA9F0", mineral: "#7B9BE6", deep: "#243254", mid: "#3B538A" },
+    { key: "keyboard", name: "键鼠映射", enName: "Keyboard", shortName: "键鼠", code: "KBM", ledName: "键鼠映射", glyph: "K", ang: 126, color: "#D9A66C", mineral: "#CFA25E", deep: "#45351E", mid: "#70542C" },
+    { key: "ds4", name: "虚拟 DS4", enName: "DualShock 4", shortName: "DS4", code: "DS4", ledName: "虚拟 DS4", glyph: "○", ang: 198, color: "#D68298", mineral: "#CF748E", deep: "#452330", mid: "#73384D" }
 ]
 
 function find(modeKey) {

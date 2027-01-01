@@ -655,8 +655,213 @@ pub fn build_led_mode_16(state: Rc<RefCell<EmblemState>>, px: f64) -> DrawingAre
 }
 
 /* =========================================================
-NOTHING OS 3.0 STICK-FOCUSED RADIAL RING CANVAS (248×248)
+CAIRO VECTOR FEATURE ICONS FOR OPTION F MICRO-TILE BADGES
 ========================================================= */
+
+#[derive(Clone, Copy, Debug)]
+pub struct FeatureIconState {
+    pub action: &'static str,
+    pub active: bool,
+    pub nav_only: bool,
+    pub light_theme: bool,
+}
+
+pub fn build_feature_icon(state: Rc<RefCell<FeatureIconState>>, size: i32) -> DrawingArea {
+    let area = DrawingArea::new();
+    area.set_content_width(size);
+    area.set_content_height(size);
+    area.set_draw_func(move |_a, cr, w, h| {
+        let st = *state.borrow();
+        let col = if st.active {
+            if st.light_theme {
+                (0.949, 0.953, 0.965)
+            } else {
+                (0.071, 0.078, 0.102)
+            }
+        } else if st.nav_only {
+            if st.light_theme {
+                (0.102, 0.110, 0.133)
+            } else {
+                (0.925, 0.937, 0.961)
+            }
+        } else if st.light_theme {
+            (0.333, 0.349, 0.400)
+        } else {
+            (0.722, 0.741, 0.792)
+        };
+
+        let s = w.min(h) as f64;
+        let sc = s / 16.0;
+        cr.save().ok();
+        cr.translate((w as f64 - s) * 0.5, (h as f64 - s) * 0.5);
+        cr.scale(sc, sc);
+        cr.set_source_rgb(col.0, col.1, col.2);
+        cr.set_line_width(1.65);
+        cr.set_line_cap(gtk4::cairo::LineCap::Round);
+        cr.set_line_join(gtk4::cairo::LineJoin::Round);
+
+        match st.action {
+            "trig" => {
+                // Adaptive Trigger lever contour
+                cr.move_to(3.8, 3.2);
+                cr.line_to(11.4, 3.2);
+                cr.curve_to(12.2, 3.2, 12.6, 3.8, 12.4, 4.7);
+                cr.line_to(11.3, 10.6);
+                cr.curve_to(11.0, 12.2, 9.8, 13.0, 8.6, 13.0);
+                cr.line_to(7.8, 13.0);
+                cr.curve_to(8.5, 10.8, 8.8, 8.4, 8.2, 6.4);
+                cr.line_to(3.8, 6.4);
+                cr.close_path();
+                let _ = cr.stroke();
+            }
+            "a2h" => {
+                // Audio-to-Haptics waveform pulse
+                cr.move_to(1.6, 8.0);
+                cr.line_to(4.2, 8.0);
+                cr.line_to(5.9, 3.4);
+                cr.line_to(8.1, 12.6);
+                cr.line_to(10.3, 5.2);
+                cr.line_to(11.8, 8.0);
+                cr.line_to(14.4, 8.0);
+                let _ = cr.stroke();
+            }
+            "touch" => {
+                // Touchpad / Mouse capsule + scroll notch
+                let (x, y, rw, rh, r) = (4.2, 1.8, 7.6, 12.4, 3.8);
+                cr.new_path();
+                cr.arc(x + r, y + r, r, PI, 1.5 * PI);
+                cr.arc(x + rw - r, y + r, r, 1.5 * PI, 2.0 * PI);
+                cr.arc(x + rw - r, y + rh - r, r, 0.0, 0.5 * PI);
+                cr.arc(x + r, y + rh - r, r, 0.5 * PI, PI);
+                cr.close_path();
+                let _ = cr.stroke();
+                cr.move_to(8.0, 4.4);
+                cr.line_to(8.0, 7.2);
+                let _ = cr.stroke();
+            }
+            "gyro" => {
+                // Gyroscope reticle
+                cr.arc(8.0, 8.0, 5.0, 0.0, 2.0 * PI);
+                let _ = cr.stroke();
+                cr.move_to(8.0, 1.4);
+                cr.line_to(8.0, 4.2);
+                cr.move_to(8.0, 11.8);
+                cr.line_to(8.0, 14.6);
+                cr.move_to(1.4, 8.0);
+                cr.line_to(4.2, 8.0);
+                cr.move_to(11.8, 8.0);
+                cr.line_to(14.6, 8.0);
+                let _ = cr.stroke();
+                cr.arc(8.0, 8.0, 1.3, 0.0, 2.0 * PI);
+                let _ = cr.fill();
+            }
+            "led" => {
+                // Lightbar glow sun
+                cr.arc(8.0, 8.0, 2.8, 0.0, 2.0 * PI);
+                let _ = cr.stroke();
+                for k in 0..8 {
+                    let a = (k as f64) * PI / 4.0;
+                    cr.move_to(8.0 + a.cos() * 4.8, 8.0 + a.sin() * 4.8);
+                    cr.line_to(8.0 + a.cos() * 6.4, 8.0 + a.sin() * 6.4);
+                }
+                let _ = cr.stroke();
+            }
+            "paused" => {
+                // Dual pause bars
+                cr.move_to(5.4, 3.4);
+                cr.line_to(5.4, 12.6);
+                cr.move_to(10.6, 3.4);
+                cr.line_to(10.6, 12.6);
+                cr.set_line_width(2.2);
+                let _ = cr.stroke();
+            }
+            _ => {
+                // Mapping gamepad badge (D-pad + face buttons)
+                let (x, y, rw, rh, r) = (1.6, 3.6, 12.8, 8.8, 3.6);
+                cr.new_path();
+                cr.arc(x + r, y + r, r, PI, 1.5 * PI);
+                cr.arc(x + rw - r, y + r, r, 1.5 * PI, 2.0 * PI);
+                cr.arc(x + rw - r, y + rh - r, r, 0.0, 0.5 * PI);
+                cr.arc(x + r, y + rh - r, r, 0.5 * PI, PI);
+                cr.close_path();
+                let _ = cr.stroke();
+                // Mini left cross
+                cr.move_to(5.2, 6.4);
+                cr.line_to(5.2, 9.6);
+                cr.move_to(3.6, 8.0);
+                cr.line_to(6.8, 8.0);
+                cr.set_line_width(1.35);
+                let _ = cr.stroke();
+                // Two right face dots
+                cr.arc(10.2, 8.7, 0.9, 0.0, 2.0 * PI);
+                let _ = cr.fill();
+                cr.arc(11.9, 7.2, 0.9, 0.0, 2.0 * PI);
+                let _ = cr.fill();
+            }
+        }
+        cr.restore().ok();
+    });
+    area
+}
+
+/* =========================================================
+RESTRAINED MINERAL GLASS RADIAL WHEEL CANVAS (436×436)
+========================================================= */
+
+pub type Rgb = (f64, f64, f64);
+
+#[derive(Clone, Copy, Debug)]
+pub struct MineralPalette {
+    pub accent: Rgb,
+    pub deep: Rgb,
+    pub mid: Rgb,
+}
+
+/// Restrained mineral palette per sector: accent, deep velvet, mid velvet
+pub fn mineral_sector_colors(idx: usize) -> MineralPalette {
+    match idx {
+        // Xbox 360: Pine Sage
+        0 => MineralPalette {
+            accent: (0.345, 0.725, 0.545),
+            deep: (0.122, 0.259, 0.204),
+            mid: (0.184, 0.420, 0.3176),
+        },
+        // Native Direct: Glacier Teal
+        1 => MineralPalette {
+            accent: (0.349, 0.698, 0.769),
+            deep: (0.114, 0.235, 0.278),
+            mid: (0.173, 0.376, 0.439),
+        },
+        // Virtual DS5: Studio Cobalt
+        2 => MineralPalette {
+            accent: (0.482, 0.608, 0.902),
+            deep: (0.141, 0.196, 0.329),
+            mid: (0.231, 0.325, 0.541),
+        },
+        // Keyboard + Mouse: Brushed Champagne
+        3 => MineralPalette {
+            accent: (0.812, 0.635, 0.369),
+            deep: (0.271, 0.208, 0.118),
+            mid: (0.439, 0.329, 0.173),
+        },
+        // Virtual DS4: Dusty Rose
+        _ => MineralPalette {
+            accent: (0.812, 0.455, 0.557),
+            deep: (0.271, 0.137, 0.188),
+            mid: (0.451, 0.220, 0.302),
+        },
+    }
+}
+
+pub fn mineral_hex_and_rgb(idx: usize) -> (&'static str, &'static str) {
+    match idx {
+        0 => ("#58B98B", "88, 185, 139"),
+        1 => ("#59B2C4", "89, 178, 196"),
+        2 => ("#7B9BE6", "123, 155, 230"),
+        3 => ("#CFA25E", "207, 162, 94"),
+        _ => ("#CF748E", "207, 116, 142"),
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct RadialState {
@@ -668,7 +873,7 @@ pub struct RadialState {
     pub stick_y: f64,
     pub focus: [f64; 5],
     pub profile_name: String,
-    pub light_theme: bool,
+    pub english: bool,
     pub online: bool,
     pub last_tick: Instant,
 }
@@ -687,7 +892,7 @@ impl Default for RadialState {
             stick_y: a.sin() * 0.85,
             focus,
             profile_name: "全局默认".into(),
-            light_theme: false,
+            english: false,
             online: true,
             last_tick: Instant::now(),
         }
@@ -861,165 +1066,136 @@ fn draw_sector_glyph(
     cr.restore().ok();
 }
 
-/// Builds the 248×248 Nothing OS 3.0 Stick-Focused Radial Ring with 60fps spring focus physics.
+/// Builds the 436×436 Transparent Restrained Mineral Glass Radial Wheel (Style 1, 760px HUD).
 pub fn build_radial_canvas(state: Rc<RefCell<RadialState>>) -> DrawingArea {
     let area = DrawingArea::new();
-    area.set_content_width(248);
-    area.set_content_height(248);
+    area.set_content_width(436);
+    area.set_content_height(436);
 
     let st_draw = state.clone();
     area.set_draw_func(move |_a, cr, w, h| {
         let s = st_draw.borrow();
         let cx = w as f64 / 2.0;
         let cy = h as f64 / 2.0;
-        let light = s.light_theme;
         let fm = &ARC_MODES[s.focused_idx];
+        let fm_c = mineral_sector_colors(s.focused_idx).accent;
 
-        let tile_col = if light {
-            (0.906, 0.914, 0.933)
-        } else {
-            (0.118, 0.129, 0.161)
-        };
-        let paper_col = if light {
-            (0.169, 0.180, 0.212)
-        } else {
-            (0.831, 0.847, 0.886)
-        };
-        let ink_col = if light {
-            (0.949, 0.953, 0.965)
-        } else {
-            (0.071, 0.078, 0.102)
-        };
-        let edge_col = if light {
-            (0.796, 0.812, 0.851)
-        } else {
-            (0.208, 0.227, 0.278)
-        };
-        let muted_col = if light {
-            (0.333, 0.349, 0.400)
-        } else {
-            (0.722, 0.741, 0.792)
-        };
-        let text_col = if light {
-            (0.102, 0.110, 0.133)
-        } else {
-            (0.925, 0.937, 0.961)
-        };
-
-        // 1. 60-tick machined perimeter instrument ring
-        for i in 0..60 {
-            let a = (-90.0 + i as f64 * 6.0).to_radians();
-            let major = i % 12 == 0;
-            let r0 = if major { 116.0 } else { 119.0 };
-            let r1 = 123.0;
-            cr.move_to(cx + r0 * a.cos(), cy + r0 * a.sin());
-            cr.line_to(cx + r1 * a.cos(), cy + r1 * a.sin());
-            let c = if major { muted_col } else { edge_col };
-            cr.set_source_rgba(c.0, c.1, c.2, if major { 0.55 } else { 0.45 });
-            cr.set_line_width(if major { 1.3 } else { 0.9 });
-            let _ = cr.stroke();
-        }
-
-        // 2. Five rounded-corner annular wedges with spring radial pop & matte --paper focus
-        let gap_rad = (7.2_f64).to_radians();
+        // 1. Five translucent smoked-glass wedges with anodized muted mineral velvet focus
+        let gap_rad = (5.4_f64).to_radians();
         let sector_span = (72.0_f64).to_radians();
-        for (i, mo) in ARC_MODES.iter().enumerate() {
+        for i in 0..ARC_MODES.len() {
             let f = s.focus[i].clamp(0.0, 1.0);
+            let mp = mineral_sector_colors(i);
+            let (mc, mdeep, mmid) = (mp.accent, mp.deep, mp.mid);
             let mid = (-90.0 + i as f64 * 72.0).to_radians();
             let a0 = mid - sector_span / 2.0 + gap_rad / 2.0;
             let a1 = mid + sector_span / 2.0 - gap_rad / 2.0;
-            let shift = f * 5.0;
-            let wcx = cx + mid.cos() * shift;
-            let wcy = cy + mid.sin() * shift;
-            let r_in = 59.0;
-            let r_out = 104.0 + f * 12.0;
+            let r_in = 88.0 + f * 4.5;
+            let r_out = 176.0 + f * 15.0;
 
-            draw_rounded_wedge(cr, wcx, wcy, r_in, r_out, a0, a1, 10.5);
-            let fill = lerp_rgb(tile_col, paper_col, f);
-            cr.set_source_rgb(fill.0, fill.1, fill.2);
+            draw_rounded_wedge(cr, cx, cy, r_in, r_out, a0, a1, 14.0);
+            // Smoked translucent obsidian glass base (100% transparent exterior!)
+            cr.set_source_rgba(0.063, 0.071, 0.098, 0.80);
             let _ = cr.fill_preserve();
-            let stroke = lerp_rgb(edge_col, paper_col, f * 0.8);
-            cr.set_source_rgb(stroke.0, stroke.1, stroke.2);
-            cr.set_line_width(1.1);
+
+            // Restrained anodized mineral velvet linear gradient when focused
+            if f > 0.02 {
+                let grad = gtk4::cairo::LinearGradient::new(
+                    cx + mid.cos() * r_in,
+                    cy + mid.sin() * r_in,
+                    cx + mid.cos() * r_out,
+                    cy + mid.sin() * r_out,
+                );
+                grad.add_color_stop_rgba(0.0, mdeep.0, mdeep.1, mdeep.2, f * 0.92);
+                grad.add_color_stop_rgba(1.0, mmid.0, mmid.1, mmid.2, f * 0.92);
+                let _ = cr.set_source(&grad);
+                let _ = cr.fill_preserve();
+            }
+
+            if f > 0.08 {
+                cr.set_source_rgba(mc.0, mc.1, mc.2, 0.35 + f * 0.55);
+                cr.set_line_width(1.65);
+            } else {
+                cr.set_source_rgba(1.0, 1.0, 1.0, 0.12);
+                cr.set_line_width(1.15);
+            }
             let _ = cr.stroke();
 
-            // Glyph + tiny mode signal pip
-            let gr = (r_in + r_out) * 0.52;
-            let gx = wcx + mid.cos() * gr;
-            let gy = wcy + mid.sin() * gr;
-            let gcol = lerp_rgb(muted_col, ink_col, f);
-            draw_sector_glyph(cr, i, gx, gy, 1.0 + f * 0.14, gcol);
-
-            let pr = r_in + 10.0;
-            cr.arc(
-                wcx + mid.cos() * pr,
-                wcy + mid.sin() * pr,
-                2.2 + f * 0.6,
-                0.0,
-                2.0 * PI,
-            );
-            cr.set_source_rgb(mo.rgb.0, mo.rgb.1, mo.rgb.2);
-            let _ = cr.fill();
+            // Crisp geometric mode glyph (mineral color idle -> warm white focused)
+            let gr = (r_in + r_out) * 0.5;
+            let gx = cx + mid.cos() * gr;
+            let gy = cy + mid.sin() * gr;
+            let gcol = lerp_rgb(mc, (0.961, 0.965, 0.980), f);
+            draw_sector_glyph(cr, i, gx, gy, 2.35 + f * 0.32, gcol);
         }
 
-        // 3. Continuous 360° stick-tracking inner directional arc (ZERO neon blur!)
+        // 2. Center Floating Smoked-Glass Hub Circle (r = 79)
+        let hub_r = 79.0;
+        cr.arc(cx, cy, hub_r, 0.0, 2.0 * PI);
+        cr.set_source_rgba(0.059, 0.067, 0.090, 0.88);
+        let _ = cr.fill_preserve();
+        cr.set_source_rgba(1.0, 1.0, 1.0, 0.13);
+        cr.set_line_width(1.3);
+        let _ = cr.stroke();
+
+        // 3. Continuous 360° Stick-Tracking Mineral Arc hugging hub rim (ZERO neon blur!)
         let mag = s.stick_x.hypot(s.stick_y).clamp(0.0, 1.0);
         if mag > 0.08 {
             let stick_a = s.stick_y.atan2(s.stick_x);
-            let half_span = (18.0 + 12.0 * mag).to_radians();
+            let half_span = (22.0 + 10.0 * mag).to_radians();
             cr.set_line_cap(gtk4::cairo::LineCap::Round);
-            cr.set_line_width(2.6);
-            cr.set_source_rgba(fm.rgb.0, fm.rgb.1, fm.rgb.2, (0.35 + 0.65 * mag).min(1.0));
-            cr.arc(cx, cy, 52.5, stick_a - half_span, stick_a + half_span);
+            cr.set_line_width(3.6);
+            cr.set_source_rgba(fm_c.0, fm_c.1, fm_c.2, (0.45 + 0.55 * mag).min(1.0));
+            cr.arc(
+                cx,
+                cy,
+                hub_r + 1.5,
+                stick_a - half_span,
+                stick_a + half_span,
+            );
             let _ = cr.stroke();
         }
 
-        // 4. Center Hub (94px circle: mini 24-tick Emblem #5 + 16px LED Mode + profile)
-        cr.arc(cx, cy, 46.5, 0.0, 2.0 * PI);
-        cr.set_source_rgb(tile_col.0, tile_col.1, tile_col.2);
-        let _ = cr.fill_preserve();
-        let hub_edge = lerp_rgb(edge_col, fm.rgb, 0.55);
-        cr.set_source_rgb(hub_edge.0, hub_edge.1, hub_edge.2);
-        cr.set_line_width(1.1);
-        let _ = cr.stroke();
-
-        // Mini Emblem #5 with stick parallax
-        draw_emblem_24(
-            cr,
-            cx + s.stick_x * 2.5,
-            cy - 18.0 + s.stick_y * 2.5,
-            21.0,
-            s.online,
-            light,
-            fm.rgb,
-            -35.0,
-            1.0,
+        // 4. Center Hub Content: Mineral dot (with subtle stick parallax) + Bold Mode Title + Profile
+        cr.arc(
+            cx + s.stick_x * 3.0,
+            cy - 28.0 + s.stick_y * 3.0,
+            5.0,
+            0.0,
+            2.0 * PI,
         );
+        cr.set_source_rgb(fm_c.0, fm_c.1, fm_c.2);
+        let _ = cr.fill();
 
-        // Proportional 16px LED Mode Name centered in hub
-        let led_px = 0.88;
-        let (lw, lh) = measure_u16(fm.led_name, led_px);
-        draw_led_16(
-            cr,
-            cx - lw / 2.0,
-            cy - lh / 2.0 + 4.0,
-            fm.led_name,
-            led_px,
-            text_col,
+        let mode_title = if !s.online {
+            if s.english { "Scanning" } else { "寻航中" }
+        } else if s.english {
+            fm.en
+        } else {
+            fm.zh
+        };
+        cr.select_font_face(
+            "sans-serif",
+            gtk4::cairo::FontSlant::Normal,
+            gtk4::cairo::FontWeight::Bold,
         );
+        cr.set_font_size(20.0);
+        if let Ok(ext) = cr.text_extents(mode_title) {
+            cr.set_source_rgb(0.949, 0.957, 0.973);
+            cr.move_to(cx - ext.width() / 2.0 - ext.x_bearing(), cy + 8.0);
+            let _ = cr.show_text(mode_title);
+        }
 
-        // Profile caption at bottom of hub
         cr.select_font_face(
             "sans-serif",
             gtk4::cairo::FontSlant::Normal,
             gtk4::cairo::FontWeight::Normal,
         );
-        cr.set_font_size(9.0);
-        let label = format!("● {}", s.profile_name);
-        if let Ok(ext) = cr.text_extents(&label) {
-            cr.set_source_rgb(muted_col.0, muted_col.1, muted_col.2);
-            cr.move_to(cx - ext.width() / 2.0, cy + 26.0);
-            let _ = cr.show_text(&label);
+        cr.set_font_size(12.5);
+        if let Ok(ext) = cr.text_extents(&s.profile_name) {
+            cr.set_source_rgb(fm_c.0, fm_c.1, fm_c.2);
+            cr.move_to(cx - ext.width() / 2.0 - ext.x_bearing(), cy + 33.0);
+            let _ = cr.show_text(&s.profile_name);
         }
     });
 

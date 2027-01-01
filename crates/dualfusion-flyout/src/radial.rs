@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -13,19 +13,71 @@ use gtk4::glib;
 use gtk4::prelude::*;
 use gtk4::{
     Adjustment, Align, Application, ApplicationWindow, Box as GtkBox, Button, CssProvider,
-    EventControllerKey, EventControllerMotion, Fixed, GestureClick, Label, Orientation, Scale,
+    DrawingArea, EventControllerKey, EventControllerMotion, Fixed, GestureClick, Label,
+    Orientation, Scale,
 };
 use serde_json::{Value, json};
 
-use crate::draw::{Led5State, RadialState, build_led_5x7, build_radial_canvas};
+use crate::draw::{RadialState, build_radial_canvas, mineral_hex_and_rgb};
 use crate::layer;
-use crate::model::{ARC_MODES, call_rpc_async, fetch_all_async, mode_info};
+use crate::model::{ARC_MODES, call_rpc_async, fetch_all_async};
 use crate::theme;
 
-const RADIAL_W: i32 = 464;
-const RADIAL_H: i32 = 288;
+const RADIAL_W: i32 = 760;
+const RADIAL_H: i32 = 456;
 
-/// Builds and runs the Generic Linux GTK 4 Nothing OS 3.0 Stick-Focused Radial HUD (`464 × 288`).
+fn build_wave_icon() -> DrawingArea {
+    let area = DrawingArea::new();
+    area.set_content_width(22);
+    area.set_content_height(22);
+    area.set_draw_func(|_, cr, w, h| {
+        let sc = w.min(h) as f64 / 24.0;
+        cr.save().ok();
+        cr.scale(sc, sc);
+        cr.set_source_rgba(0.92, 0.93, 0.96, 0.85);
+        cr.set_line_width(2.0);
+        cr.set_line_cap(gtk4::cairo::LineCap::Round);
+        cr.set_line_join(gtk4::cairo::LineJoin::Round);
+        cr.move_to(2.0, 12.0);
+        cr.line_to(5.0, 12.0);
+        cr.line_to(7.5, 6.5);
+        cr.line_to(11.0, 17.5);
+        cr.line_to(14.5, 8.5);
+        cr.line_to(17.0, 13.5);
+        cr.line_to(19.0, 12.0);
+        cr.line_to(22.0, 12.0);
+        let _ = cr.stroke();
+        cr.restore().ok();
+    });
+    area
+}
+
+fn build_battery_bar(pct: Rc<Cell<u64>>) -> DrawingArea {
+    let area = DrawingArea::new();
+    area.set_content_width(28);
+    area.set_content_height(14);
+    area.set_draw_func(move |_, cr, _w, _h| {
+        let p = pct.get().min(100) as f64 / 100.0;
+        cr.set_source_rgba(0.345, 0.725, 0.545, 0.82);
+        cr.set_line_width(1.4);
+        // Body rounded rect (x=1, y=2, w=22, h=10)
+        cr.rectangle(1.5, 2.0, 21.0, 10.0);
+        let _ = cr.stroke();
+        // Positive cap
+        cr.rectangle(23.5, 4.5, 2.5, 5.0);
+        let _ = cr.fill();
+        // Fill bar
+        let fw = (17.0 * p).max(0.0);
+        if fw > 0.5 {
+            cr.set_source_rgb(0.345, 0.725, 0.545);
+            cr.rectangle(3.5, 4.0, fw, 6.0);
+            let _ = cr.fill();
+        }
+    });
+    area
+}
+
+/// Builds and runs the Generic Linux GTK 4 Transparent Restrained Mineral Glass Radial HUD (`760 × 456`).
 pub fn build_radial_window(
     app: &Application,
     socket: PathBuf,
@@ -33,14 +85,15 @@ pub fn build_radial_window(
     css_provider: CssProvider,
 ) {
     let light = prefs::load_prefs().light_theme;
+    let (init_hex, init_rgb) = mineral_hex_and_rgb(2);
     theme::apply_css(
         &css_provider,
         light,
         "solid",
         "standard",
-        "142, 169, 240",
-        "#8EA9F0",
-        "#8EA9F0",
+        init_rgb,
+        init_hex,
+        init_hex,
     );
 
     let window = ApplicationWindow::builder()
@@ -54,22 +107,24 @@ pub fn build_radial_window(
     window.add_css_class("df-window");
     layer::init_radial_layer_shell(&window, "center", preview_mode);
 
-    let root = GtkBox::new(Orientation::Horizontal, 10);
-    root.add_css_class("df-rad-card");
+    // 100% transparent root container — ZERO rectangular backdrop card!
+    let root = GtkBox::new(Orientation::Horizontal, 30);
+    root.add_css_class("df-rad-root");
     root.set_size_request(RADIAL_W, RADIAL_H);
     root.set_valign(Align::Center);
     root.set_halign(Align::Center);
 
     // ============================================================
-    // Left Column: Vertical Nothing Dotted Slider + 5×7 LED Readout
+    // Left Column: Floating Smoked-Glass Vertical Slider Pill
     // ============================================================
-    let left_col = GtkBox::new(Orientation::Vertical, 8);
-    left_col.set_size_request(44, 240);
+    let left_col = GtkBox::new(Orientation::Vertical, 11);
+    left_col.add_css_class("df-rad-slider-pill");
+    left_col.set_size_request(52, 310);
     left_col.set_halign(Align::Center);
     left_col.set_valign(Align::Center);
 
-    let sl_icon = Label::new(Some("∿"));
-    sl_icon.add_css_class("df-muted");
+    let sl_icon = build_wave_icon();
+    sl_icon.set_halign(Align::Center);
 
     let adj = Adjustment::new(82.0, 0.0, 100.0, 5.0, 5.0, 0.0);
     let vscale = Scale::new(Orientation::Vertical, Some(&adj));
@@ -78,42 +133,53 @@ pub fn build_radial_window(
     vscale.set_vexpand(true);
     vscale.add_css_class("df-vscale");
 
-    let sl_led_st = Rc::new(RefCell::new(Led5State {
-        text: "82%".into(),
-        tinted: false,
-        rgb: (0.557, 0.663, 0.941),
-        light_theme: light,
-    }));
-    let sl_led = build_led_5x7(sl_led_st.clone(), 1.5, 4);
-    sl_led.set_halign(Align::Center);
+    let sl_val_lbl = Label::new(Some("82%"));
+    sl_val_lbl.add_css_class("df-rad-sl-val");
+    sl_val_lbl.set_halign(Align::Center);
 
     left_col.append(&sl_icon);
     left_col.append(&vscale);
-    left_col.append(&sl_led);
+    left_col.append(&sl_val_lbl);
 
     // ============================================================
-    // Center: 248×248 Nothing OS 3.0 Stick-Focused 5-Wedge Ring
+    // Center: 436×436 Transparent Restrained Mineral Glass Wheel
     // ============================================================
-    let rad_state = Rc::new(RefCell::new(RadialState {
-        light_theme: light,
-        ..Default::default()
-    }));
+    let rad_state = Rc::new(RefCell::new(RadialState::default()));
+    let last_css_idx = Rc::new(Cell::new(2usize));
     let rad_canvas = build_radial_canvas(rad_state.clone());
     rad_canvas.set_halign(Align::Center);
     rad_canvas.set_valign(Align::Center);
 
-    // Live mouse hover simulates 360° analog Right Stick deflection in preview mode!
+    let sync_accent_for_idx = {
+        let css = css_provider.clone();
+        let last_idx = last_css_idx.clone();
+        Rc::new(move |idx: usize| {
+            if last_idx.get() != idx {
+                last_idx.set(idx);
+                let (hex, rgb) = mineral_hex_and_rgb(idx);
+                theme::apply_css(&css, light, "solid", "standard", rgb, hex, hex);
+            }
+        })
+    };
+
+    // Live mouse hover simulates 360° analog Right Stick deflection in preview mode
     {
         let rs = rad_state.clone();
+        let sync_accent = sync_accent_for_idx.clone();
         let motion = EventControllerMotion::new();
         motion.connect_motion(move |_, x, y| {
-            let dx = x - 124.0;
-            let dy = y - 124.0;
+            let dx = x - 218.0;
+            let dy = y - 218.0;
             let dist = dx.hypot(dy);
-            if dist > 18.0 {
-                let mag = (dist / 108.0).clamp(0.0, 1.0);
+            if dist > 28.0 {
+                let mag = (dist / 184.0).clamp(0.0, 1.0);
                 let ang_deg = dy.atan2(dx).to_degrees();
-                rs.borrow_mut().set_analog_stick(ang_deg, mag);
+                let idx = {
+                    let mut r = rs.borrow_mut();
+                    r.set_analog_stick(ang_deg, mag);
+                    r.focused_idx
+                };
+                sync_accent(idx);
             }
         });
         rad_canvas.add_controller(motion);
@@ -141,16 +207,24 @@ pub fn build_radial_window(
     }
 
     // ============================================================
-    // Right Column: [R1 改键] + Spatial △□○✕ Diamond + LED Battery
+    // Right Column: Floating [R1 改键模式] + Muted Mineral △□○✕ Diamond + Battery Pill
     // ============================================================
-    let right_col = GtkBox::new(Orientation::Vertical, 10);
-    right_col.set_size_request(126, 240);
+    let right_col = GtkBox::new(Orientation::Vertical, 18);
+    right_col.set_size_request(188, 310);
     right_col.set_halign(Align::Center);
     right_col.set_valign(Align::Center);
 
-    let r1_btn = Button::with_label("R1  改键");
+    let r1_btn = Button::new();
     r1_btn.add_css_class("df-rad-r1");
     r1_btn.set_halign(Align::Center);
+    let r1_row = GtkBox::new(Orientation::Horizontal, 8);
+    r1_row.set_valign(Align::Center);
+    let r1_cap = Label::new(Some("R1"));
+    r1_cap.add_css_class("df-rad-r1-cap");
+    let r1_txt = Label::new(Some("改键模式"));
+    r1_row.append(&r1_cap);
+    r1_row.append(&r1_txt);
+    r1_btn.set_child(Some(&r1_row));
     {
         let sock = socket.clone();
         let win = window.clone();
@@ -166,32 +240,35 @@ pub fn build_radial_window(
     }
 
     let diamond = Fixed::new();
-    diamond.set_size_request(124, 124);
+    diamond.set_size_request(184, 184);
     diamond.set_halign(Align::Center);
 
-    let make_ps = |glyph: &str, lbl: &str| -> Button {
+    let make_ps = |glyph: &str, lbl: &str, sym_cls: &str, btn_cls: &str| -> (Button, Label) {
         let b = Button::new();
         b.add_css_class("df-ps-btn");
-        let c = GtkBox::new(Orientation::Vertical, 1);
+        b.add_css_class(btn_cls);
+        let c = GtkBox::new(Orientation::Vertical, 2);
         c.set_valign(Align::Center);
         c.set_halign(Align::Center);
         let g = Label::new(Some(glyph));
+        g.add_css_class(sym_cls);
         let t = Label::new(Some(lbl));
+        t.add_css_class("df-ps-lbl");
         c.append(&g);
         c.append(&t);
         b.set_child(Some(&c));
-        b
+        (b, t)
     };
 
-    let btn_tri = make_ps("△", "暂停");
-    let btn_sq = make_ps("□", "隐藏");
-    let btn_cir = make_ps("○", "退出");
-    let btn_x = make_ps("✕", "方案");
+    let (btn_tri, lbl_tri) = make_ps("△", "暂停", "df-ps-sym-tri", "df-ps-tri");
+    let (btn_sq, lbl_sq) = make_ps("□", "隐藏", "df-ps-sym-sq", "df-ps-sq");
+    let (btn_cir, lbl_cir) = make_ps("○", "退出", "df-ps-sym-cir", "df-ps-cir");
+    let (btn_x, lbl_x) = make_ps("✕", "方案", "df-ps-sym-x", "df-ps-x");
 
-    diamond.put(&btn_tri, 41.0, 2.0);
-    diamond.put(&btn_sq, 2.0, 41.0);
-    diamond.put(&btn_cir, 80.0, 41.0);
-    diamond.put(&btn_x, 41.0, 80.0);
+    diamond.put(&btn_tri, 61.0, 0.0);
+    diamond.put(&btn_sq, 0.0, 61.0);
+    diamond.put(&btn_cir, 122.0, 61.0);
+    diamond.put(&btn_x, 61.0, 122.0);
 
     {
         let sock = socket.clone();
@@ -235,23 +312,20 @@ pub fn build_radial_window(
         });
     }
 
-    let batt_row = GtkBox::new(Orientation::Horizontal, 6);
-    batt_row.set_halign(Align::Center);
-    let batt_ic = Label::new(Some("🔋"));
-    batt_ic.add_css_class("df-muted");
-    let batt_led_st = Rc::new(RefCell::new(Led5State {
-        text: "94%".into(),
-        tinted: false,
-        rgb: (0.475, 0.788, 0.608),
-        light_theme: light,
-    }));
-    let batt_led = build_led_5x7(batt_led_st.clone(), 1.5, 4);
-    batt_row.append(&batt_ic);
-    batt_row.append(&batt_led);
+    let batt_pill = GtkBox::new(Orientation::Horizontal, 8);
+    batt_pill.add_css_class("df-rad-batt-pill");
+    batt_pill.set_halign(Align::Center);
+    let batt_pct_cell = Rc::new(Cell::new(95u64));
+    let batt_bar = build_battery_bar(batt_pct_cell.clone());
+    batt_bar.set_valign(Align::Center);
+    let batt_txt = Label::new(Some("95%"));
+    batt_txt.add_css_class("df-rad-batt-txt");
+    batt_pill.append(&batt_bar);
+    batt_pill.append(&batt_txt);
 
     right_col.append(&r1_btn);
     right_col.append(&diamond);
-    right_col.append(&batt_row);
+    right_col.append(&batt_pill);
 
     root.append(&left_col);
     root.append(&rad_canvas);
@@ -261,12 +335,10 @@ pub fn build_radial_window(
     // Slider manual adjustment in preview mode
     {
         let sock = socket.clone();
-        let st = sl_led_st.clone();
-        let sl_draw = sl_led.clone();
+        let lbl = sl_val_lbl.clone();
         vscale.connect_value_changed(move |sc| {
             let v = sc.value().round() as u64;
-            st.borrow_mut().text = format!("{v}%");
-            sl_draw.queue_draw();
+            lbl.set_text(&format!("{v}%"));
             if preview_mode {
                 call_rpc_async(sock.clone(), "set_rumble", vec![json!(v)], |_| {});
             }
@@ -276,37 +348,37 @@ pub fn build_radial_window(
     // Initial state hydration
     {
         let rs = rad_state.clone();
-        let bs = batt_led_st.clone();
-        let bl = batt_led.clone();
-        let ss = sl_led_st.clone();
-        let sl = sl_led.clone();
+        let bp = batt_pct_cell.clone();
+        let bbar = batt_bar.clone();
+        let btxt = batt_txt.clone();
         let vs = vscale.clone();
+        let sl_lbl = sl_val_lbl.clone();
         let bsq = btn_sq.clone();
         let btri = btn_tri.clone();
-        let r1b = r1_btn.clone();
-        let css = css_provider.clone();
+        let r1l = r1_txt.clone();
+        let ltri = lbl_tri.clone();
+        let lsq = lbl_sq.clone();
+        let lcir = lbl_cir.clone();
+        let lx = lbl_x.clone();
+        let sync_accent = sync_accent_for_idx.clone();
         fetch_all_async(socket.clone(), true, move |data| {
             let en = data.english();
             if en {
-                r1b.set_label("R1  Remap");
+                r1l.set_text("Remap");
+                ltri.set_text("Hold");
+                lsq.set_text("Hide");
+                lcir.set_text("Exit");
+                lx.set_text("Prof");
             }
             let mode = data.effective_mode();
             let idx = RadialState::sector_index_for_mode(mode);
-            let m = mode_info(mode);
-            theme::apply_css(
-                &css,
-                light,
-                data.surface_style(),
-                data.ui_scale(),
-                m.mist_rgb,
-                m.color_hex,
-                &data.lightbar_hex(),
-            );
+            sync_accent(idx);
             {
                 let mut r = rs.borrow_mut();
                 r.active_idx = idx;
                 r.set_stick_from_sector(idx);
                 r.online = data.online();
+                r.english = en;
                 let pn = data.profile_name();
                 r.profile_name = if pn.eq_ignore_ascii_case("global") {
                     if en {
@@ -319,13 +391,13 @@ pub fn build_radial_window(
                 };
             }
             if let Some((pct, _)) = data.battery() {
-                bs.borrow_mut().text = format!("{pct}%");
-                bl.queue_draw();
+                bp.set(pct);
+                btxt.set_text(&format!("{pct}%"));
+                bbar.queue_draw();
             }
             let rmb = data.rumble_percent();
             vs.set_value(rmb as f64);
-            ss.borrow_mut().text = format!("{rmb}%");
-            sl.queue_draw();
+            sl_lbl.set_text(&format!("{rmb}%"));
             if data.hide_physical() {
                 bsq.add_css_class("df-ps-on");
             }
@@ -381,10 +453,10 @@ pub fn build_radial_window(
         let rs = rad_state.clone();
         let win = window.clone();
         let vs = vscale.clone();
-        let ss = sl_led_st.clone();
-        let sl = sl_led.clone();
+        let sl_lbl = sl_val_lbl.clone();
         let bsq = btn_sq.clone();
         let btri = btn_tri.clone();
+        let sync_accent = sync_accent_for_idx.clone();
         glib::timeout_add_local(Duration::from_millis(16), move || {
             while let Ok(v) = rx.try_recv() {
                 match v.get("topic").and_then(Value::as_str) {
@@ -396,23 +468,27 @@ pub fn build_radial_window(
                                 win.close();
                                 return glib::ControlFlow::Break;
                             }
-                            let mut r = rs.borrow_mut();
-                            if let (Some(ang), Some(mag)) = (
-                                d.get("right_stick_angle_deg").and_then(Value::as_f64),
-                                d.get("right_stick_magnitude").and_then(Value::as_f64),
-                            ) {
-                                r.set_analog_stick(ang, mag);
-                            }
-                            if let Some(sec) = d.get("highlighted_sector").and_then(Value::as_str)
-                                && sec != "none"
-                            {
-                                r.focused_idx = RadialState::sector_index_for_mode(sec);
-                            }
+                            let idx = {
+                                let mut r = rs.borrow_mut();
+                                if let (Some(ang), Some(mag)) = (
+                                    d.get("right_stick_angle_deg").and_then(Value::as_f64),
+                                    d.get("right_stick_magnitude").and_then(Value::as_f64),
+                                ) {
+                                    r.set_analog_stick(ang, mag);
+                                }
+                                if let Some(sec) =
+                                    d.get("highlighted_sector").and_then(Value::as_str)
+                                    && sec != "none"
+                                {
+                                    r.focused_idx = RadialState::sector_index_for_mode(sec);
+                                }
+                                r.focused_idx
+                            };
+                            sync_accent(idx);
                             if let Some(sv) = d.get("slider_value").and_then(Value::as_f64) {
                                 let clamped = sv.clamp(0.0, 100.0);
                                 vs.set_value(clamped);
-                                ss.borrow_mut().text = format!("{}%", clamped.round() as u64);
-                                sl.queue_draw();
+                                sl_lbl.set_text(&format!("{}%", clamped.round() as u64));
                             }
                         }
                     }
