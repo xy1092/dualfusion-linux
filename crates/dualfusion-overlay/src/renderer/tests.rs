@@ -15,7 +15,7 @@ fn contains(image: &Pixmap, rgb: Rgb) -> bool {
 
 #[test]
 fn every_mode_has_a_distinct_popped_arc_and_all_protocol_colors() {
-    let palette = [0x10b981, 0x38bdf8, 0x6366f1, 0xf59e0b, 0xf43f5e];
+    let palette = [0x58b98b, 0x59b2c4, 0x7b9be6, 0xcfa25e, 0xcf748e];
     for (i, mode) in MODES.into_iter().enumerate() {
         let frame = Frame::demo(mode);
         let image = render(&frame, Size::FULL).unwrap();

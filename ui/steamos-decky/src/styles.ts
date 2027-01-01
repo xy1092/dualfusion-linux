@@ -3,21 +3,22 @@
 // padding:10px 24px, box-sizing:content-box — match button.DialogButton explicitly to win cleanly.
 export const styles = `
 .df {
-  --gold: #DDB898;
-  --gold-ink: #16181D;
-  --gold-soft: #ddb8981c;
-  --gold-mid: #ddb89836;
-  --gold-border: #ddb89878;
-  --panel-bg: linear-gradient(165deg, #1b202ce8, #11141cf0);
-  --card-bg: #1e222ed4;
-  --panel-blur: 22px;
+  --gold: #D4D8E2;
+  --gold-ink: #12141A;
+  --gold-soft: #d4d8e21a;
+  --gold-mid: #d4d8e234;
+  --gold-border: #d4d8e272;
+  --panel-bg: rgba(21, 23, 29, 0.94);
+  --card-bg: rgba(30, 33, 41, 0.92);
+  --tile2: #282C37;
+  --panel-blur: 20px;
   --drawer-font: 13.5px;
   --qam-font: 13px;
-  --muted: #9BA3B4;
-  --line: #ffffff14;
+  --muted: #A6ACB9;
+  --line: #353A47;
   --gap: 9px;
-  background: #141720;
-  color: #F5F3F0;
+  background: #15171D;
+  color: #ECEFF5;
   font-variant-numeric: tabular-nums;
   line-height: 1.32;
 }
@@ -26,36 +27,36 @@ export const styles = `
 .df [role=alert] { color: #FFB180; }
 .df button, .df button.DialogButton, .df button.DialogButton:enabled, .df button.DialogButton:disabled, .df .df-switch {
   width: 100%; min-width: 0 !important; max-width: 100%; min-height: 36px; margin: 0 !important; padding: 6px 10px;
-  font: inherit; font-weight: 550; line-height: 1.3; white-space: normal;
-  background: #ffffff0c; border: 1px solid #ffffff1a; border-radius: 10px;
-  color: #F5F3F0; box-shadow: none; text-transform: none; letter-spacing: normal;
+  font: inherit; font-weight: 600; line-height: 1.3; white-space: normal;
+  background: #1A1D25; border: 1px solid var(--line); border-radius: 12px;
+  color: #ECEFF5; box-shadow: none; text-transform: none; letter-spacing: normal;
   transition: border-color .14s, background-color .14s, box-shadow .14s;
 }
 .df button:disabled, .df button.DialogButton:disabled { opacity: .44; }
-.df button:not(:disabled):hover, .df button.DialogButton:enabled:hover { background: #ffffff18; color: #F5F3F0; }
+.df button:not(:disabled):hover, .df button.DialogButton:enabled:hover { background: var(--tile2); color: #ECEFF5; }
 /* Beat Valve's button.<hash>.DialogButton:enabled.gpfocus (white bg / dark ink)
    and [disabled].gpfocus (pure black bg) cleanly across all DualFusion buttons. */
 .df button.DialogButton:not([aria-pressed=true]):enabled.gpfocus,
 .df button.DialogButton:not([aria-pressed=true]):enabled:active,
 .df button.DialogButton:not([aria-pressed=true]).gpfocus {
-  background: #ffffff20 !important;
-  color: #FFF8EE !important;
+  background: #2C3140 !important;
+  color: #ECEFF5 !important;
 }
 .df button.DialogButton[aria-pressed=true].gpfocus,
 .df button.DialogButton[aria-pressed=true]:enabled.gpfocus,
 .df button.DialogButton[aria-pressed=true]:enabled:active {
-  color: #FFF8EE !important;
+  color: #ECEFF5 !important;
 }
 .df button.DialogButton:disabled.gpfocus,
 .df button.DialogButton[disabled].gpfocus {
-  background: #ffffff0c !important;
-  color: #F5F3F0 !important;
+  background: #1A1D25 !important;
+  color: #ECEFF5 !important;
 }
 .df button.DialogButton.gpfocus small { color: #CBD2DF !important; }
 .df button:focus, .df button.DialogButton.gpfocus, .df .gpfocus, .df button:focus-visible,
 .df select:focus, .df select:focus-visible,
 .df input:focus, .df input:focus-visible {
-  outline: 2px solid #FFF0DC !important; outline-offset: 1px;
+  outline: 2px solid #ECEFF5 !important; outline-offset: 1px;
   box-shadow: 0 0 0 3px var(--gold-mid) !important; z-index: 2;
 }
 .df [data-adjusting=true], .df .slider:has([data-adjusting=true]) {
@@ -99,15 +100,24 @@ export const styles = `
 .df-slider .SliderControlPanelGroup {
   min-width: 0 !important; max-width: 100% !important; width: 100% !important;
 }
-.df-header { display: grid; align-items: center; grid-template-columns: 32% 1fr; gap: 8px; }
-.df-header svg { width: 100%; display: block; }
-.df-charge { color: var(--muted); font-size: .88em; margin-top: 2px; }
-.df-link { color: var(--gold); font-size: .92em; margin-top: 2px; }
-.df-pills { display: flex; gap: 6px; grid-column: 1/-1; min-width: 0; }
+.df-header { display: grid; align-items: center; grid-template-columns: 48px 1fr; gap: 10px; }
+.df-emblem-svg { width: 48px; height: 48px; display: block; }
+.df-header-meta { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.df-header-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.df-header-title strong { font: 700 12px monospace; letter-spacing: .06em; color: #ECEFF5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.df-mode-tag {
+  flex: none; display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line);
+  background: #15171D; font: 700 10.5px monospace; white-space: nowrap;
+}
+.df-mode-tag i { display: block; width: 6px; height: 6px; border-radius: 50%; }
+.df-charge { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--muted); font: 600 11px monospace; }
+.df-link { color: #ECEFF5; font-size: 11px; }
+.df-pills { display: flex; gap: 6px; grid-column: 1/-1; min-width: 0; padding-top: 2px; }
 .df-pills span {
   flex: 1; min-width: 0;
-  background: #ffffff10; padding: 3px 8px; border-radius: 99px; color: #D5D7E0;
-  font-size: .8em; white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
+  background: #15171D; border: 1px solid var(--line); padding: 4px 8px; border-radius: 999px; color: #B8BDCA;
+  font: 600 10.5px monospace; white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
 }
 .df-modes { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
 .df .df-modes button, .df .df-modes button.DialogButton, .df .df-modes button.DialogButton:enabled {
@@ -145,8 +155,12 @@ export const styles = `
 }
 .df-qam-card {
   display: flex; flex-direction: column; gap: 11px; min-width: 0;
-  padding: 12px 11px; border-radius: 13px;
+  padding: 12px 11px; border-radius: 17px;
   border: 1px solid var(--line); background: var(--card-bg);
+}
+.df-qam-card:first-child {
+  background-image: radial-gradient(rgba(184, 189, 202, 0.20) 1px, transparent 1px);
+  background-size: 11px 11px;
 }
 .df-qam-controls { gap: 13px; }
 .df-qam-switches {
@@ -200,11 +214,14 @@ export const styles = `
   flex: none; width: auto; min-height: 30px; padding: 3px 9px;
   font: 700 11.5px monospace; color: var(--gold); border-color: var(--gold-border); background: var(--gold-soft);
 }
-.df-channel-strip { flex: 1; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; }
+.df-channel-strip {
+  flex: 1; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px;
+  padding: 3px; border-radius: 999px; background: #1E2129; border: 1px solid var(--line);
+}
 .df-channel-strip .df-ch {
-  min-height: 32px; padding: 4px 2px; font-size: 13px;
+  min-height: 28px; padding: 3px 2px; font-size: 12.5px;
   display: flex; align-items: center; justify-content: center;
-  border-radius: 8px; background: #ffffff0a; border-color: #ffffff12;
+  border-radius: 999px; background: transparent; border-color: transparent; color: var(--muted);
 }
 .df-status-chip {
   flex: none; display: flex; align-items: center; gap: 5px;
@@ -286,10 +303,11 @@ export const styles = `
 .df-graph > div { display: flex; justify-content: space-between; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .df-graph b { color: var(--gold); font-size: 12.5px; }
 .df-graph svg {
-  display: block; width: 100%; height: 158px; border-radius: 10px;
-  background: linear-gradient(#ffffff0c 1px,transparent 1px),linear-gradient(90deg,#ffffff0c 1px,transparent 1px),#11141ce8;
-  background-size: 10% 25%;
-  border: 1px solid #ffffff10;
+  display: block; width: 100%; height: 158px; border-radius: 12px;
+  background-color: #12141A;
+  background-image: radial-gradient(rgba(184, 189, 202, 0.22) 1px, transparent 1px);
+  background-size: 12px 12px;
+  border: 1px solid var(--line);
 }
 .df-drawer footer {
   display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-wrap: nowrap;

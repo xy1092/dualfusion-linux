@@ -86,8 +86,8 @@ export function ControllerMap({ state, profile, pulseKind, locked, onToggleLock 
   const pressedKeys = keyLabels.filter(([bit]) => down(bit)).map(([, label]) => label);
   const barColor = lightbarColor(profile.lightbar_mode, state.battery?.percent);
 
-  const fillBtn = (bit: number, color = "#DDB898") => down(bit) ? color : "#252A36";
-  const strokeBtn = (bit: number, idle = "#4A5162") => down(bit) ? "#FFF0DC" : idle;
+  const fillBtn = (bit: number, color = "#7B9BE6") => down(bit) ? color : "#252934";
+  const strokeBtn = (bit: number, idle = "#454B5C") => down(bit) ? "#ECEFF5" : idle;
   const pulseBadge = pulseKind === "haptics_both"
     ? t("双侧触觉脉冲中", "Haptics pulsing")
     : pulseKind === "triggers"
@@ -119,33 +119,33 @@ export function ControllerMap({ state, profile, pulseKind, locked, onToggleLock 
     <div className="df-padmap-body">
       <svg viewBox="0 0 360 156" role="img" aria-label={t("DualSense 实时按键与摇杆检测图", "DualSense live controller test map")}>
         {/* L2 / R2 analog trigger bars */}
-        <rect x="64" y="4" width="44" height="10" rx="4" fill="#141822"
-          stroke={pulseKind === "triggers" || l2 > 0.02 ? "#DDB898" : "#394050"} strokeWidth="1.2" />
+        <rect x="64" y="4" width="44" height="10" rx="4" fill="#15171D"
+          stroke={pulseKind === "triggers" || l2 > 0.02 ? "#7B9BE6" : "#353A47"} strokeWidth="1.2" />
         <rect x="65" y="5" width={Math.max(pulseKind === "triggers" ? 42 : 0, 42 * l2)} height="8" rx="3"
-          fill={pulseKind === "triggers" ? "#FFF0DC" : "#DDB898"} />
-        <text x="58" y="12" fontSize="8.5" fill="#9BA3B4" textAnchor="end">L2 {Math.round(l2 * 100)}%</text>
+          fill={pulseKind === "triggers" ? "#ECEFF5" : "#7B9BE6"} />
+        <text x="58" y="12" fontSize="8.5" fill="#B8BDCA" textAnchor="end">L2 {Math.round(l2 * 100)}%</text>
 
-        <rect x="252" y="4" width="44" height="10" rx="4" fill="#141822"
-          stroke={pulseKind === "triggers" || r2 > 0.02 ? "#DDB898" : "#394050"} strokeWidth="1.2" />
+        <rect x="252" y="4" width="44" height="10" rx="4" fill="#15171D"
+          stroke={pulseKind === "triggers" || r2 > 0.02 ? "#7B9BE6" : "#353A47"} strokeWidth="1.2" />
         <rect x={253 + 42 * (1 - Math.max(pulseKind === "triggers" ? 1 : 0, r2))} y="5"
           width={Math.max(pulseKind === "triggers" ? 42 : 0, 42 * r2)} height="8" rx="3"
-          fill={pulseKind === "triggers" ? "#FFF0DC" : "#DDB898"} />
-        <text x="302" y="12" fontSize="8.5" fill="#9BA3B4">R2 {Math.round(r2 * 100)}%</text>
+          fill={pulseKind === "triggers" ? "#ECEFF5" : "#7B9BE6"} />
+        <text x="302" y="12" fontSize="8.5" fill="#B8BDCA">R2 {Math.round(r2 * 100)}%</text>
 
         {/* L1 / R1 bumpers */}
         <rect x="62" y="17" width="48" height="9" rx="4" fill={fillBtn(8)} stroke={strokeBtn(8)} strokeWidth="1.1" />
-        <text x="86" y="24" fontSize="7" fill={down(8) ? "#141720" : "#9BA3B4"} textAnchor="middle">L1</text>
+        <text x="86" y="24" fontSize="7" fill={down(8) ? "#12141A" : "#B8BDCA"} textAnchor="middle">L1</text>
         <rect x="250" y="17" width="48" height="9" rx="4" fill={fillBtn(9)} stroke={strokeBtn(9)} strokeWidth="1.1" />
-        <text x="274" y="24" fontSize="7" fill={down(9) ? "#141720" : "#9BA3B4"} textAnchor="middle">R1</text>
+        <text x="274" y="24" fontSize="7" fill={down(9) ? "#12141A" : "#B8BDCA"} textAnchor="middle">R1</text>
 
         {/* DualSense shell */}
         <path d="M 76 28 H 284 Q 312 28 322 68 L 332 126 Q 334 148 310 148 Q 292 148 278 122 L 260 106 H 100 L 82 122 Q 68 148 50 148 Q 26 148 28 126 L 38 68 Q 48 28 76 28 Z"
-          fill="#191D28" stroke={pulseKind === "haptics_both" || locked ? "#DDB898" : "#444C5E"} strokeWidth={pulseKind === "haptics_both" ? 2.2 : 1.4} />
-        <path d="M 102 104 Q 130 82 180 82 Q 230 82 258 104 L 250 109 H 110 Z" fill="#12151E" opacity="0.72" />
+          fill="#1A1D25" stroke={pulseKind === "haptics_both" || locked ? "#7B9BE6" : "#3E4454"} strokeWidth={pulseKind === "haptics_both" ? 2.2 : 1.4} />
+        <path d="M 102 104 Q 130 82 180 82 Q 230 82 258 104 L 250 109 H 110 Z" fill="#12141A" opacity="0.78" />
 
         {pulseKind === "haptics_both" && <>
-          <ellipse cx="56" cy="116" rx="18" ry="25" fill="#DDB898" opacity="0.3" />
-          <ellipse cx="304" cy="116" rx="18" ry="25" fill="#DDB898" opacity="0.3" />
+          <ellipse cx="56" cy="116" rx="18" ry="25" fill="#7B9BE6" opacity="0.28" />
+          <ellipse cx="304" cy="116" rx="18" ry="25" fill="#7B9BE6" opacity="0.28" />
         </>}
 
         {/* Touchpad + side lightbar strips + live 2-finger dots */}
@@ -169,34 +169,34 @@ export function ControllerMap({ state, profile, pulseKind, locked, onToggleLock 
         <circle cx="84" cy="63" r="3" fill="#151822" />
 
         {/* Face buttons */}
-        <circle cx="276" cy="49" r="8.5" fill={fillBtn(7, "#22C55E")} stroke={strokeBtn(7, "#22C55E88")} strokeWidth="1.1" />
+        <circle cx="276" cy="49" r="8.5" fill={fillBtn(7, "#58B98B")} stroke={strokeBtn(7, "#58B98B88")} strokeWidth="1.1" />
         <text x="276" y="52.5" fontSize="9.5" textAnchor="middle" fill="#fff">△</text>
-        <circle cx="294" cy="64" r="8.5" fill={fillBtn(6, "#EF4444")} stroke={strokeBtn(6, "#EF444488")} strokeWidth="1.1" />
+        <circle cx="294" cy="64" r="8.5" fill={fillBtn(6, "#CF748E")} stroke={strokeBtn(6, "#CF748E88")} strokeWidth="1.1" />
         <text x="294" y="67.5" fontSize="9.5" textAnchor="middle" fill="#fff">○</text>
-        <circle cx="276" cy="79" r="8.5" fill={fillBtn(5, "#3B82F6")} stroke={strokeBtn(5, "#3B82F688")} strokeWidth="1.1" />
+        <circle cx="276" cy="79" r="8.5" fill={fillBtn(5, "#7B9BE6")} stroke={strokeBtn(5, "#7B9BE688")} strokeWidth="1.1" />
         <text x="276" y="82.5" fontSize="9.5" textAnchor="middle" fill="#fff">×</text>
-        <circle cx="258" cy="64" r="8.5" fill={fillBtn(4, "#A855F7")} stroke={strokeBtn(4, "#A855F788")} strokeWidth="1.1" />
+        <circle cx="258" cy="64" r="8.5" fill={fillBtn(4, "#9B8EE0")} stroke={strokeBtn(4, "#9B8EE088")} strokeWidth="1.1" />
         <text x="258" y="67.5" fontSize="9.5" textAnchor="middle" fill="#fff">□</text>
 
         {/* Sticks */}
-        <circle cx="132" cy="92" r="19" fill="#11141C" stroke={down(14) ? "#DDB898" : "#394050"} strokeWidth="1.3" />
+        <circle cx="132" cy="92" r="19" fill="#12141A" stroke={down(14) ? "#D4D8E2" : "#353A47"} strokeWidth="1.3" />
         <line x1="120" y1="92" x2="144" y2="92" stroke="#ffffff14" strokeWidth="1" />
         <line x1="132" y1="80" x2="132" y2="104" stroke="#ffffff14" strokeWidth="1" />
         <circle cx={132 + lx * 10} cy={92 + ly * 10} r="10"
-          fill={down(14) ? "#DDB898" : "#2B3140"} stroke={Math.hypot(lx, ly) > 0.08 ? "#60A5FA" : "#5A6377"} strokeWidth="1.5" />
+          fill={down(14) ? "#D4D8E2" : "#282C37"} stroke={Math.hypot(lx, ly) > 0.08 ? "#7B9BE6" : "#555C6E"} strokeWidth="1.5" />
 
-        <circle cx="228" cy="92" r="19" fill="#11141C" stroke={down(15) ? "#DDB898" : "#394050"} strokeWidth="1.3" />
+        <circle cx="228" cy="92" r="19" fill="#12141A" stroke={down(15) ? "#D4D8E2" : "#353A47"} strokeWidth="1.3" />
         <line x1="216" y1="92" x2="240" y2="92" stroke="#ffffff14" strokeWidth="1" />
         <line x1="228" y1="80" x2="228" y2="104" stroke="#ffffff14" strokeWidth="1" />
         <circle cx={228 + rx * 10} cy={92 + ry * 10} r="10"
-          fill={down(15) ? "#DDB898" : "#2B3140"} stroke={Math.hypot(rx, ry) > 0.08 ? "#C084FC" : "#5A6377"} strokeWidth="1.5" />
+          fill={down(15) ? "#D4D8E2" : "#282C37"} stroke={Math.hypot(rx, ry) > 0.08 ? "#9B8EE0" : "#555C6E"} strokeWidth="1.5" />
 
         {/* PS, Speaker & Mute */}
-        <circle cx="180" cy="87" r="7" fill={fillBtn(16, "#60A5FA")} stroke={strokeBtn(16)} strokeWidth="1.1" />
+        <circle cx="180" cy="87" r="7" fill={fillBtn(16, "#7B9BE6")} stroke={strokeBtn(16)} strokeWidth="1.1" />
         <text x="180" y="90" fontSize="6.5" fontWeight="700" textAnchor="middle" fill="#fff">PS</text>
         {pulseKind === "speaker" && <>
-          <circle cx="180" cy="97" r="9" fill="none" stroke="#DDB898" strokeWidth="1.5" opacity="0.9" />
-          <circle cx="180" cy="97" r="14" fill="none" stroke="#DDB898" strokeWidth="1" opacity="0.45" />
+          <circle cx="180" cy="97" r="9" fill="none" stroke="#D4D8E2" strokeWidth="1.5" opacity="0.9" />
+          <circle cx="180" cy="97" r="14" fill="none" stroke="#D4D8E2" strokeWidth="1" opacity="0.45" />
         </>}
         <rect x="171" y="98" width="18" height="4" rx="2"
           fill={state.muted || down(18) ? "#F97316" : "#384052"} />

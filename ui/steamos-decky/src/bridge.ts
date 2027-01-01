@@ -2,11 +2,11 @@ import { callable, toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 
 export const modes = {
-  xbox360: { label: "Xbox", color: "#22C55E", glyph: "A" },
-  direct: { label: "Direct", color: "#4285F4", glyph: "◎" },
-  virtual_ds5: { label: "DS5", color: "#A855F7", glyph: "△" },
-  keyboard: { label: "Keys", color: "#F59E0B", glyph: "K" },
-  ds4: { label: "DS4", color: "#EF4444", glyph: "○" },
+  xbox360: { label: "Xbox", color: "#58B98B", glyph: "A" },
+  direct: { label: "Direct", color: "#59B2C4", glyph: "◎" },
+  virtual_ds5: { label: "DS5", color: "#7B9BE6", glyph: "△" },
+  keyboard: { label: "Keys", color: "#CFA25E", glyph: "K" },
+  ds4: { label: "DS4", color: "#CF748E", glyph: "○" },
 };
 export type Mode = keyof typeof modes;
 export type Transport = "usb" | "bluetooth";

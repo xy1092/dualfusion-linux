@@ -126,9 +126,9 @@ try {
   await click(".df-ui-settings-btn");
   await check("01-ui", ".df-accent-row button");
   await click(".df-accent-row button:nth-child(2)");
-  await wait("getComputedStyle(document.querySelector('.df-drawer')).getPropertyValue('--gold').trim().toLowerCase() === '#4ce0c6'");
+  await wait("getComputedStyle(document.querySelector('.df-drawer')).getPropertyValue('--gold').trim().toLowerCase() === '#59b2c4'");
   await click(".df-accent-row button:nth-child(1)");
-  await wait("getComputedStyle(document.querySelector('.df-drawer')).getPropertyValue('--gold').trim().toLowerCase() === '#ddb898'");
+  await wait("getComputedStyle(document.querySelector('.df-drawer')).getPropertyValue('--gold').trim().toLowerCase() === '#d4d8e2'");
   await click("main section:first-child button:first-of-type");
   await wait("!!document.querySelector('.df-ui-settings-btn')");
   // Test strict 2D spatial movement: pressing Right from Left card jumps across into Right card.

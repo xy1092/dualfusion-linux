@@ -7,15 +7,16 @@ use dualfusion_ipc::{ControllerModel, OutputMode, SliderTarget};
 use paths::*;
 use tiny_skia::{Path, PathBuilder, Pixmap, Transform};
 
-const WHITE: Rgb = 0xffffff;
-const INK: Rgb = 0x09101e;
-const DIM: Rgb = 0x9caec7;
+const WHITE: Rgb = 0xf2f4f8;
+const INK: Rgb = 0x101218;
+const DIM: Rgb = 0xa6acb9;
 const SLATE: Rgb = 0x64748b;
-const EMERALD: Rgb = 0x10b981;
-const CYAN: Rgb = 0x38bdf8;
-const INDIGO: Rgb = 0x6366f1;
-const AMBER: Rgb = 0xf59e0b;
-const CORAL: Rgb = 0xf43f5e;
+// Restrained Mineral Palette matching GTK 4 & NixOS iNiR radial HUDs
+const EMERALD: Rgb = 0x58b98b;
+const CYAN: Rgb = 0x59b2c4;
+const INDIGO: Rgb = 0x7b9be6;
+const AMBER: Rgb = 0xcfa25e;
+const CORAL: Rgb = 0xcf748e;
 const CENTER: Pos = (386.0, 320.0);
 pub const MODES: [OutputMode; 5] = [
     OutputMode::Xbox360,
@@ -229,10 +230,6 @@ fn wheel(c: &mut Canvas, f: &Frame) {
     let (x, y) = CENTER;
     let active = f.selected.unwrap_or(f.mode);
     let (accent, name) = token(active);
-    let base = circle(CENTER, 207.0);
-    c.stroke(&base, 13.0, 0x030917, 50);
-    c.fill(&base, 0x080f1d, 249);
-    c.stroke(&base, 1.8, 0x526780, 230);
     for (i, mode) in MODES.into_iter().enumerate() {
         let heading = angle(i);
         let pop = f.pop[i];
@@ -242,38 +239,38 @@ fn wheel(c: &mut Canvas, f: &Frame) {
         let path = sector(off, heading);
         let outer = polar(off, 197.0, heading);
         let inner = polar(off, 98.0, heading);
-        let bright = mix(mix(0x111c30, hue, 0.42), hue, pop);
-        let dark = mix(mix(INK, hue, 0.13), mix(INK, hue, 0.64), pop);
-        if pop > 0.05 {
-            c.stroke(&path, 10.0, hue, (52.0 * pop) as u8);
-        }
+        let bright = mix(0x161820, mix(INK, hue, 0.44), pop);
+        let dark = mix(0x101218, mix(INK, hue, 0.24), pop);
         c.gradient(&path, outer, inner, bright, dark);
-        c.stroke(&path, 1.5 + pop, hue, 145 + (pop * 110.0) as u8);
-        c.sweep(off, 190.0, (heading - 31.0, heading + 31.0), 3.5, hue);
+        c.stroke(
+            &path,
+            1.2 + 0.6 * pop,
+            if pop > 0.08 { hue } else { 0x353a47 },
+            150 + (pop * 90.0) as u8,
+        );
+        c.sweep(off, 190.0, (heading - 31.0, heading + 31.0), 3.2, hue);
         if pop > 0.05 {
             c.sweep(
                 off,
                 195.0,
                 (heading - 11.0, heading + 11.0),
-                2.0,
-                mix(hue, WHITE, pop * 0.72),
+                1.8,
+                mix(hue, WHITE, pop * 0.45),
             );
         }
-        // Keep horizontal labels inside the curved outer rim of the two
-        // lower wedges; their far corner would otherwise touch the arc.
         let (gx, gy) = polar(off, if matches!(i, 2 | 3) { 139.0 } else { 151.0 }, heading);
         glyph(
             c,
             mode,
             (gx, gy - if matches!(i, 2 | 3) { 5.0 } else { 9.0 }),
             17.0 + 1.6 * pop,
-            WHITE,
+            mix(hue, WHITE, pop),
         );
         c.text(
             (gx, gy + if matches!(i, 2 | 3) { 18.0 } else { 21.0 }),
             caption,
             9.3,
-            mix(WHITE, hue, 0.15 * (1.0 - pop)),
+            mix(DIM, WHITE, pop),
         );
     }
     let hub = circle(CENTER, 96.0);
@@ -409,7 +406,7 @@ fn actions(c: &mut Canvas, f: &Frame) {
     for (i, caption) in labels.into_iter().enumerate() {
         let y = 206.0 + i as f32 * 57.0;
         let x = 664.0;
-        let col = [WHITE, EMERALD, 0xe696ff, 0x60a5fa, CORAL][i];
+        let col = [WHITE, EMERALD, 0x9b8ee0, 0x8ea9f0, CORAL][i];
         if i > 0 {
             c.segment(&[(648.0, y - 28.5), (794.0, y - 28.5)], 1.0, 0x253249);
         }

@@ -63,11 +63,11 @@ export function CurveGraph(props: Graph) {
         <rect y={140 * (1 - stick.anti_deadzone)} width="300" height={140 * stick.anti_deadzone}
           fill="#D9822B" opacity=".25" />
       </>}
-      <path d={path + "V140H0Z"} fill="#ddb8981c" />
-      <path d={path} fill="none" stroke="#DDB898" strokeWidth="2.4" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+      <path d={path + "V140H0Z"} fill="var(--gold-soft)" />
+      <path d={path} fill="none" stroke="var(--gold)" strokeWidth="2.4" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
       {input !== undefined && (stick
-        ? <circle cx={300 * input} cy={140 * (1 - response(input, stick))} r="5.5" fill="white" stroke="#ddb898aa" strokeWidth="3.5" />
-        : <path d={`M${300 * input} -4V144`} stroke="white" strokeWidth="2.6" />)}
+        ? <circle cx={300 * input} cy={140 * (1 - response(input, stick))} r="5.5" fill="white" stroke="var(--gold)" strokeWidth="2.5" />
+        : <path d={`M${300 * input} -4V144`} stroke="white" strokeWidth="2.2" />)}
     </svg>
   </div>;
 }
