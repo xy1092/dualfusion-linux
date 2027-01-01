@@ -1083,8 +1083,8 @@ pub fn build_radial_canvas(state: Rc<RefCell<RadialState>>) -> DrawingArea {
         // 1. Five translucent smoked-glass wedges with anodized muted mineral velvet focus
         let gap_rad = (5.4_f64).to_radians();
         let sector_span = (72.0_f64).to_radians();
-        for i in 0..ARC_MODES.len() {
-            let f = s.focus[i].clamp(0.0, 1.0);
+        for (i, &focus_w) in s.focus.iter().enumerate().take(ARC_MODES.len()) {
+            let f = focus_w.clamp(0.0, 1.0);
             let mp = mineral_sector_colors(i);
             let (mc, mdeep, mmid) = (mp.accent, mp.deep, mp.mid);
             let mid = (-90.0 + i as f64 * 72.0).to_radians();
