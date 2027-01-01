@@ -1,403 +1,666 @@
 use gtk4::CssProvider;
 
+#[allow(dead_code)]
 pub fn accent_color(preset: &str) -> (&'static str, &'static str) {
     match preset {
-        "aurora" => ("#4CE0C6", "#0B1918"),
-        "cobalt" => ("#4285F4", "#FFFFFF"),
-        "orchid" => ("#A855F7", "#FFFFFF"),
-        "emerald" => ("#22C55E", "#0C1A12"),
-        _ => ("#DDB898", "#18181B"),
+        "aurora" => ("#73C6CC", "#12141A"),
+        "cobalt" => ("#8EA9F0", "#12141A"),
+        "orchid" => ("#B49BF0", "#12141A"),
+        "emerald" => ("#79C99B", "#12141A"),
+        _ => ("#D4D8E2", "#12141A"),
     }
 }
 
 pub fn accent_rgb(preset: &str) -> (f64, f64, f64) {
     match preset {
-        "aurora" => (0.298, 0.878, 0.776),
-        "cobalt" => (0.259, 0.522, 0.957),
-        "orchid" => (0.659, 0.333, 0.969),
-        "emerald" => (0.133, 0.773, 0.369),
-        _ => (0.867, 0.722, 0.596),
+        "aurora" => (0.451, 0.776, 0.800),
+        "cobalt" => (0.557, 0.663, 0.941),
+        "orchid" => (0.706, 0.608, 0.941),
+        "emerald" => (0.475, 0.788, 0.608),
+        _ => (0.831, 0.847, 0.886),
     }
 }
 
+/// Nothing OS 3.0 Calibrated Matte Dark & Nothing Light Paper stylesheet
+/// with Option B (`1×4` Teenage Engineering / Nothing Hardware Squircle Keycaps + LED Pinhole)
+/// and Nothing OS 3.0 Stick-Focused Radial HUD styling.
 pub fn build_css(
-    accent_preset: &str,
+    light_theme: bool,
     surface_style: &str,
     ui_scale: &str,
-    mode_color: &str,
+    mode_rgb: &str,
+    mode_hex: &str,
+    led_hex: &str,
 ) -> String {
-    let (accent, accent_ink) = accent_color(accent_preset);
-    let (bg, card_bg) = match surface_style {
-        "frosted" => ("rgba(31, 31, 33, 0.95)", "rgba(41, 41, 43, 0.92)"),
-        "ultra" => ("rgba(27, 27, 29, 0.88)", "rgba(38, 38, 41, 0.84)"),
-        _ => ("#202022", "#29292B"),
+    let (bg, card_solid, tile, tile2, edge, paper, ink, text, muted, dim, dot_rgba, shadow_rgba) =
+        if light_theme {
+            (
+                "#E7E8EC",
+                "#F3F4F6",
+                "#E7E9EE",
+                "#DCDFE7",
+                "#CBCFD9",
+                "#2B2E36",
+                "#F2F3F6",
+                "#1A1C22",
+                "#555966",
+                "#8D92A0",
+                "rgba(85, 89, 102, 0.22)",
+                "rgba(18, 22, 34, 0.14)",
+            )
+        } else {
+            (
+                "#0C0D11",
+                "#15171D",
+                "#1E2129",
+                "#282C37",
+                "#353A47",
+                "#D4D8E2",
+                "#12141A",
+                "#ECEFF5",
+                "#B8BDCA",
+                "#798090",
+                "rgba(184, 189, 202, 0.24)",
+                "rgba(0, 0, 0, 0.48)",
+            )
+        };
+
+    let card = match (light_theme, surface_style) {
+        (true, "frosted") => "rgba(243, 244, 246, 0.93)",
+        (true, "ultra") => "rgba(243, 244, 246, 0.84)",
+        (false, "frosted") => "rgba(21, 23, 29, 0.92)",
+        (false, "ultra") => "rgba(21, 23, 29, 0.82)",
+        _ => card_solid,
     };
+
     let base_font = match ui_scale {
-        "compact" => "12px",
-        "comfortable" => "14px",
-        _ => "13px",
+        "compact" => "11px",
+        "comfortable" => "13px",
+        _ => "12px",
     };
 
     format!(
         r#"
 window.df-window {{
-  background-color: {bg};
-  color: #F4F4F5;
+  background-color: transparent;
+  color: {text};
   font-size: {base_font};
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  border-radius: 12px;
 }}
 
-.df-shell {{
-  background-image: radial-gradient(ellipse at 48% 12%, alpha({mode_color}, 0.13), transparent 58%);
-  background-color: {bg};
-  padding: 10px 14px 10px 14px;
+.df-shell, .df-subshell {{
+  background-color: {card};
+  border-radius: 26px;
+  border: 1px solid {edge};
+  box-shadow: 0 18px 46px {shadow_rgba};
+  padding: 14px 15px 14px 15px;
 }}
-
 .df-subshell {{
-  background-color: {bg};
-  padding: 10px 14px 10px 14px;
+  padding: 13px 15px 12px 15px;
 }}
 
-/* Buttons */
+/* Zone 1: Symmetric Top Header Slim Capsules (30px) */
+button.df-pill-btn, menubutton.df-pill-btn > button {{
+  background-color: {tile};
+  background-image: none;
+  border: 1px solid {edge};
+  border-radius: 999px;
+  color: {text};
+  padding: 0 11px;
+  min-height: 30px;
+  font-size: 11.5px;
+  font-weight: 600;
+  box-shadow: none;
+}}
+button.df-pill-btn:hover, menubutton.df-pill-btn > button:hover {{
+  background-color: {tile2};
+}}
+.df-profile-name {{ font-weight: 600; font-size: 11.5px; color: {text}; }}
+.df-muted {{ color: {muted}; font-size: 11px; }}
+.df-dim {{ color: {dim}; font-size: 10px; }}
+.df-sig-dot {{ color: {mode_hex}; font-size: 9px; }}
+.df-led-dot {{ color: {led_hex}; font-size: 9px; }}
+
+button.df-batt-chip {{
+  background-color: {tile};
+  background-image: none;
+  border: 1px solid {edge};
+  border-radius: 999px;
+  color: {muted};
+  padding: 0 10px;
+  min-height: 30px;
+  font-family: monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  box-shadow: none;
+}}
+button.df-batt-chip:hover {{
+  background-color: {tile2};
+  color: {text};
+}}
+
+button.df-led-pill {{
+  background-color: {tile};
+  background-image: none;
+  border: 1px solid {edge};
+  border-radius: 999px;
+  color: {text};
+  padding: 0 10px;
+  min-height: 30px;
+  font-size: 11px;
+  font-weight: 600;
+  box-shadow: none;
+}}
+button.df-led-pill:hover {{
+  background-color: {tile2};
+}}
+
+button.df-icbtn {{
+  background-color: {tile};
+  background-image: none;
+  border: 1px solid {edge};
+  border-radius: 999px;
+  color: {muted};
+  padding: 0;
+  min-width: 30px;
+  min-height: 30px;
+  font-size: 13px;
+  box-shadow: none;
+}}
+button.df-icbtn:hover {{
+  background-color: {tile2};
+  color: {text};
+}}
+button.df-icbtn.df-on {{
+  background-color: {tile2};
+  border-color: rgba({mode_rgb}, 0.62);
+  color: {mode_hex};
+}}
+button.df-icbtn.df-warn {{
+  background-color: rgba(217, 83, 90, 0.18);
+  border-color: rgba(217, 83, 90, 0.45);
+  color: #D9535A;
+}}
+
 button.df-flat {{
   background: transparent;
+  background-image: none;
   border: 1px solid transparent;
-  border-radius: 7px;
-  color: #D4D4D8;
-  padding: 4px 6px;
-  min-width: 28px;
-  min-height: 28px;
+  border-radius: 999px;
+  color: {muted};
+  padding: 2px 7px;
+  min-width: 24px;
+  min-height: 24px;
+  font-size: 11px;
   box-shadow: none;
 }}
 button.df-flat:hover {{
-  background: rgba(255, 255, 255, 0.08);
-  color: #FFFFFF;
+  background: {tile2};
+  color: {text};
 }}
-button.df-flat.df-on {{
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.14);
-  color: #FFFFFF;
-}}
-button.df-flat.df-warn {{
-  background: rgba(245, 158, 11, 0.18);
-  border-color: rgba(245, 158, 11, 0.45);
-  color: #FBBF24;
-}}
-button.df-bolt {{
-  background: transparent;
-  border: none;
-  border-radius: 6px;
-  color: #71717A;
-  padding: 2px 6px;
-  min-width: 22px;
-  min-height: 22px;
-  box-shadow: none;
-}}
-button.df-bolt:hover {{ background: rgba(255, 255, 255, 0.08); color: #FDE68A; }}
-button.df-bolt.df-bolt-on {{ color: {accent}; }}
-
-button.df-profile-btn {{
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  color: #F4F4F5;
-  padding: 3px 8px;
-  min-height: 28px;
-  box-shadow: none;
-}}
-button.df-profile-btn:hover {{ background: rgba(255, 255, 255, 0.08); }}
-
-.df-profile-name {{ font-weight: 700; font-size: 13.5px; color: #F4F4F5; }}
-.df-muted {{ color: #A1A1AA; font-size: 12px; }}
-.df-readout-in {{ font-weight: 700; font-size: 15px; color: #F4F4F5; }}
-.df-readout-arrow {{ color: #71717A; font-size: 13px; }}
-.df-readout-out {{ font-weight: 700; font-size: 15px; color: {mode_color}; }}
-
-/* Right-side curved protocol rail */
-button.df-rail-btn {{
-  background: transparent;
-  border: none;
-  border-radius: 99px;
-  color: #B4B4BC;
-  padding: 2px 9px 2px 7px;
-  min-height: 24px;
-  font-size: 12px;
-  font-weight: 500;
-  box-shadow: none;
-}}
-button.df-rail-btn:hover {{
-  background: rgba(255, 255, 255, 0.08);
-  color: #F4F4F5;
-}}
-button.df-rail-btn.df-rail-active {{
-  background: alpha({mode_color}, 0.18);
-  color: {mode_color};
+button.df-flat.df-auto-on {{
+  background-color: rgba({mode_rgb}, 0.18);
+  border: 1px solid rgba({mode_rgb}, 0.50);
+  color: {mode_hex};
   font-weight: 700;
+  font-size: 10px;
 }}
 
-/* Hide physical shield pill */
-button.df-shield {{
-  background: #2C2C2F;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 7px;
-  color: #D4D4D8;
-  padding: 3px 10px;
-  min-height: 26px;
-  font-size: 12px;
+/* Zone 2: Symmetric 1fr : 1fr Bento Grid (Nothing OS 3.0) */
+.df-hero-card {{
+  background-color: {tile};
+  background-image: radial-gradient({dot_rgba} 1px, transparent 1px);
+  background-size: 11px 11px;
+  border-radius: 17px;
+  border: 1px solid {edge};
+  padding: 10px 11px 9px 11px;
+}}
+.df-hero-card:hover {{
+  border-color: rgba({mode_rgb}, 0.45);
+}}
+.df-hero-dev {{
+  font-family: monospace;
+  font-size: 9px;
   font-weight: 600;
+  letter-spacing: 1px;
+  color: {muted};
+}}
+.df-hero-eyebrow {{
+  font-family: monospace;
+  font-size: 8.5px;
+  color: {dim};
+}}
+.df-hero-code {{
+  font-family: monospace;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: {muted};
+}}
+
+button.df-pdot {{
+  background-color: {edge};
+  background-image: none;
+  border: none;
+  border-radius: 999px;
+  min-width: 6px;
+  min-height: 6px;
+  padding: 0;
+  margin: 0;
   box-shadow: none;
 }}
-button.df-shield:hover {{ background: #36363A; }}
-button.df-shield.df-shield-on {{
-  background: {accent};
-  border-color: {accent};
-  color: {accent_ink};
-  font-weight: 700;
-}}
-
-/* Hairline divider */
-separator.df-sep {{
-  background-color: rgba(255, 255, 255, 0.08);
-  min-height: 1px;
-  margin-top: 2px;
-  margin-bottom: 2px;
-}}
-
-/* Sliders (GTK4 Scale) */
-scale.df-scale trough {{
-  background-color: #3F3F46;
-  border-radius: 99px;
-  min-height: 4px;
-}}
-scale.df-scale highlight {{
-  background-color: {accent};
-  border-radius: 99px;
-  min-height: 4px;
-}}
-scale.df-scale slider {{
-  background-color: {accent};
-  border: 2px solid #202022;
-  border-radius: 99px;
+button.df-pdot.df-pdot-on {{
+  background-color: {mode_hex};
   min-width: 14px;
-  min-height: 14px;
-  box-shadow: 0 0 0 1px alpha({accent}, 0.55);
-}}
-scale.df-scale slider:hover {{
-  min-width: 16px;
-  min-height: 16px;
 }}
 
-/* Switches (GTK4 Switch) */
-switch.df-switch {{
+.df-btile, button.df-btile {{
+  background-color: {tile};
+  background-image: none;
+  border: 1px solid {edge};
+  border-radius: 17px;
+  color: {muted};
+  padding: 8px 10px;
+  box-shadow: none;
+}}
+.df-btile:hover, button.df-btile:hover {{
+  border-color: rgba({mode_rgb}, 0.42);
+}}
+.df-btile.df-btile-on, button.df-btile.df-btile-on {{
+  background-color: {tile2};
+  border-color: rgba({mode_rgb}, 0.54);
+  color: {text};
+}}
+.df-btile-head {{
+  font-family: monospace;
+  font-size: 9px;
+  letter-spacing: 0.7px;
+  color: {muted};
+}}
+.df-btile-label {{
+  font-size: 12px;
+  font-weight: 700;
+  color: {text};
+}}
+.df-btile:not(.df-btile-on) .df-btile-label {{
+  color: {muted};
+}}
+button.df-chev-circ {{
   background-color: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.30);
-  border-radius: 99px;
-  min-width: 38px;
-  min-height: 20px;
+  background-image: none;
+  border: 1px solid {edge};
+  border-radius: 999px;
+  color: {muted};
+  min-width: 19px;
+  min-height: 19px;
+  padding: 0;
+  font-size: 10px;
+  box-shadow: none;
+}}
+button.df-chev-circ:hover {{
+  background-color: {card};
+  color: {text};
+}}
+
+/* Zone 3: Framed Dual Dotted-Track Slider Card */
+.df-slider-card {{
+  background-color: {tile};
+  border: 1px solid {edge};
+  border-radius: 16px;
+  padding: 6px 10px;
+}}
+.df-sl-sep {{
+  background-color: {edge};
+  min-height: 1px;
+  opacity: 0.6;
+}}
+.df-slider-val {{
+  font-family: monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: {muted};
+}}
+
+scale.df-pill-scale, scale.df-scale {{
+  padding: 2px 0;
+}}
+scale.df-pill-scale trough, scale.df-scale trough {{
+  background-color: {edge};
+  background-image: none;
+  border-radius: 999px;
+  min-height: 3px;
+}}
+scale.df-pill-scale highlight, scale.df-scale highlight {{
+  background-color: {paper};
+  background-image: none;
+  border-radius: 999px;
+  min-height: 3px;
+}}
+scale.df-pill-scale slider, scale.df-scale slider {{
+  background-color: {paper};
+  background-image: none;
+  border: 2px solid {tile};
+  border-radius: 999px;
+  min-width: 13px;
+  min-height: 13px;
+  margin: -5px 0;
+  box-shadow: none;
+}}
+
+/* Zone 4: Option B — Teenage Engineering / Nothing 1×4 Hardware Squircle Keycaps + LED Pinhole */
+.df-keycap {{
+  background-color: {tile};
+  background-image: none;
+  border: 1px solid {edge};
+  border-radius: 15px;
+  color: {muted};
+  padding: 8px 9px 7px 9px;
+  min-height: 68px;
+  box-shadow: none;
+}}
+.df-keycap:hover {{
+  border-color: rgba({mode_rgb}, 0.45);
+  color: {text};
+}}
+.df-keycap.df-keycap-on {{
+  background-color: {tile2};
+  border-color: rgba({mode_rgb}, 0.58);
+  color: {text};
+}}
+.df-keycap-ic {{
+  font-size: 14px;
+  color: {muted};
+}}
+.df-keycap.df-keycap-on .df-keycap-ic {{
+  color: {mode_hex};
+}}
+.df-keycap-nav .df-keycap-ic {{
+  color: {text};
+}}
+.df-led-pin {{
+  background-color: {card};
+  border: 1px solid {edge};
+  border-radius: 999px;
+  min-width: 7px;
+  min-height: 7px;
+}}
+.df-keycap.df-keycap-on .df-led-pin {{
+  background-color: {mode_hex};
+  border-color: {mode_hex};
+}}
+.df-keycap-lbl {{
+  font-size: 11px;
+  font-weight: 700;
+  color: {text};
+}}
+.df-keycap:not(.df-keycap-on):not(.df-keycap-nav) .df-keycap-lbl {{
+  color: {muted};
+}}
+.df-keycap-sub {{
+  font-family: monospace;
+  font-size: 8.5px;
+  font-weight: 600;
+  color: {dim};
+}}
+.df-keycap.df-keycap-on .df-keycap-sub {{
+  color: {muted};
+}}
+
+/* Switches (GTK4 Switch — Nothing Matte Paper) */
+switch.df-switch {{
+  background-color: {card};
+  border: 1px solid {edge};
+  border-radius: 999px;
+  min-width: 36px;
+  min-height: 19px;
   padding: 2px;
 }}
 switch.df-switch:checked {{
-  background-color: {accent};
-  border-color: {accent};
+  background-color: {paper};
+  border-color: {paper};
 }}
 switch.df-switch slider {{
-  background-color: #D4D4D8;
-  border-radius: 99px;
-  min-width: 14px;
-  min-height: 14px;
+  background-color: {muted};
+  border-radius: 999px;
+  min-width: 13px;
+  min-height: 13px;
   box-shadow: none;
 }}
 switch.df-switch:checked slider {{
-  background-color: {accent_ink};
+  background-color: {ink};
 }}
 
-/* Toggle chip tile */
-.df-toggle-chip {{
-  background-color: {card_bg};
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 8px;
-  padding: 5px 10px;
-}}
-
-/* Entry pills */
-button.df-entry {{
-  background-color: {card_bg};
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
-  color: #F4F4F5;
-  padding: 6px 10px;
-  min-height: 34px;
-  font-size: 12.5px;
+/* Buttons in Subpages */
+button.df-btn {{
+  background-color: {tile};
+  background-image: none;
+  border: 1px solid {edge};
+  border-radius: 999px;
+  color: {text};
+  padding: 4px 10px;
+  min-height: 28px;
+  font-size: 11px;
   font-weight: 600;
   box-shadow: none;
 }}
-button.df-entry:hover {{
-  background-color: #323236;
-  border-color: rgba(255, 255, 255, 0.14);
-}}
-
-/* Action buttons in subpages */
-button.df-btn {{
-  background-color: #323236;
-  border: 1px solid rgba(255, 255, 255, 0.10);
-  border-radius: 8px;
-  color: #F4F4F5;
-  padding: 5px 10px;
-  min-height: 30px;
-  font-size: 12.5px;
-  font-weight: 500;
-  box-shadow: none;
-}}
-button.df-btn:hover {{ background-color: #3C3C42; }}
+button.df-btn:hover {{ background-color: {tile2}; }}
 button.df-btn.df-primary {{
-  background-color: {accent};
-  border-color: {accent};
-  color: {accent_ink};
+  background-color: {paper};
+  border-color: {paper};
+  color: {ink};
   font-weight: 700;
 }}
 button.df-btn.df-danger {{
-  border-color: rgba(239, 68, 68, 0.40);
-  color: #FCA5A5;
+  border-color: rgba(217, 83, 90, 0.45);
+  color: #D9535A;
 }}
-button.df-btn.df-danger:hover {{ background-color: rgba(239, 68, 68, 0.16); }}
 button.df-btn.df-active {{
-  background-color: alpha({accent}, 0.18);
-  border-color: {accent};
-  color: {accent};
+  background-color: {paper};
+  border-color: {paper};
+  color: {ink};
   font-weight: 700;
 }}
 
-/* Subpage Header & Underline Tabs */
+/* Subpage Header & Segmented Tabs */
 button.df-backbtn {{
-  background-color: {card_bg};
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 8px;
-  color: #F4F4F5;
-  min-width: 32px;
-  min-height: 32px;
-  padding: 0;
+  background-color: {tile};
+  background-image: none;
+  border: 1px solid {edge};
+  border-radius: 999px;
+  color: {text};
+  min-width: 58px;
+  min-height: 27px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 600;
   box-shadow: none;
 }}
 button.df-backbtn:hover {{
-  background-color: #35353A;
-  border-color: alpha({accent}, 0.55);
-  color: {accent};
+  background-color: {tile2};
 }}
-.df-subtitle-h1 {{ font-size: 15px; font-weight: 700; color: #F4F4F5; }}
-.df-subtitle-h2 {{ font-size: 11.5px; color: #A1A1AA; }}
+.df-subtitle-h1 {{ font-size: 13px; font-weight: 700; color: {text}; }}
+.df-subtitle-h2 {{ font-family: monospace; font-size: 9.5px; color: {muted}; }}
 
 .df-tabbar {{
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  padding-bottom: 0;
+  background-color: {tile};
+  border: 1px solid {edge};
+  border-radius: 999px;
+  padding: 3px;
 }}
 button.df-tab {{
   background: transparent;
-  border: none;
-  border-bottom: 2.5px solid transparent;
-  border-radius: 0;
-  color: #A1A1AA;
-  padding: 5px 4px 7px 4px;
-  margin-right: 10px;
-  min-height: 28px;
-  font-size: 13px;
-  font-weight: 500;
+  background-image: none;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: {muted};
+  padding: 4px 10px;
+  min-height: 24px;
+  font-size: 11px;
+  font-weight: 600;
   box-shadow: none;
 }}
-button.df-tab:hover {{ color: #F4F4F5; }}
+button.df-tab:hover {{ color: {text}; }}
 button.df-tab.df-tab-on {{
-  color: #FFFFFF;
+  background-color: {paper};
+  border-color: {paper};
+  color: {ink};
   font-weight: 700;
-  border-bottom: 2.5px solid {accent};
 }}
 
-/* Grouped settings cards */
+/* Grouped Tonal Cards in Subpages */
 .df-sec-label {{
-  font-size: 12px;
+  font-family: monospace;
+  font-size: 10px;
   font-weight: 600;
-  color: #A1A1AA;
-  margin-top: 4px;
-  margin-bottom: 2px;
+  color: {muted};
+  margin-top: 2px;
 }}
 .df-group {{
-  background-color: {card_bg};
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 10px;
-  padding: 10px 12px;
+  background-color: {tile};
+  border: 1px solid {edge};
+  border-radius: 14px;
+  padding: 9px 11px;
 }}
-.df-metric {{
-  background-color: #202022;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 8px;
-  padding: 7px 10px;
-}}
-.df-metric-val {{ color: {accent}; font-weight: 700; font-size: 14px; }}
+.df-val-accent {{ color: {mode_hex}; font-family: monospace; font-weight: 700; font-size: 11px; }}
 .df-codebox {{
-  background-color: #1A1A1C;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
-  color: #CED6E6;
+  background-color: {bg};
+  border: 1px solid {edge};
+  border-radius: 10px;
+  padding: 7px 9px;
   font-family: monospace;
-  font-size: 11px;
-  padding: 8px;
+  font-size: 10px;
+  color: {muted};
 }}
-.df-ok {{ color: #4ADE80; font-weight: 700; }}
-.df-warn-txt {{ color: #FBBF24; font-weight: 600; }}
-.df-val-accent {{ color: {accent}; font-weight: 700; font-size: 12.5px; }}
 
-/* Dark DropDown & Popover menus */
+/* Dropdowns & Popovers */
 dropdown.df-dropdown > button {{
-  background-color: #323236;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 8px;
-  color: #F4F4F5;
-  min-height: 30px;
-  padding: 2px 10px;
-  font-size: 12.5px;
+  background-color: {card};
+  background-image: none;
+  border: 1px solid {edge};
+  border-radius: 10px;
+  color: {text};
+  padding: 3px 9px;
+  min-height: 27px;
+  font-size: 11px;
   box-shadow: none;
 }}
-dropdown.df-dropdown > button:hover {{
-  background-color: #3A3A40;
-  border-color: rgba(255, 255, 255, 0.20);
-}}
+dropdown.df-dropdown > button:hover {{ background-color: {tile2}; }}
+
 popover.background > contents {{
-  background-color: #2B2B2F;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background-color: {card};
+  border: 1px solid {edge};
+  border-radius: 16px;
+  padding: 5px;
+  box-shadow: 0 16px 40px {shadow_rgba};
+  color: {text};
+}}
+popover.background button {{
+  background: transparent;
+  background-image: none;
+  border: none;
   border-radius: 10px;
-  color: #F4F4F5;
-  padding: 4px;
+  color: {text};
+  padding: 6px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  box-shadow: none;
 }}
-popover.background listview row {{
-  border-radius: 6px;
-  padding: 4px 8px;
-  color: #F4F4F5;
+popover.background button:hover {{
+  background: {tile};
 }}
-popover.background listview row:hover,
-popover.background listview row:selected {{
-  background-color: alpha({accent}, 0.22);
-  color: {accent};
+popover.background button.df-pop-active {{
+  background: {paper};
+  color: {ink};
+  font-weight: 700;
 }}
 
-/* Thin translucent scrollbars */
-scrollbar slider {{
-  background-color: rgba(255, 255, 255, 0.18);
-  border-radius: 99px;
-  min-width: 5px;
-  min-height: 24px;
+/* Nothing OS 3.0 Stick-Focused Radial HUD (464 × 288) */
+.df-rad-card {{
+  background-color: {card};
+  background-image: radial-gradient({dot_rgba} 0.9px, transparent 0.9px);
+  background-size: 12px 12px;
+  border-radius: 26px;
+  border: 1px solid {edge};
+  box-shadow: 0 24px 60px {shadow_rgba};
+  padding: 16px 20px;
 }}
-scrollbar slider:hover {{ background-color: rgba(255, 255, 255, 0.32); }}
-scrollbar trough {{ background-color: transparent; }}
+button.df-rad-r1 {{
+  background-color: {tile};
+  background-image: none;
+  border: 1px solid {edge};
+  border-radius: 999px;
+  color: {text};
+  padding: 4px 14px;
+  min-height: 28px;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: none;
+}}
+button.df-rad-r1:hover {{
+  background-color: {tile2};
+  border-color: rgba({mode_rgb}, 0.55);
+}}
+button.df-ps-btn {{
+  background-color: {tile};
+  background-image: none;
+  border: 1px solid {edge};
+  border-radius: 999px;
+  color: {text};
+  min-width: 42px;
+  min-height: 42px;
+  padding: 0;
+  font-size: 9.5px;
+  font-weight: 600;
+  box-shadow: none;
+}}
+button.df-ps-btn:hover {{
+  background-color: {tile2};
+}}
+button.df-ps-btn.df-ps-on {{
+  background-color: {tile2};
+  border-color: rgba({mode_rgb}, 0.65);
+  color: {mode_hex};
+}}
+scale.df-vscale trough {{
+  background-color: {edge};
+  background-image: none;
+  border-radius: 999px;
+  min-width: 3px;
+}}
+scale.df-vscale highlight {{
+  background-color: {paper};
+  background-image: none;
+  border-radius: 999px;
+  min-width: 3px;
+}}
+scale.df-vscale slider {{
+  background-color: {paper};
+  background-image: none;
+  border: 2px solid {card};
+  border-radius: 999px;
+  min-width: 13px;
+  min-height: 13px;
+  margin: 0 -5px;
+  box-shadow: none;
+}}
 "#
     )
 }
 
 pub fn apply_css(
     provider: &CssProvider,
-    accent_preset: &str,
+    light_theme: bool,
     surface_style: &str,
     ui_scale: &str,
-    mode_color: &str,
+    mode_rgb: &str,
+    mode_hex: &str,
+    led_hex: &str,
 ) {
-    let css = build_css(accent_preset, surface_style, ui_scale, mode_color);
+    let css = build_css(
+        light_theme,
+        surface_style,
+        ui_scale,
+        mode_rgb,
+        mode_hex,
+        led_hex,
+    );
     provider.load_from_data(&css);
 }

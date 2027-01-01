@@ -142,7 +142,7 @@ pub fn subpage_header(title: &str, subtitle: &str) -> (WindowHandle, Button, But
     let row = GtkBox::new(Orientation::Horizontal, 10);
     row.set_valign(Align::Center);
 
-    let back = Button::with_label("←");
+    let back = Button::with_label("‹ 返回");
     back.add_css_class("df-backbtn");
 
     let titles = GtkBox::new(Orientation::Vertical, 1);

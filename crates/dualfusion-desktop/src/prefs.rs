@@ -49,6 +49,8 @@ impl FlyoutAnchor {
 pub struct DesktopPrefs {
     #[serde(default = "default_anchor")]
     pub anchor: FlyoutAnchor,
+    #[serde(default)]
+    pub light_theme: bool,
 }
 
 fn default_anchor() -> FlyoutAnchor {
@@ -59,6 +61,7 @@ impl Default for DesktopPrefs {
     fn default() -> Self {
         Self {
             anchor: default_anchor(),
+            light_theme: false,
         }
     }
 }

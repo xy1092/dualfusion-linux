@@ -165,10 +165,12 @@ mod ffi {
     use super::LayerPlacement;
 
     const LAYER_TOP: c_int = 2;
+    const LAYER_OVERLAY: c_int = 3;
     const EDGE_LEFT: c_int = 0;
     const EDGE_RIGHT: c_int = 1;
     const EDGE_TOP: c_int = 2;
     const EDGE_BOTTOM: c_int = 3;
+    const KEYBOARD_NONE: c_int = 0;
     const KEYBOARD_ON_DEMAND: c_int = 2;
 
     unsafe extern "C" {
@@ -195,6 +197,32 @@ mod ffi {
                 gtk_layer_set_namespace(ptr, c"dualfusion-flyout".as_ptr());
                 gtk_layer_set_layer(ptr, LAYER_TOP);
                 gtk_layer_set_keyboard_mode(ptr, KEYBOARD_ON_DEMAND);
+            }
+        }
+        apply(window, p);
+        true
+    }
+
+    pub fn init_radial(window: &ApplicationWindow, p: LayerPlacement, interactive: bool) -> bool {
+        // SAFETY: queries Wayland zwlr_layer_shell_v1 availability on the GTK main thread.
+        if unsafe { gtk_layer_is_supported() } == 0 {
+            return false;
+        }
+        let ptr = window.as_ptr() as *mut c_void;
+        // SAFETY: ptr is a valid unrealized GtkApplicationWindow on the GTK main thread.
+        unsafe {
+            if gtk_layer_is_layer_window(ptr) == 0 {
+                gtk_layer_init_for_window(ptr);
+                gtk_layer_set_namespace(ptr, c"dualfusion-radial".as_ptr());
+                gtk_layer_set_layer(ptr, LAYER_OVERLAY);
+                gtk_layer_set_keyboard_mode(
+                    ptr,
+                    if interactive {
+                        KEYBOARD_ON_DEMAND
+                    } else {
+                        KEYBOARD_NONE
+                    },
+                );
             }
         }
         apply(window, p);
@@ -254,5 +282,35 @@ pub fn update_anchor(window: &ApplicationWindow, anchor: FlyoutAnchor) {
     #[cfg(not(all(target_os = "linux", has_gtk4_layer_shell)))]
     {
         let _ = (window, p);
+    }
+}
+
+pub fn init_radial_layer_shell(
+    window: &ApplicationWindow,
+    anchor_str: &str,
+    interactive: bool,
+) -> bool {
+    let anchor = FlyoutAnchor::parse(anchor_str).unwrap_or(FlyoutAnchor::Center);
+    let mut p = placement_for_anchor(anchor);
+    if p.left {
+        p.margin_left = 18;
+    }
+    if p.right {
+        p.margin_right = 18;
+    }
+    if p.top {
+        p.margin_top = 18;
+    }
+    if p.bottom {
+        p.margin_bottom = 18;
+    }
+    #[cfg(all(target_os = "linux", has_gtk4_layer_shell))]
+    {
+        ffi::init_radial(window, p, interactive)
+    }
+    #[cfg(not(all(target_os = "linux", has_gtk4_layer_shell)))]
+    {
+        let _ = (window, p, interactive);
+        false
     }
 }

@@ -3,48 +3,257 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use dualfusion_desktop::prefs;
 use gtk4::prelude::*;
 use gtk4::{
     Align, Box as GtkBox, Button, CssProvider, DrawingArea, EventControllerScroll,
-    EventControllerScrollFlags, GestureClick, Label, MenuButton, Orientation, Overlay, Popover,
-    Scale, Separator, Switch, WindowHandle, glib,
+    EventControllerScrollFlags, GestureClick, Grid, Label, MenuButton, Orientation, Popover, Scale,
+    WindowHandle, glib,
 };
 use serde_json::json;
 
-use crate::draw::{OrbState, build_dual_orb};
+use crate::draw::{
+    EmblemState, Led5State, build_led_5x7, build_led_mode_16, build_magnetic_emblem,
+};
 use crate::model::{ARC_MODES, AppData, call_rpc_async, mode_info};
 use crate::theme;
+
+#[derive(Clone, Copy, Debug)]
+struct KeycapSpec {
+    action: &'static str,
+    icon: &'static str,
+    label_zh: &'static str,
+    label_en: &'static str,
+    page: Option<&'static str>,
+    nav_only: bool,
+}
+
+fn keycaps_for_mode(mode: &str) -> [KeycapSpec; 4] {
+    match mode {
+        "direct" => [
+            KeycapSpec {
+                action: "trig",
+                icon: "↱",
+                label_zh: "扳机",
+                label_en: "Trigger",
+                page: Some("trig"),
+                nav_only: false,
+            },
+            KeycapSpec {
+                action: "a2h",
+                icon: "∿",
+                label_zh: "触觉",
+                label_en: "Haptics",
+                page: Some("a2h"),
+                nav_only: false,
+            },
+            KeycapSpec {
+                action: "gyro",
+                icon: "◎",
+                label_zh: "体感",
+                label_en: "Gyro",
+                page: Some("gyro"),
+                nav_only: false,
+            },
+            KeycapSpec {
+                action: "led",
+                icon: "☀",
+                label_zh: "灯条",
+                label_en: "LED",
+                page: Some("led"),
+                nav_only: false,
+            },
+        ],
+        "xbox360" => [
+            KeycapSpec {
+                action: "gyro",
+                icon: "◎",
+                label_zh: "体感",
+                label_en: "Gyro",
+                page: Some("gyro"),
+                nav_only: false,
+            },
+            KeycapSpec {
+                action: "trig",
+                icon: "↱",
+                label_zh: "扳机",
+                label_en: "Trigger",
+                page: Some("trig"),
+                nav_only: false,
+            },
+            KeycapSpec {
+                action: "a2h",
+                icon: "∿",
+                label_zh: "触觉",
+                label_en: "Haptics",
+                page: Some("a2h"),
+                nav_only: false,
+            },
+            KeycapSpec {
+                action: "map",
+                icon: "⊞",
+                label_zh: "映射",
+                label_en: "Map",
+                page: Some("map"),
+                nav_only: true,
+            },
+        ],
+        "keyboard" => [
+            KeycapSpec {
+                action: "touch",
+                icon: "▢",
+                label_zh: "触控",
+                label_en: "Touch",
+                page: Some("touch"),
+                nav_only: false,
+            },
+            KeycapSpec {
+                action: "gyro",
+                icon: "◎",
+                label_zh: "陀螺",
+                label_en: "Gyro",
+                page: Some("gyro"),
+                nav_only: false,
+            },
+            KeycapSpec {
+                action: "map",
+                icon: "⊞",
+                label_zh: "映射",
+                label_en: "Map",
+                page: Some("map"),
+                nav_only: true,
+            },
+            KeycapSpec {
+                action: "paused",
+                icon: "⏸",
+                label_zh: "暂停",
+                label_en: "Pause",
+                page: None,
+                nav_only: false,
+            },
+        ],
+        "ds4" => [
+            KeycapSpec {
+                action: "touch",
+                icon: "▢",
+                label_zh: "触控",
+                label_en: "Touch",
+                page: Some("touch"),
+                nav_only: false,
+            },
+            KeycapSpec {
+                action: "gyro",
+                icon: "◎",
+                label_zh: "体感",
+                label_en: "Gyro",
+                page: Some("gyro"),
+                nav_only: false,
+            },
+            KeycapSpec {
+                action: "a2h",
+                icon: "∿",
+                label_zh: "触觉",
+                label_en: "Haptics",
+                page: Some("a2h"),
+                nav_only: false,
+            },
+            KeycapSpec {
+                action: "map",
+                icon: "⊞",
+                label_zh: "映射",
+                label_en: "Map",
+                page: Some("map"),
+                nav_only: true,
+            },
+        ],
+        _ => [
+            KeycapSpec {
+                action: "trig",
+                icon: "↱",
+                label_zh: "扳机",
+                label_en: "Trigger",
+                page: Some("trig"),
+                nav_only: false,
+            },
+            KeycapSpec {
+                action: "a2h",
+                icon: "∿",
+                label_zh: "触觉",
+                label_en: "Haptics",
+                page: Some("a2h"),
+                nav_only: false,
+            },
+            KeycapSpec {
+                action: "touch",
+                icon: "▢",
+                label_zh: "触控",
+                label_en: "Touch",
+                page: Some("touch"),
+                nav_only: false,
+            },
+            KeycapSpec {
+                action: "map",
+                icon: "⊞",
+                label_zh: "映射",
+                label_en: "Map",
+                page: Some("map"),
+                nav_only: true,
+            },
+        ],
+    }
+}
+
+#[derive(Clone)]
+struct KeycapWidgets {
+    frame: GtkBox,
+    icon_lbl: Label,
+    title_lbl: Label,
+    sub_lbl: Label,
+    spec: Rc<RefCell<KeycapSpec>>,
+}
 
 #[derive(Clone)]
 pub struct PrimaryView {
     pub root: GtkBox,
-    orb_state: Rc<RefCell<OrbState>>,
-    orb_area: DrawingArea,
+    emblem_state: Rc<RefCell<EmblemState>>,
+    emblem_area: DrawingArea,
+    mode_led_area: DrawingArea,
     profile_lbl: Label,
-    profile_dot: Label,
     profile_list_box: GtkBox,
     profile_popover: Popover,
-    pause_btn: Button,
-    rail_btns: Vec<(&'static str, Button)>,
-    readout_in: Label,
-    readout_out: Label,
-    tele_lbl: Label,
-    bolt_btn: Button,
-    shield_btn: Button,
+    batt_lbl: Label,
+    led_txt_lbl: Label,
+    mode_popover: Popover,
+    mode_pop_btns: Vec<(&'static str, Button)>,
+    hero_dev_lbl: Label,
+    hero_eyebrow_lbl: Label,
+    hero_code_lbl: Label,
+    proto_dots: Vec<(&'static str, Button)>,
+    // Universal Bento Tiles
+    tile_top: Button,
+    tile_top_head: Label,
+    tile_top_dot: Label,
+    tile_top_lbl: Label,
+    tile_top_led_st: Rc<RefCell<Led5State>>,
+    tile_top_led: DrawingArea,
+    tile_bot: GtkBox,
+    tile_bot_head: Label,
+    tile_bot_lbl: Label,
+    tile_bot_led_st: Rc<RefCell<Led5State>>,
+    tile_bot_led: DrawingArea,
+    // Sliders
     rumble_scale: Scale,
     rumble_val: Label,
     speaker_scale: Scale,
     speaker_val: Button,
-    mute_btn: Button,
-    touch_sw: Switch,
-    a2h_sw: Switch,
-    sync_lbl: Label,
-    sync_ok: Label,
+    // Option B 1×4 Hardware Squircle Keycaps
+    keycaps: Vec<KeycapWidgets>,
     // Optimistic convergence state
     opt_mode: Rc<RefCell<Option<String>>>,
     opt_mode_armed: Rc<Cell<bool>>,
     opt_mode_seq: Rc<Cell<u64>>,
     opt_hide: Rc<RefCell<Option<bool>>>,
+    prev_online: Rc<Cell<bool>>,
     syncing_widgets: Rc<Cell<bool>>,
     css_provider: CssProvider,
     last_data: Rc<RefCell<AppData>>,
@@ -54,913 +263,1118 @@ impl PrimaryView {
     pub fn build(
         socket: PathBuf,
         css_provider: CssProvider,
-        on_open_page: Rc<dyn Fn(&str)>,
+        on_open_page: Rc<dyn Fn(&'static str)>,
         on_refresh: Rc<dyn Fn()>,
-        on_close: Rc<dyn Fn()>,
-        on_quit: Rc<dyn Fn()>,
+        _on_close: Rc<dyn Fn()>,
+        _on_quit: Rc<dyn Fn()>,
     ) -> Self {
-        let root = GtkBox::new(Orientation::Vertical, 6);
+        let root = GtkBox::new(Orientation::Vertical, 10);
         root.add_css_class("df-shell");
         root.set_hexpand(true);
         root.set_vexpand(true);
 
-        let last_data = Rc::new(RefCell::new(AppData::default()));
+        let last_data: Rc<RefCell<AppData>> = Rc::new(RefCell::new(AppData::default()));
+        let emblem_state = Rc::new(RefCell::new(EmblemState {
+            light_theme: prefs::load_prefs().light_theme,
+            ..Default::default()
+        }));
         let opt_mode: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
         let opt_mode_armed = Rc::new(Cell::new(false));
         let opt_mode_seq = Rc::new(Cell::new(0u64));
         let opt_hide: Rc<RefCell<Option<bool>>> = Rc::new(RefCell::new(None));
+        let prev_online = Rc::new(Cell::new(false));
         let syncing_widgets = Rc::new(Cell::new(false));
 
-        // 1. Frameless draggable header (WindowHandle)
-        let head_handle = WindowHandle::new();
-        let head = GtkBox::new(Orientation::Horizontal, 6);
-        head.set_valign(Align::Center);
+        // ============================================================
+        // Zone 1: Symmetric Top Header (30px)
+        // [ ● 全局默认 ▾ ]          [ 🔋 94% · USB ] [ ● 灯条 ] [ ⚙ ]
+        // ============================================================
+        let top_handle = WindowHandle::new();
+        let topbar = GtkBox::new(Orientation::Horizontal, 6);
+        topbar.set_valign(Align::Center);
 
         let profile_popover = Popover::new();
         let profile_list_box = GtkBox::new(Orientation::Vertical, 2);
         profile_list_box.set_size_request(164, -1);
         profile_popover.set_child(Some(&profile_list_box));
 
-        let profile_btn_box = GtkBox::new(Orientation::Horizontal, 6);
-        let profile_dot = Label::new(Some("●"));
+        let profile_btn = MenuButton::new();
+        profile_btn.add_css_class("df-pill-btn");
+        profile_btn.set_popover(Some(&profile_popover));
+        let pb_row = GtkBox::new(Orientation::Horizontal, 5);
+        let p_dot = Label::new(Some("●"));
+        p_dot.add_css_class("df-sig-dot");
         let profile_lbl = Label::new(Some("全局默认"));
         profile_lbl.add_css_class("df-profile-name");
-        let auto_lbl = Label::new(Some("自动 ▾"));
-        auto_lbl.add_css_class("df-muted");
-        profile_btn_box.append(&profile_dot);
-        profile_btn_box.append(&profile_lbl);
-        profile_btn_box.append(&auto_lbl);
-
-        let profile_menu_btn = MenuButton::new();
-        profile_menu_btn.set_child(Some(&profile_btn_box));
-        profile_menu_btn.set_popover(Some(&profile_popover));
-        profile_menu_btn.add_css_class("df-profile-btn");
-        head.append(&profile_menu_btn);
+        profile_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        profile_lbl.set_max_width_chars(8);
+        let p_chev = Label::new(Some("▾"));
+        p_chev.add_css_class("df-muted");
+        pb_row.append(&p_dot);
+        pb_row.append(&profile_lbl);
+        pb_row.append(&p_chev);
+        profile_btn.set_child(Some(&pb_row));
 
         let spacer = GtkBox::new(Orientation::Horizontal, 0);
         spacer.set_hexpand(true);
-        head.append(&spacer);
 
-        let pause_btn = Button::with_label("⏸");
-        pause_btn.set_tooltip_text(Some("暂停 / 恢复输出"));
-        pause_btn.add_css_class("df-flat");
-        let close_btn = Button::with_label("✕");
-        close_btn.set_tooltip_text(Some("收到托盘 (Esc)"));
-        close_btn.add_css_class("df-flat");
-        head.append(&pause_btn);
-        head.append(&close_btn);
-        head_handle.set_child(Some(&head));
-        root.append(&head_handle);
-
+        let batt_btn = Button::new();
+        batt_btn.add_css_class("df-batt-chip");
+        batt_btn.set_tooltip_text(Some("电量与硬件自检"));
+        let batt_lbl = Label::new(Some("-- · OFF"));
+        batt_btn.set_child(Some(&batt_lbl));
         {
-            let on_close = on_close.clone();
-            close_btn.connect_clicked(move |_| on_close());
+            let open = on_open_page.clone();
+            batt_btn.connect_clicked(move |_| open("test"));
         }
 
-        // 2. Hero: Centered Cairo Living Dual-Orb + Right-Side Curved 5-Mode Protocol Rail
-        let orb_state = Rc::new(RefCell::new(OrbState::default()));
-        let orb_area = build_dual_orb(orb_state.clone());
-        orb_area.set_halign(Align::Center);
-        orb_area.set_valign(Align::Center);
-        orb_area.set_tooltip_text(Some("点击或滚动滚轮切换输出模式"));
+        let led_btn = Button::new();
+        led_btn.add_css_class("df-led-pill");
+        led_btn.set_tooltip_text(Some("灯条色彩与亮度"));
+        let led_row = GtkBox::new(Orientation::Horizontal, 5);
+        let led_dot = Label::new(Some("●"));
+        led_dot.add_css_class("df-led-dot");
+        let led_txt_lbl = Label::new(Some("灯条"));
+        led_row.append(&led_dot);
+        led_row.append(&led_txt_lbl);
+        led_btn.set_child(Some(&led_row));
+        {
+            let open = on_open_page.clone();
+            led_btn.connect_clicked(move |_| open("led"));
+        }
 
-        let rail_box = GtkBox::new(Orientation::Vertical, 2);
-        rail_box.set_halign(Align::End);
-        rail_box.set_valign(Align::Center);
-        let mut rail_btns = Vec::new();
+        let set_btn = Button::with_label("⚙");
+        set_btn.add_css_class("df-icbtn");
+        set_btn.set_tooltip_text(Some("软件设置与轮盘"));
+        {
+            let open = on_open_page.clone();
+            set_btn.connect_clicked(move |_| open("settings"));
+        }
+
+        topbar.append(&profile_btn);
+        topbar.append(&spacer);
+        topbar.append(&batt_btn);
+        topbar.append(&led_btn);
+        topbar.append(&set_btn);
+        top_handle.set_child(Some(&topbar));
+        root.append(&top_handle);
+
+        // ============================================================
+        // Zone 2: Symmetric 1fr : 1fr Bento Grid (138px)
+        // Left Hero (Dotted, 24-tick Emblem #5, 5 dots, 16px LED Mode)
+        // Right Stack (隐藏实体 ON / 手柄静麦 LIVE  +  高频轮询 1KHZ ›)
+        // ============================================================
+        let bento = Grid::new();
+        bento.set_column_spacing(8);
+        bento.set_row_spacing(8);
+        bento.set_column_homogeneous(true);
+        bento.set_row_homogeneous(true);
+        bento.set_size_request(-1, 138);
+
+        let hero = GtkBox::new(Orientation::Vertical, 0);
+        hero.add_css_class("df-hero-card");
+        hero.set_hexpand(true);
+        hero.set_vexpand(true);
+        hero.set_tooltip_text(Some("点击切换模式 · 滚轮快速步进"));
+
+        let mode_popover = Popover::new();
+        mode_popover.set_parent(&hero);
+        let mode_list = GtkBox::new(Orientation::Vertical, 2);
+        mode_list.set_size_request(196, -1);
+        let mut mode_pop_btns = Vec::new();
         for m in ARC_MODES {
             let b = Button::new();
-            let row = GtkBox::new(Orientation::Horizontal, 6);
-            let dot = Label::new(Some(if m.key == "direct" { "◎" } else { "●" }));
-            dot.set_markup(&format!(
-                "<span foreground=\"{}\">{}</span>",
-                m.color_hex,
-                if m.key == "direct" { "◎" } else { "●" }
-            ));
-            let txt = Label::new(Some(m.short_zh));
-            row.append(&dot);
-            row.append(&txt);
-            b.set_child(Some(&row));
-            b.set_margin_start(m.arc_indent);
-            b.set_halign(Align::Start);
-            b.add_css_class("df-rail-btn");
-            rail_box.append(&b);
-            rail_btns.push((m.key, b));
+            let r = GtkBox::new(Orientation::Horizontal, 8);
+            let l = Label::new(Some(m.zh));
+            l.set_halign(Align::Start);
+            l.set_hexpand(true);
+            let c = Label::new(Some(m.code));
+            c.add_css_class("df-muted");
+            r.append(&l);
+            r.append(&c);
+            b.set_child(Some(&r));
+            mode_list.append(&b);
+            mode_pop_btns.push((m.key, b));
         }
+        mode_popover.set_child(Some(&mode_list));
 
-        let hero_overlay = Overlay::new();
-        hero_overlay.set_child(Some(&orb_area));
-        hero_overlay.add_overlay(&rail_box);
-        hero_overlay.set_size_request(-1, 144);
-        root.append(&hero_overlay);
+        let hero_top = GtkBox::new(Orientation::Horizontal, 6);
+        hero_top.set_valign(Align::Start);
+        let emblem_area = build_magnetic_emblem(emblem_state.clone(), 44);
+        let hero_meta = GtkBox::new(Orientation::Vertical, 7);
+        hero_meta.set_hexpand(true);
+        hero_meta.set_halign(Align::End);
+        hero_meta.set_valign(Align::Start);
+        let hero_dev_lbl = Label::new(Some("DUALSENSE"));
+        hero_dev_lbl.add_css_class("df-hero-dev");
+        hero_dev_lbl.set_halign(Align::End);
+        let dots_row = GtkBox::new(Orientation::Horizontal, 4);
+        dots_row.set_halign(Align::End);
+        let mut proto_dots = Vec::new();
+        for m in ARC_MODES {
+            let d = Button::new();
+            d.add_css_class("df-pdot");
+            d.set_tooltip_text(Some(m.zh));
+            dots_row.append(&d);
+            proto_dots.push((m.key, d));
+        }
+        hero_meta.append(&hero_dev_lbl);
+        hero_meta.append(&dots_row);
+        hero_top.append(&emblem_area);
+        hero_top.append(&hero_meta);
 
-        // 3. Mode Readout: DualSense → 原生直连 / Xbox 360
-        let readout = GtkBox::new(Orientation::Horizontal, 7);
-        readout.set_halign(Align::Center);
-        let readout_in = Label::new(Some("DualSense"));
-        readout_in.add_css_class("df-readout-in");
-        let readout_arrow = Label::new(Some("→"));
-        readout_arrow.add_css_class("df-readout-arrow");
-        let readout_out = Label::new(Some("原生直连"));
-        readout_out.add_css_class("df-readout-out");
-        readout.append(&readout_in);
-        readout.append(&readout_arrow);
-        readout.append(&readout_out);
-        root.append(&readout);
+        let hero_vsp = GtkBox::new(Orientation::Vertical, 0);
+        hero_vsp.set_vexpand(true);
 
-        // 4. Telemetry Strip: ● USB · 1000 Hz ⚡ + 🛡 隐藏实体手柄
-        let tele_row = GtkBox::new(Orientation::Horizontal, 6);
-        tele_row.set_valign(Align::Center);
-        let tele_lbl = Label::new(Some("● 等待连接"));
-        tele_lbl.add_css_class("df-muted");
-        let bolt_btn = Button::with_label("⚡");
-        bolt_btn.set_tooltip_text(Some("点击切换 USB 1000Hz 超频"));
-        bolt_btn.add_css_class("df-bolt");
-        let tele_spacer = GtkBox::new(Orientation::Horizontal, 0);
-        tele_spacer.set_hexpand(true);
-        let shield_btn = Button::with_label("🛡 隐藏实体手柄");
-        shield_btn.set_tooltip_text(Some("隐藏物理手柄以防游戏双输入"));
-        shield_btn.add_css_class("df-shield");
-        tele_row.append(&tele_lbl);
-        tele_row.append(&bolt_btn);
-        tele_row.append(&tele_spacer);
-        tele_row.append(&shield_btn);
-        root.append(&tele_row);
+        let hero_bot = GtkBox::new(Orientation::Vertical, 3);
+        let hero_eyebrow_lbl = Label::new(Some("MODE · 滚轮/点击"));
+        hero_eyebrow_lbl.add_css_class("df-hero-eyebrow");
+        hero_eyebrow_lbl.set_halign(Align::Start);
+        let mode_line = GtkBox::new(Orientation::Horizontal, 4);
+        mode_line.set_valign(Align::Center);
+        let mode_sig_dot = Label::new(Some("●"));
+        mode_sig_dot.add_css_class("df-sig-dot");
+        let mode_led_area = build_led_mode_16(emblem_state.clone(), 1.06);
+        let ml_sp = GtkBox::new(Orientation::Horizontal, 0);
+        ml_sp.set_hexpand(true);
+        let hero_code_lbl = Label::new(Some("DS5 ▾"));
+        hero_code_lbl.add_css_class("df-hero-code");
+        mode_line.append(&mode_sig_dot);
+        mode_line.append(&mode_led_area);
+        mode_line.append(&ml_sp);
+        mode_line.append(&hero_code_lbl);
+        hero_bot.append(&hero_eyebrow_lbl);
+        hero_bot.append(&mode_line);
 
-        let sep1 = Separator::new(Orientation::Horizontal);
-        sep1.add_css_class("df-sep");
-        root.append(&sep1);
+        hero.append(&hero_top);
+        hero.append(&hero_vsp);
+        hero.append(&hero_bot);
+        bento.attach(&hero, 0, 0, 1, 2);
 
-        // 5. Unified Controls Section (always visible in Direct & Virtual modes!)
-        let controls = GtkBox::new(Orientation::Vertical, 8);
-        controls.set_vexpand(true);
-        controls.set_valign(Align::Center);
+        // Top-Right Universal Tile (Hide Physical / Mic Mute in Direct)
+        let tile_top = Button::new();
+        tile_top.add_css_class("df-btile");
+        tile_top.set_hexpand(true);
+        tile_top.set_vexpand(true);
+        let tt_col = GtkBox::new(Orientation::Vertical, 4);
+        tt_col.set_vexpand(true);
+        let tt_head_row = GtkBox::new(Orientation::Horizontal, 4);
+        let tile_top_head = Label::new(Some("HIDE"));
+        tile_top_head.add_css_class("df-btile-head");
+        tile_top_head.set_halign(Align::Start);
+        tile_top_head.set_hexpand(true);
+        let tile_top_dot = Label::new(Some("●"));
+        tile_top_dot.add_css_class("df-sig-dot");
+        tt_head_row.append(&tile_top_head);
+        tt_head_row.append(&tile_top_dot);
+        let tt_sp = GtkBox::new(Orientation::Vertical, 0);
+        tt_sp.set_vexpand(true);
+        let tt_main = GtkBox::new(Orientation::Horizontal, 6);
+        tt_main.set_valign(Align::Center);
+        let tile_top_lbl = Label::new(Some("隐藏实体"));
+        tile_top_lbl.add_css_class("df-btile-label");
+        tile_top_lbl.set_halign(Align::Start);
+        tile_top_lbl.set_hexpand(true);
+        let tile_top_led_st = Rc::new(RefCell::new(Led5State {
+            text: "OFF".into(),
+            tinted: false,
+            rgb: (0.557, 0.663, 0.941),
+            light_theme: prefs::load_prefs().light_theme,
+        }));
+        let tile_top_led = build_led_5x7(tile_top_led_st.clone(), 1.9, 4);
+        tt_main.append(&tile_top_lbl);
+        tt_main.append(&tile_top_led);
+        tt_col.append(&tt_head_row);
+        tt_col.append(&tt_sp);
+        tt_col.append(&tt_main);
+        tile_top.set_child(Some(&tt_col));
+        bento.attach(&tile_top, 1, 0, 1, 1);
 
-        // Rumble row
-        let rumble_row = GtkBox::new(Orientation::Horizontal, 8);
-        rumble_row.set_valign(Align::Center);
-        let r_lbl = Label::new(Some("震动"));
+        // Bottom-Right Universal Tile (1000Hz Polling + › to diagnostics/test)
+        let tile_bot = GtkBox::new(Orientation::Vertical, 4);
+        tile_bot.add_css_class("df-btile");
+        tile_bot.set_hexpand(true);
+        tile_bot.set_vexpand(true);
+        let tb_head_row = GtkBox::new(Orientation::Horizontal, 4);
+        let tile_bot_head = Label::new(Some("⚡ POLL"));
+        tile_bot_head.add_css_class("df-btile-head");
+        tile_bot_head.set_halign(Align::Start);
+        tile_bot_head.set_hexpand(true);
+        let tb_chev = Button::with_label("›");
+        tb_chev.add_css_class("df-chev-circ");
+        tb_chev.set_tooltip_text(Some("打开 1000Hz 与硬件自检"));
+        {
+            let open = on_open_page.clone();
+            tb_chev.connect_clicked(move |_| open("test"));
+        }
+        tb_head_row.append(&tile_bot_head);
+        tb_head_row.append(&tb_chev);
+        let tb_sp = GtkBox::new(Orientation::Vertical, 0);
+        tb_sp.set_vexpand(true);
+        let tb_main = GtkBox::new(Orientation::Horizontal, 6);
+        tb_main.set_valign(Align::Center);
+        let tile_bot_lbl = Label::new(Some("高频轮询"));
+        tile_bot_lbl.add_css_class("df-btile-label");
+        tile_bot_lbl.set_halign(Align::Start);
+        tile_bot_lbl.set_hexpand(true);
+        let tile_bot_led_st = Rc::new(RefCell::new(Led5State {
+            text: "----".into(),
+            tinted: false,
+            rgb: (0.557, 0.663, 0.941),
+            light_theme: prefs::load_prefs().light_theme,
+        }));
+        let tile_bot_led = build_led_5x7(tile_bot_led_st.clone(), 1.85, 4);
+        tb_main.append(&tile_bot_lbl);
+        tb_main.append(&tile_bot_led);
+        tile_bot.append(&tb_head_row);
+        tile_bot.append(&tb_sp);
+        tile_bot.append(&tb_main);
+        bento.attach(&tile_bot, 1, 1, 1, 1);
+
+        root.append(&bento);
+
+        // ============================================================
+        // Zone 3: Framed Dual-Slider Card (68px)
+        // ============================================================
+        let slider_card = GtkBox::new(Orientation::Vertical, 4);
+        slider_card.add_css_class("df-slider-card");
+
+        let r_row = GtkBox::new(Orientation::Horizontal, 6);
+        r_row.set_valign(Align::Center);
+        let r_ic = Button::with_label("∿");
+        r_ic.add_css_class("df-flat");
+        r_ic.set_tooltip_text(Some("静音 / 恢复震动"));
         let rumble_scale = crate::ui::make_linear_scale(0.0, 100.0, 5.0, 100.0);
+        rumble_scale.add_css_class("df-pill-scale");
         let rumble_val = Label::new(Some("100%"));
+        rumble_val.add_css_class("df-slider-val");
         rumble_val.set_width_chars(4);
         rumble_val.set_xalign(1.0);
-        let pulse_btn = Button::with_label("∿");
-        pulse_btn.set_tooltip_text(Some("触觉脉冲测试"));
-        pulse_btn.add_css_class("df-flat");
-        rumble_row.append(&r_lbl);
-        rumble_row.append(&rumble_scale);
-        rumble_row.append(&rumble_val);
-        rumble_row.append(&pulse_btn);
-        controls.append(&rumble_row);
+        r_row.append(&r_ic);
+        r_row.append(&rumble_scale);
+        r_row.append(&rumble_val);
 
-        // Speaker volume row
-        let spk_row = GtkBox::new(Orientation::Horizontal, 6);
-        spk_row.set_valign(Align::Center);
-        let s_lbl = Label::new(Some("音量"));
+        let sl_sep = GtkBox::new(Orientation::Horizontal, 0);
+        sl_sep.add_css_class("df-sl-sep");
+
+        let s_row = GtkBox::new(Orientation::Horizontal, 6);
+        s_row.set_valign(Align::Center);
+        let s_ic = Button::with_label("♪");
+        s_ic.add_css_class("df-flat");
+        s_ic.set_tooltip_text(Some("扬声器试音"));
         let speaker_scale = crate::ui::make_linear_scale(0.0, 100.0, 5.0, 50.0);
-        let speaker_val = Button::with_label("跟随");
-        speaker_val.set_tooltip_text(Some("点击切换跟随系统音量"));
+        speaker_scale.add_css_class("df-pill-scale");
+        let speaker_val = Button::with_label("自动");
         speaker_val.add_css_class("df-flat");
-        let mute_btn = Button::with_label("🎙");
-        mute_btn.set_tooltip_text(Some("静音手柄麦克风"));
-        mute_btn.add_css_class("df-flat");
-        let chime_btn = Button::with_label("🔊");
-        chime_btn.set_tooltip_text(Some("扬声器测试音"));
-        chime_btn.add_css_class("df-flat");
-        spk_row.append(&s_lbl);
-        spk_row.append(&speaker_scale);
-        spk_row.append(&speaker_val);
-        spk_row.append(&mute_btn);
-        spk_row.append(&chime_btn);
-        controls.append(&spk_row);
+        speaker_val.set_tooltip_text(Some("点击切换自动跟随系统音量"));
+        s_row.append(&s_ic);
+        s_row.append(&speaker_scale);
+        s_row.append(&speaker_val);
 
-        // Side-by-side Touchpad Mouse + A2H Haptics toggle chips
-        let toggle_grid = GtkBox::new(Orientation::Horizontal, 8);
-        toggle_grid.set_homogeneous(true);
+        slider_card.append(&r_row);
+        slider_card.append(&sl_sep);
+        slider_card.append(&s_row);
+        root.append(&slider_card);
 
-        let touch_chip = GtkBox::new(Orientation::Horizontal, 6);
-        touch_chip.add_css_class("df-toggle-chip");
-        let touch_lbl = Label::new(Some("触控板鼠标"));
-        touch_lbl.set_hexpand(true);
-        touch_lbl.set_halign(Align::Start);
-        let touch_sw = Switch::new();
-        touch_sw.add_css_class("df-switch");
-        touch_sw.set_valign(Align::Center);
-        touch_chip.append(&touch_lbl);
-        touch_chip.append(&touch_sw);
+        // ============================================================
+        // Zone 4: Option B — Teenage Engineering / Nothing 1×4 Hardware Squircle Keycaps + LED Pinhole
+        // ============================================================
+        let key_grid = Grid::new();
+        key_grid.set_column_spacing(7);
+        key_grid.set_column_homogeneous(true);
+        let init_specs = keycaps_for_mode("virtual_ds5");
+        let mut keycaps = Vec::with_capacity(4);
+        for (i, sp) in init_specs.into_iter().enumerate() {
+            let frame = GtkBox::new(Orientation::Vertical, 0);
+            frame.add_css_class("df-keycap");
+            frame.set_hexpand(true);
 
-        let a2h_chip = GtkBox::new(Orientation::Horizontal, 6);
-        a2h_chip.add_css_class("df-toggle-chip");
-        let a2h_lbl = Label::new(Some("A2H 触觉"));
-        a2h_lbl.set_hexpand(true);
-        a2h_lbl.set_halign(Align::Start);
-        let a2h_sw = Switch::new();
-        a2h_sw.add_css_class("df-switch");
-        a2h_sw.set_valign(Align::Center);
-        a2h_chip.append(&a2h_lbl);
-        a2h_chip.append(&a2h_sw);
+            let top = GtkBox::new(Orientation::Horizontal, 4);
+            top.set_valign(Align::Center);
+            let icon_lbl = Label::new(Some(sp.icon));
+            icon_lbl.add_css_class("df-keycap-ic");
+            let ksp = GtkBox::new(Orientation::Horizontal, 0);
+            ksp.set_hexpand(true);
+            let led_pin = GtkBox::new(Orientation::Horizontal, 0);
+            led_pin.add_css_class("df-led-pin");
+            led_pin.set_valign(Align::Center);
+            top.append(&icon_lbl);
+            top.append(&ksp);
+            top.append(&led_pin);
 
-        toggle_grid.append(&touch_chip);
-        toggle_grid.append(&a2h_chip);
-        controls.append(&toggle_grid);
-        root.append(&controls);
+            let mid_sp = GtkBox::new(Orientation::Vertical, 0);
+            mid_sp.set_vexpand(true);
 
-        // 6. Two Action Entry Pills (always visible!)
-        let entries = GtkBox::new(Orientation::Horizontal, 8);
-        entries.set_homogeneous(true);
-        let btn_controls = Button::with_label("⌨ 按键与摇杆配置  ›");
-        btn_controls.add_css_class("df-entry");
-        let btn_feel = Button::with_label("🎚 高级手感  ›");
-        btn_feel.add_css_class("df-entry");
-        entries.append(&btn_controls);
-        entries.append(&btn_feel);
-        root.append(&entries);
+            let bot = GtkBox::new(Orientation::Vertical, 2);
+            let title_lbl = Label::new(Some(sp.label_zh));
+            title_lbl.add_css_class("df-keycap-lbl");
+            title_lbl.set_halign(Align::Start);
+            let sub_lbl = Label::new(Some("OFF"));
+            sub_lbl.add_css_class("df-keycap-sub");
+            sub_lbl.set_halign(Align::Start);
+            bot.append(&title_lbl);
+            bot.append(&sub_lbl);
 
-        let sep2 = Separator::new(Orientation::Horizontal);
-        sep2.add_css_class("df-sep");
-        root.append(&sep2);
+            frame.append(&top);
+            frame.append(&mid_sp);
+            frame.append(&bot);
+            key_grid.attach(&frame, i as i32, 0, 1, 1);
 
-        // 7. Consolidated Footer Bar
-        let foot = GtkBox::new(Orientation::Horizontal, 4);
-        foot.set_valign(Align::Center);
-        let sync_ok = Label::new(Some("✓"));
-        sync_ok.add_css_class("df-ok");
-        let sync_lbl = Label::new(Some("正在连接…"));
-        sync_lbl.add_css_class("df-muted");
-        sync_lbl.set_hexpand(true);
-        sync_lbl.set_halign(Align::Start);
-        sync_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+            let spec_cell = Rc::new(RefCell::new(sp));
+            // Left click on bottom labels -> open dedicated 1-to-1 subpage;
+            // Left click on top/card -> toggle feature (or open page if nav_only);
+            // Right click anywhere on keycap -> open dedicated 1-to-1 subpage!
+            {
+                let sc = spec_cell.clone();
+                let open = on_open_page.clone();
+                let sock = socket.clone();
+                let ld = last_data.clone();
+                let r = on_refresh.clone();
+                let bot_click = GestureClick::new();
+                bot_click.connect_released(move |g, _, _, _| {
+                    g.set_state(gtk4::EventSequenceState::Claimed);
+                    let cur = *sc.borrow();
+                    if let Some(p) = cur.page {
+                        open(p);
+                    } else {
+                        dispatch_keycap_toggle(cur.action, &ld.borrow(), &sock, &r);
+                    }
+                });
+                bot.add_controller(bot_click);
+            }
+            {
+                let sc = spec_cell.clone();
+                let open = on_open_page.clone();
+                let sock = socket.clone();
+                let ld = last_data.clone();
+                let r = on_refresh.clone();
+                let card_click = GestureClick::new();
+                card_click.connect_released(move |_, _, _, _| {
+                    let cur = *sc.borrow();
+                    if cur.nav_only {
+                        if let Some(p) = cur.page {
+                            open(p);
+                        }
+                    } else {
+                        dispatch_keycap_toggle(cur.action, &ld.borrow(), &sock, &r);
+                    }
+                });
+                frame.add_controller(card_click);
+            }
+            {
+                let sc = spec_cell.clone();
+                let open = on_open_page.clone();
+                let rc = GestureClick::new();
+                rc.set_button(3);
+                rc.connect_released(move |_, _, _, _| {
+                    if let Some(p) = sc.borrow().page {
+                        open(p);
+                    }
+                });
+                frame.add_controller(rc);
+            }
 
-        let btn_test = Button::with_label("◎");
-        btn_test.set_tooltip_text(Some("硬件测试与实时手柄图示"));
-        btn_test.add_css_class("df-flat");
-        let btn_refresh = Button::with_label("↻");
-        btn_refresh.set_tooltip_text(Some("刷新状态"));
-        btn_refresh.add_css_class("df-flat");
-        let btn_settings = Button::with_label("⚙");
-        btn_settings.set_tooltip_text(Some("软件设置"));
-        btn_settings.add_css_class("df-flat");
-        let btn_quit = Button::with_label("⏻");
-        btn_quit.set_tooltip_text(Some("退出 DualFusion"));
-        btn_quit.add_css_class("df-flat");
-
-        foot.append(&sync_ok);
-        foot.append(&sync_lbl);
-        foot.append(&btn_test);
-        foot.append(&btn_refresh);
-        foot.append(&btn_settings);
-        foot.append(&btn_quit);
-        root.append(&foot);
+            keycaps.push(KeycapWidgets {
+                frame,
+                icon_lbl,
+                title_lbl,
+                sub_lbl,
+                spec: spec_cell,
+            });
+        }
+        root.append(&key_grid);
 
         let view = Self {
             root,
-            orb_state,
-            orb_area,
+            emblem_state,
+            emblem_area,
+            mode_led_area,
             profile_lbl,
-            profile_dot,
             profile_list_box,
             profile_popover,
-            pause_btn,
-            rail_btns,
-            readout_in,
-            readout_out,
-            tele_lbl,
-            bolt_btn,
-            shield_btn,
+            batt_lbl,
+            led_txt_lbl,
+            mode_popover,
+            mode_pop_btns,
+            hero_dev_lbl,
+            hero_eyebrow_lbl,
+            hero_code_lbl,
+            proto_dots,
+            tile_top,
+            tile_top_head,
+            tile_top_dot,
+            tile_top_lbl,
+            tile_top_led_st,
+            tile_top_led,
+            tile_bot,
+            tile_bot_head,
+            tile_bot_lbl,
+            tile_bot_led_st,
+            tile_bot_led,
             rumble_scale,
             rumble_val,
             speaker_scale,
             speaker_val,
-            mute_btn,
-            touch_sw,
-            a2h_sw,
-            sync_lbl,
-            sync_ok,
+            keycaps,
             opt_mode,
             opt_mode_armed,
             opt_mode_seq,
             opt_hide,
+            prev_online,
             syncing_widgets,
             css_provider,
             last_data,
         };
 
-        // Wire navigation buttons
-        {
-            let nav = on_open_page.clone();
-            btn_controls.connect_clicked(move |_| nav("controls"));
-        }
-        {
-            let nav = on_open_page.clone();
-            btn_feel.connect_clicked(move |_| nav("feel"));
-        }
-        {
-            let nav = on_open_page.clone();
-            btn_test.connect_clicked(move |_| nav("test"));
-        }
-        {
-            let nav = on_open_page.clone();
-            btn_settings.connect_clicked(move |_| nav("settings"));
-        }
-        {
-            let r = on_refresh.clone();
-            btn_refresh.connect_clicked(move |_| r());
-        }
-        {
-            let q = on_quit.clone();
-            btn_quit.connect_clicked(move |_| q());
-        }
-
-        // Helper: commit mode with 0ms optimistic update + hardware-convergence lock (zero bounce-back!)
-        let commit_mode: Rc<dyn Fn(&'static str)> = {
+        // ============================================================
+        // Interactions: Mode Switch (Popover, Dots, Emblem Click, Scroll Wheel)
+        // ============================================================
+        let switch_mode: Rc<dyn Fn(&'static str)> = {
             let v = view.clone();
             let sock = socket.clone();
-            let refresh = on_refresh.clone();
-            Rc::new(move |next: &'static str| {
-                let (online, cur_hide) = {
-                    let d = v.last_data.borrow();
-                    (d.online(), v.opt_hide.borrow().unwrap_or(d.hide_physical()))
-                };
-                if !online {
-                    return;
-                }
+            let r = on_refresh.clone();
+            Rc::new(move |mode_key: &'static str| {
+                v.mode_popover.popdown();
                 let seq = v.opt_mode_seq.get().wrapping_add(1);
                 v.opt_mode_seq.set(seq);
+                *v.opt_mode.borrow_mut() = Some(mode_key.to_string());
                 v.opt_mode_armed.set(false);
-                *v.opt_mode.borrow_mut() = Some(next.to_string());
-                let should_hide = next != "direct" && !cur_hide;
-                if should_hide {
-                    *v.opt_hide.borrow_mut() = Some(true);
-                }
-                v.render_current();
+                v.emblem_state.borrow_mut().trigger_mode_switch(mode_key);
+                v.emblem_area.queue_draw();
+                v.mode_led_area.queue_draw();
+                v.apply_mode_visuals(mode_key);
 
-                // Safety expiry after 3s if daemon never converges
-                {
-                    let v_exp = v.clone();
-                    glib::timeout_add_local_once(Duration::from_millis(3000), move || {
-                        if v_exp.opt_mode_seq.get() == seq {
-                            v_exp.opt_mode_armed.set(false);
-                            *v_exp.opt_mode.borrow_mut() = None;
-                            *v_exp.opt_hide.borrow_mut() = None;
-                            v_exp.render_current();
-                        }
-                    });
-                }
-
-                let v_done = v.clone();
-                let refresh_done = refresh.clone();
-                let sock2 = sock.clone();
+                let v2 = v.clone();
+                let r2 = r.clone();
                 call_rpc_async(
                     sock.clone(),
                     "set_mode",
-                    vec![json!(next), json!("auto")],
-                    move |reply| {
-                        if v_done.opt_mode_seq.get() != seq {
-                            return;
+                    vec![json!(mode_key), json!("auto")],
+                    move |_| {
+                        if v2.opt_mode_seq.get() == seq {
+                            v2.opt_mode_armed.set(true);
                         }
-                        if reply.get("status").and_then(|s| s.as_str()) == Some("error") {
-                            v_done.opt_mode_armed.set(false);
-                            *v_done.opt_mode.borrow_mut() = None;
-                            *v_done.opt_hide.borrow_mut() = None;
-                            v_done.render_current();
-                            return;
-                        }
-                        if should_hide {
-                            call_rpc_async(sock2, "set_hide_physical", vec![json!(true)], |_| {});
-                        }
-                        v_done.opt_mode_armed.set(true);
-                        refresh_done();
-                        let refresh_late = refresh_done.clone();
-                        let v_late = v_done.clone();
-                        glib::timeout_add_local_once(Duration::from_millis(220), move || {
-                            if v_late.opt_mode_seq.get() == seq {
-                                refresh_late();
+                        let v3 = v2.clone();
+                        glib::timeout_add_local_once(Duration::from_millis(2500), move || {
+                            if v3.opt_mode_seq.get() == seq {
+                                *v3.opt_mode.borrow_mut() = None;
+                                v3.opt_mode_armed.set(false);
                             }
                         });
+                        r2();
                     },
                 );
             })
         };
 
-        // Wire right-side curved protocol rail clicks
-        for (key, btn) in &view.rail_btns {
+        for (key, btn) in &view.mode_pop_btns {
             let k = *key;
-            let cm = commit_mode.clone();
-            btn.connect_clicked(move |_| cm(k));
+            let sw = switch_mode.clone();
+            btn.connect_clicked(move |_| sw(k));
+        }
+        for (key, dot) in &view.proto_dots {
+            let k = *key;
+            let sw = switch_mode.clone();
+            dot.connect_clicked(move |_| sw(k));
         }
 
-        // Wire Dual-Orb click (cycles mode) + Hero scroll wheel (steps mode smoothly!)
+        // Click on Hero opens 5-mode Popover
         {
+            let pop = view.mode_popover.clone();
             let click = GestureClick::new();
-            let v = view.clone();
-            let cm = commit_mode.clone();
             click.connect_released(move |_, _, _, _| {
-                let cur = v.active_mode_key();
-                let idx = ARC_MODES.iter().position(|m| m.key == cur).unwrap_or(1);
-                let next = ARC_MODES[(idx + 1) % ARC_MODES.len()].key;
-                cm(next);
+                pop.popup();
             });
-            view.orb_area.add_controller(click);
+            hero.add_controller(click);
         }
+
+        // Scroll wheel on Hero cycles modes smoothly
         {
             let scroll = EventControllerScroll::new(EventControllerScrollFlags::VERTICAL);
             let v = view.clone();
-            let cm = commit_mode.clone();
+            let sw = switch_mode.clone();
             let last_wheel = Rc::new(Cell::new(Instant::now() - Duration::from_secs(1)));
             scroll.connect_scroll(move |_, _dx, dy| {
-                if dy.abs() < 0.01 {
-                    return glib::Propagation::Proceed;
-                }
-                let now = Instant::now();
-                if now.duration_since(last_wheel.get()) < Duration::from_millis(120) {
+                if last_wheel.get().elapsed() < Duration::from_millis(180) {
                     return glib::Propagation::Stop;
                 }
-                last_wheel.set(now);
-                let cur = v.active_mode_key();
-                let idx = ARC_MODES.iter().position(|m| m.key == cur).unwrap_or(1);
-                let len = ARC_MODES.len();
-                let next_idx = if dy > 0.0 {
-                    (idx + 1) % len
+                let step: isize = if dy > 0.05 {
+                    1
+                } else if dy < -0.05 {
+                    -1
                 } else {
-                    (idx + len - 1) % len
+                    return glib::Propagation::Proceed;
                 };
-                cm(ARC_MODES[next_idx].key);
+                last_wheel.set(Instant::now());
+                let cur = v.emblem_state.borrow().mode.clone();
+                let idx = ARC_MODES.iter().position(|m| m.key == cur).unwrap_or(1) as isize;
+                let next = (idx + step).rem_euclid(ARC_MODES.len() as isize) as usize;
+                sw(ARC_MODES[next].key);
                 glib::Propagation::Stop
             });
-            hero_overlay.add_controller(scroll);
+            hero.add_controller(scroll);
         }
 
-        // Wire Pause, Bolt (1000Hz OC), Shield (Hide Physical), Pulse, Chime, Mute
+        // Top-Right Universal Tile click (Hide Physical / Mic Mute in Direct)
         {
             let v = view.clone();
             let sock = socket.clone();
-            let refresh = on_refresh.clone();
-            view.pause_btn.connect_clicked(move |_| {
-                let next = !v.last_data.borrow().paused();
-                let r = refresh.clone();
-                call_rpc_async(sock.clone(), "set_paused", vec![json!(next)], move |_| r());
-            });
-        }
-        {
-            let v = view.clone();
-            let sock = socket.clone();
-            let refresh = on_refresh.clone();
-            let nav = on_open_page.clone();
-            view.bolt_btn.connect_clicked(move |_| {
-                let (can, cur) = {
-                    let d = v.last_data.borrow();
-                    (d.oc_can_toggle(), d.oc_enabled())
-                };
-                if !can {
-                    nav("settings");
-                    return;
-                }
-                let r = refresh.clone();
-                call_rpc_async(
-                    sock.clone(),
-                    "set_usb_polling",
-                    vec![json!(!cur)],
-                    move |_| {
-                        r();
-                    },
-                );
-            });
-        }
-        {
-            let v = view.clone();
-            let sock = socket.clone();
-            let refresh = on_refresh.clone();
-            view.shield_btn.connect_clicked(move |_| {
-                let cur = v
-                    .opt_hide
+            let r = on_refresh.clone();
+            view.tile_top.connect_clicked(move |_| {
+                let d = v.last_data.borrow().clone();
+                let cur_mode = v
+                    .opt_mode
                     .borrow()
-                    .unwrap_or_else(|| v.last_data.borrow().hide_physical());
-                let next = !cur;
-                *v.opt_hide.borrow_mut() = Some(next);
-                v.render_current();
-                let r = refresh.clone();
-                call_rpc_async(
-                    sock.clone(),
-                    "set_hide_physical",
-                    vec![json!(next)],
-                    move |_| r(),
-                );
-            });
-        }
-        {
-            let sock = socket.clone();
-            pulse_btn.connect_clicked(move |_| {
-                call_rpc_async(
-                    sock.clone(),
-                    "trigger_test",
-                    vec![json!("haptics_both"), json!(600)],
-                    |_| {},
-                );
-            });
-        }
-        {
-            let sock = socket.clone();
-            chime_btn.connect_clicked(move |_| {
-                call_rpc_async(sock.clone(), "speaker_test", vec![json!(600)], |_| {});
-            });
-        }
-        {
-            let v = view.clone();
-            let sock = socket.clone();
-            let refresh = on_refresh.clone();
-            view.mute_btn.connect_clicked(move |_| {
-                let (muted, target) = {
-                    let d = v.last_data.borrow();
-                    (d.muted(), d.mute_target())
-                };
-                let r = refresh.clone();
-                call_rpc_async(
-                    sock.clone(),
-                    "set_mic_mute",
-                    vec![json!(!muted), target],
-                    move |_| r(),
-                );
-            });
-        }
-
-        // Wire Rumble slider + scroll wheel
-        {
-            let v = view.clone();
-            let sock = socket.clone();
-            view.rumble_scale.connect_value_changed(move |sc| {
-                let val = sc.value().round() as i64;
-                v.rumble_val.set_text(&format!("{val}%"));
-                if v.syncing_widgets.get() {
-                    return;
-                }
-                call_rpc_async(sock.clone(), "set_rumble", vec![json!(val)], |_| {});
-            });
-            let scroll = EventControllerScroll::new(EventControllerScrollFlags::VERTICAL);
-            let sc_ref = view.rumble_scale.clone();
-            scroll.connect_scroll(move |_, _, dy| {
-                let next = (sc_ref.value() + if dy < 0.0 { 5.0 } else { -5.0 }).clamp(0.0, 100.0);
-                sc_ref.set_value(next);
-                glib::Propagation::Stop
-            });
-            rumble_row.add_controller(scroll);
-        }
-
-        // Wire Speaker slider + Auto toggle + scroll wheel
-        {
-            let v = view.clone();
-            let sock = socket.clone();
-            view.speaker_scale.connect_value_changed(move |sc| {
-                let val = sc.value().round() as i64;
-                if v.syncing_widgets.get() {
-                    return;
-                }
-                v.speaker_val.set_label(&format!("{val}%"));
-                call_rpc_async(sock.clone(), "set_speaker_volume", vec![json!(val)], |_| {});
-            });
-            let scroll = EventControllerScroll::new(EventControllerScrollFlags::VERTICAL);
-            let sc_ref = view.speaker_scale.clone();
-            scroll.connect_scroll(move |_, _, dy| {
-                let next = (sc_ref.value() + if dy < 0.0 { 5.0 } else { -5.0 }).clamp(0.0, 100.0);
-                sc_ref.set_value(next);
-                glib::Propagation::Stop
-            });
-            spk_row.add_controller(scroll);
-        }
-        {
-            let v = view.clone();
-            let sock = socket.clone();
-            let refresh = on_refresh.clone();
-            view.speaker_val.connect_clicked(move |_| {
-                let (cur, pid) = {
-                    let d = v.last_data.borrow();
-                    (d.speaker_volume(), d.profile_id())
-                };
-                let r = refresh.clone();
-                if cur >= 0 {
+                    .clone()
+                    .unwrap_or_else(|| d.effective_mode().to_string());
+                let r2 = r.clone();
+                if cur_mode == "direct" {
+                    let next = !d.muted();
+                    let tgt = d.mute_target();
                     call_rpc_async(
                         sock.clone(),
-                        "profile_patch",
-                        vec![json!({"speaker_volume": -1}), json!(pid)],
-                        move |_| r(),
+                        "set_mic_mute",
+                        vec![json!(next), tgt],
+                        move |_| r2(),
                     );
                 } else {
+                    let cur = v.opt_hide.borrow().unwrap_or_else(|| d.hide_physical());
+                    let next = !cur;
+                    *v.opt_hide.borrow_mut() = Some(next);
+                    let v2 = v.clone();
                     call_rpc_async(
                         sock.clone(),
-                        "set_speaker_volume",
-                        vec![json!(80)],
+                        "set_hide_physical",
+                        vec![json!(next)],
                         move |_| {
-                            r();
+                            *v2.opt_hide.borrow_mut() = None;
+                            r2();
                         },
                     );
                 }
             });
         }
 
-        // Wire Touchpad Mouse + A2H Haptics switches
+        // Bottom-Right Universal Tile click (1000Hz USB Polling OC toggle)
         {
             let v = view.clone();
             let sock = socket.clone();
-            let refresh = on_refresh.clone();
-            view.touch_sw.connect_state_set(move |_, active| {
-                if v.syncing_widgets.get() {
-                    return glib::Propagation::Proceed;
+            let r = on_refresh.clone();
+            let open = on_open_page.clone();
+            let click = GestureClick::new();
+            click.connect_released(move |_, _, _, _| {
+                let d = v.last_data.borrow().clone();
+                if !d.oc_can_toggle() {
+                    open("test");
+                    return;
                 }
-                let pid = v.last_data.borrow().profile_id();
-                let mode = if active { "Mouse" } else { "Native" };
-                let r = refresh.clone();
+                let next = !d.oc_enabled();
+                let r2 = r.clone();
                 call_rpc_async(
                     sock.clone(),
-                    "profile_patch",
-                    vec![json!({"touchpad": {"mode": mode}}), json!(pid)],
-                    move |_| r(),
+                    "set_usb_polling",
+                    vec![json!(next)],
+                    move |_| r2(),
                 );
-                glib::Propagation::Proceed
+            });
+            view.tile_bot.add_controller(click);
+        }
+
+        // Rumble mute & slider
+        {
+            let v = view.clone();
+            let sock = socket.clone();
+            let r = on_refresh.clone();
+            let prev = Rc::new(Cell::new(100u64));
+            r_ic.connect_clicked(move |_| {
+                let cur = v.last_data.borrow().rumble_percent();
+                let next = if cur == 0 {
+                    prev.get().max(25)
+                } else {
+                    prev.set(cur);
+                    0
+                };
+                let r2 = r.clone();
+                call_rpc_async(sock.clone(), "set_rumble", vec![json!(next)], move |_| r2());
+            });
+        }
+        {
+            let sock = socket.clone();
+            let lbl = view.rumble_val.clone();
+            let guard = view.syncing_widgets.clone();
+            let timer: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
+            view.rumble_scale.connect_value_changed(move |sc| {
+                let val = sc.value().round() as u64;
+                lbl.set_text(&format!("{val}%"));
+                if guard.get() {
+                    return;
+                }
+                if let Some(id) = timer.borrow_mut().take() {
+                    id.remove();
+                }
+                let s2 = sock.clone();
+                let t2 = timer.clone();
+                let id = glib::timeout_add_local_once(Duration::from_millis(60), move || {
+                    t2.borrow_mut().take();
+                    call_rpc_async(s2, "set_rumble", vec![json!(val)], |_| {});
+                });
+                *timer.borrow_mut() = Some(id);
+            });
+        }
+
+        // Speaker chime, auto toggle & slider
+        {
+            let sock = socket.clone();
+            s_ic.connect_clicked(move |_| {
+                call_rpc_async(sock.clone(), "speaker_test", vec![json!(500)], |_| {});
             });
         }
         {
             let v = view.clone();
             let sock = socket.clone();
-            let refresh = on_refresh.clone();
-            view.a2h_sw.connect_state_set(move |_, active| {
-                if v.syncing_widgets.get() {
-                    return glib::Propagation::Proceed;
-                }
-                let pid = v.last_data.borrow().profile_id();
-                let r = refresh.clone();
+            let r = on_refresh.clone();
+            view.speaker_val.connect_clicked(move |_| {
+                let d = v.last_data.borrow().clone();
+                let next = if d.speaker_volume() < 0 { 50 } else { -1 };
+                let r2 = r.clone();
                 call_rpc_async(
                     sock.clone(),
                     "profile_patch",
-                    vec![json!({"audio_to_haptics": {"enabled": active}}), json!(pid)],
-                    move |_| r(),
+                    vec![json!({"speaker_volume": next}), json!(d.profile_id())],
+                    move |_| r2(),
                 );
-                glib::Propagation::Proceed
+            });
+        }
+        {
+            let sock = socket.clone();
+            let btn = view.speaker_val.clone();
+            let guard = view.syncing_widgets.clone();
+            let timer: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
+            view.speaker_scale.connect_value_changed(move |sc| {
+                let val = sc.value().round() as i64;
+                btn.set_label(&format!("{val}%"));
+                btn.remove_css_class("df-auto-on");
+                if guard.get() {
+                    return;
+                }
+                if let Some(id) = timer.borrow_mut().take() {
+                    id.remove();
+                }
+                let s2 = sock.clone();
+                let t2 = timer.clone();
+                let id = glib::timeout_add_local_once(Duration::from_millis(60), move || {
+                    t2.borrow_mut().take();
+                    call_rpc_async(s2, "set_speaker_volume", vec![json!(val)], |_| {});
+                });
+                *timer.borrow_mut() = Some(id);
             });
         }
 
         view
     }
 
-    fn active_mode_key(&self) -> String {
-        self.opt_mode
-            .borrow()
-            .clone()
-            .unwrap_or_else(|| self.last_data.borrow().effective_mode().to_string())
+    fn apply_mode_visuals(&self, mode_key: &str) {
+        let m = mode_info(mode_key);
+        let d = self.last_data.borrow().clone();
+        let light = prefs::load_prefs().light_theme;
+        let en = d.english();
+        theme::apply_css(
+            &self.css_provider,
+            light,
+            d.surface_style(),
+            d.ui_scale(),
+            m.mist_rgb,
+            m.color_hex,
+            &d.lightbar_hex(),
+        );
+        self.hero_code_lbl.set_text(&format!("{} ▾", m.code));
+        for (k, dot) in &self.proto_dots {
+            if *k == mode_key {
+                dot.add_css_class("df-pdot-on");
+            } else {
+                dot.remove_css_class("df-pdot-on");
+            }
+        }
+        for (k, btn) in &self.mode_pop_btns {
+            if *k == mode_key {
+                btn.add_css_class("df-pop-active");
+            } else {
+                btn.remove_css_class("df-pop-active");
+            }
+        }
+        let specs = keycaps_for_mode(mode_key);
+        for (w, sp) in self.keycaps.iter().zip(specs) {
+            *w.spec.borrow_mut() = sp;
+            w.icon_lbl.set_text(sp.icon);
+            w.title_lbl
+                .set_text(if en { sp.label_en } else { sp.label_zh });
+        }
     }
 
     pub fn update(&self, data: &AppData, socket: &Path, on_refresh: &Rc<dyn Fn()>) {
-        // Check hardware convergence for optimistic overrides
-        if self.opt_mode_armed.get()
-            && self.opt_mode.borrow().as_deref() == Some(data.effective_mode())
-        {
-            self.opt_mode_armed.set(false);
-            *self.opt_mode.borrow_mut() = None;
-        }
-        if self.opt_hide.borrow().as_ref() == Some(&data.hide_physical()) {
-            *self.opt_hide.borrow_mut() = None;
-        }
+        *self.last_data.borrow_mut() = data.clone();
+        let online = data.online();
+        let light = prefs::load_prefs().light_theme;
+        let en = data.english();
 
-        // Preserve metadata (profiles, settings) if partial refresh omitted them
-        {
-            let mut slot = self.last_data.borrow_mut();
-            let prev_profiles = slot.profiles.clone();
-            let prev_settings = slot.settings.clone();
-            *slot = data.clone();
-            if slot.profiles.is_empty() {
-                slot.profiles = prev_profiles;
+        let daemon_mode = data.effective_mode();
+        let effective_mode = match self.opt_mode.borrow().as_deref() {
+            Some(opt) if opt == daemon_mode => {
+                drop(self.opt_mode.borrow());
+                *self.opt_mode.borrow_mut() = None;
+                self.opt_mode_armed.set(false);
+                daemon_mode.to_string()
             }
-            if slot.settings.is_none() {
-                slot.settings = prev_settings;
-            }
-        }
-
-        // Rebuild profile popover items when list is present
-        if !data.profiles.is_empty() {
-            while let Some(child) = self.profile_list_box.first_child() {
-                self.profile_list_box.remove(&child);
-            }
-            let cur_pid = data.profile_id();
-            for (id, name, _is_global) in &data.profiles {
-                let label = if name == "Global" {
-                    "全局默认".to_string()
-                } else {
-                    name.clone()
-                };
-                let b = Button::with_label(&if *id == cur_pid {
-                    format!("{label}  ✓")
-                } else {
-                    label
-                });
-                b.add_css_class("df-flat");
-                b.set_halign(Align::Fill);
-                let id_c = id.clone();
-                let sock = socket.to_path_buf();
-                let r = on_refresh.clone();
-                let pop = self.profile_popover.clone();
-                b.connect_clicked(move |_| {
-                    pop.popdown();
-                    let r2 = r.clone();
-                    call_rpc_async(
-                        sock.clone(),
-                        "profile_select",
-                        vec![json!(id_c)],
-                        move |_| {
-                            r2();
-                        },
-                    );
-                });
-                self.profile_list_box.append(&b);
-            }
-        }
-
-        self.render_current();
-    }
-
-    pub fn render_current(&self) {
-        let d = self.last_data.borrow();
-        let online = d.online();
-        let paused = d.paused();
-        let mode_key = self
-            .opt_mode
-            .borrow()
-            .clone()
-            .unwrap_or_else(|| d.effective_mode().to_string());
-        let hide_phys = self.opt_hide.borrow().unwrap_or(d.hide_physical());
-        let m = mode_info(&mode_key);
-        let en = d.english();
-        let mode_color = if online && !paused {
-            m.color_hex
-        } else {
-            "#6B7280"
+            Some(opt) if !self.opt_mode_armed.get() => opt.to_string(),
+            Some(opt) => opt.to_string(),
+            None => daemon_mode.to_string(),
         };
+        let m = mode_info(&effective_mode);
 
-        // Live re-tint CSS glow & accent
+        // Theme & Emblem state sync
         theme::apply_css(
             &self.css_provider,
-            d.accent_preset(),
-            d.surface_style(),
-            d.ui_scale(),
-            mode_color,
+            light,
+            data.surface_style(),
+            data.ui_scale(),
+            m.mist_rgb,
+            m.color_hex,
+            &data.lightbar_hex(),
         );
-
-        // Update Dual-Orb Cairo state & queue redraw
+        self.led_txt_lbl.set_text(if en { "LED" } else { "灯条" });
+        self.hero_eyebrow_lbl.set_text(if en {
+            "MODE · WHEEL/CLICK"
+        } else {
+            "MODE · 滚轮/点击"
+        });
+        self.tile_bot_lbl
+            .set_text(if en { "Polling" } else { "高频轮询" });
         {
-            let mut os = self.orb_state.borrow_mut();
-            os.online = online;
-            os.edge = d.is_edge();
-            os.paused = paused;
-            os.mode = mode_key.clone();
-            os.battery = d.battery();
+            let mut es = self.emblem_state.borrow_mut();
+            let was_online = self.prev_online.get();
+            es.online = online;
+            es.edge = data.is_edge();
+            es.paused = data.paused();
+            es.light_theme = light;
+            es.battery = data.battery();
+            if online && !was_online {
+                es.trigger_connect();
+            }
+            if es.mode != effective_mode {
+                es.trigger_mode_switch(&effective_mode);
+            }
+            self.prev_online.set(online);
         }
-        self.orb_area.queue_draw();
+        self.emblem_area.queue_draw();
+        self.mode_led_area.queue_draw();
 
-        // Header profile dot & name
-        self.profile_dot.set_markup(&format!(
-            "<span foreground=\"{mode_color}\">{}</span>",
-            if mode_key == "direct" { "◎" } else { "●" }
-        ));
-        let pname = d.profile_name();
-        self.profile_lbl.set_text(if pname == "Global" {
+        // Header Profile + Battery
+        let pname = data.profile_name();
+        let display_prof = if pname.eq_ignore_ascii_case("global") {
             if en { "Global" } else { "全局默认" }
         } else {
             &pname
-        });
+        };
+        self.profile_lbl.set_text(display_prof);
 
-        self.pause_btn.set_label(if paused { "▶" } else { "⏸" });
-        if paused {
-            self.pause_btn.add_css_class("df-on");
-        } else {
-            self.pause_btn.remove_css_class("df-on");
-        }
-
-        // Right-side curved protocol rail active highlight
-        for (key, btn) in &self.rail_btns {
-            btn.set_sensitive(online);
-            if *key == mode_key {
-                btn.add_css_class("df-rail-active");
-            } else {
-                btn.remove_css_class("df-rail-active");
-            }
-        }
-
-        // Readout
-        self.readout_in.set_text(if !online {
-            if en {
-                "No Controller"
-            } else {
-                "未连接手柄"
-            }
-        } else if d.is_edge() {
-            "DualSense Edge"
-        } else {
-            "DualSense"
-        });
-        self.readout_out.set_text(if en { m.en } else { m.zh });
-
-        // Telemetry + OC bolt + Hide Physical shield
-        let tr_str = match d.transport() {
+        let conn_str = match data.transport() {
             "usb" => "USB",
             "bluetooth" => "BT",
-            _ => "",
+            _ => "OFF",
         };
         if online {
-            let hz = d.hz();
-            self.tele_lbl.set_markup(&format!(
-                "<span foreground=\"#4B8BF5\">●</span> {tr_str} · {} Hz",
-                if hz > 0 { hz.to_string() } else { "—".into() }
-            ));
+            let batt_txt = data
+                .battery()
+                .map(|(p, c)| format!("{p}%{}", if c { "⚡" } else { "" }))
+                .unwrap_or_else(|| "--".into());
+            self.batt_lbl
+                .set_text(&format!("🔋 {batt_txt} · {conn_str}"));
         } else {
-            self.tele_lbl.set_text(if en {
-                "Waiting USB / BT"
+            self.batt_lbl.set_text("🔋 -- · OFF");
+        }
+
+        // Rebuild profile popover list
+        while let Some(child) = self.profile_list_box.first_child() {
+            self.profile_list_box.remove(&child);
+        }
+        let cur_pid = data.profile_id();
+        for (pid, name, is_global) in &data.profiles {
+            let lbl = if *is_global && name.eq_ignore_ascii_case("global") {
+                "全局默认".to_string()
             } else {
-                "等待 USB / 蓝牙"
+                name.clone()
+            };
+            let b = Button::with_label(&lbl);
+            if *pid == cur_pid {
+                b.add_css_class("df-pop-active");
+            }
+            let pid_c = pid.clone();
+            let sock = socket.to_path_buf();
+            let r = on_refresh.clone();
+            let pop = self.profile_popover.clone();
+            b.connect_clicked(move |_| {
+                pop.popdown();
+                let r2 = r.clone();
+                call_rpc_async(
+                    sock.clone(),
+                    "profile_select",
+                    vec![json!(pid_c)],
+                    move |_| r2(),
+                );
             });
+            self.profile_list_box.append(&b);
         }
 
-        if d.oc_can_toggle() && d.oc_enabled() {
-            self.bolt_btn.add_css_class("df-bolt-on");
+        // Hero meta & dots
+        self.hero_dev_lbl.set_text(if !online {
+            "SCANNING"
+        } else if data.is_edge() {
+            "DS EDGE"
         } else {
-            self.bolt_btn.remove_css_class("df-bolt-on");
+            "DUALSENSE"
+        });
+        self.hero_code_lbl
+            .set_text(&format!("{} ▾", if online { m.code } else { "OFF" }));
+        for (k, dot) in &self.proto_dots {
+            if *k == effective_mode {
+                dot.add_css_class("df-pdot-on");
+            } else {
+                dot.remove_css_class("df-pdot-on");
+            }
+        }
+        for (k, btn) in &self.mode_pop_btns {
+            if *k == effective_mode {
+                btn.add_css_class("df-pop-active");
+            } else {
+                btn.remove_css_class("df-pop-active");
+            }
         }
 
-        let shield_txt = if !hide_phys {
-            if en {
-                "🛡 Hide Physical"
+        // Top-Right Universal Tile (Hide Physical vs Mic Mute in Direct)
+        let is_direct = effective_mode == "direct";
+        if is_direct {
+            let muted = data.muted();
+            self.tile_top_head.set_text("🎙 MIC");
+            self.tile_top_lbl
+                .set_text(if en { "Mic Mute" } else { "手柄静麦" });
+            self.tile_top_dot
+                .set_opacity(if muted { 1.0 } else { 0.25 });
+            if muted {
+                self.tile_top.add_css_class("df-btile-on");
             } else {
-                "🛡 隐藏实体手柄"
+                self.tile_top.remove_css_class("df-btile-on");
             }
-        } else if mode_key == "direct" {
-            if en {
-                "🛡 Hide Standby"
-            } else {
-                "🛡 隐藏待命"
+            {
+                let mut ls = self.tile_top_led_st.borrow_mut();
+                ls.text = if muted { "MUT".into() } else { "LIVE".into() };
+                ls.tinted = muted;
+                ls.rgb = m.rgb;
+                ls.light_theme = light;
             }
-        } else if d.isolation_degraded() {
-            if en {
-                "🛡 Partial Hide"
-            } else {
-                "🛡 部分隐藏"
-            }
-        } else if en {
-            "🛡 Physical Hidden"
         } else {
-            "🛡 已隐藏实体手柄"
-        };
-        self.shield_btn.set_label(shield_txt);
-        if hide_phys {
-            self.shield_btn.add_css_class("df-shield-on");
-        } else {
-            self.shield_btn.remove_css_class("df-shield-on");
+            let hide = self
+                .opt_hide
+                .borrow()
+                .unwrap_or_else(|| data.hide_physical());
+            self.tile_top_head.set_text("🛡 HIDE");
+            self.tile_top_lbl
+                .set_text(if en { "Hide Pad" } else { "隐藏实体" });
+            self.tile_top_dot.set_opacity(if hide { 1.0 } else { 0.25 });
+            if hide {
+                self.tile_top.add_css_class("df-btile-on");
+            } else {
+                self.tile_top.remove_css_class("df-btile-on");
+            }
+            {
+                let mut ls = self.tile_top_led_st.borrow_mut();
+                ls.text = if hide { "ON".into() } else { "OFF".into() };
+                ls.tinted = hide;
+                ls.rgb = m.rgb;
+                ls.light_theme = light;
+            }
         }
+        self.tile_top_led.queue_draw();
 
-        // Sync sliders & switches without firing recursive RPCs
+        // Bottom-Right Universal Tile (1000Hz Polling)
+        let oc_on = data.oc_enabled() || data.hz() >= 800;
+        self.tile_bot_head
+            .set_text(if oc_on { "⚡ OC ON" } else { "⚡ POLL" });
+        if oc_on {
+            self.tile_bot.add_css_class("df-btile-on");
+        } else {
+            self.tile_bot.remove_css_class("df-btile-on");
+        }
+        {
+            let mut ls = self.tile_bot_led_st.borrow_mut();
+            ls.text = if !online {
+                "----".into()
+            } else if oc_on {
+                "1KHZ".into()
+            } else if data.hz() > 0 {
+                format!("{}H", data.hz().min(999))
+            } else {
+                "250H".into()
+            };
+            ls.tinted = oc_on && online;
+            ls.rgb = m.rgb;
+            ls.light_theme = light;
+        }
+        self.tile_bot_led.queue_draw();
+
+        // Sliders
         self.syncing_widgets.set(true);
-        let r = d.rumble_percent();
+        let r = data.rumble_percent();
         self.rumble_scale.set_value(r as f64);
         self.rumble_val.set_text(&format!("{r}%"));
-
-        let spk = d.speaker_volume();
-        self.speaker_scale
-            .set_value(if spk < 0 { 50.0 } else { spk as f64 });
-        self.speaker_val.set_label(&if spk < 0 {
-            if en { "Auto".into() } else { "跟随".into() }
+        let sv = data.speaker_volume();
+        if sv < 0 {
+            self.speaker_scale.set_value(50.0);
+            self.speaker_val.set_label(if en { "Auto" } else { "自动" });
+            self.speaker_val.add_css_class("df-auto-on");
         } else {
-            format!("{spk}%")
-        });
-
-        if d.muted() {
-            self.mute_btn.add_css_class("df-warn");
-        } else {
-            self.mute_btn.remove_css_class("df-warn");
+            self.speaker_scale.set_value(sv as f64);
+            self.speaker_val.set_label(&format!("{sv}%"));
+            self.speaker_val.remove_css_class("df-auto-on");
         }
-
-        self.touch_sw.set_active(d.touchpad_mouse());
-        self.a2h_sw.set_active(d.a2h_enabled());
         self.syncing_widgets.set(false);
 
-        // Footer sync status
-        if let Some(err) = &d.error {
-            self.sync_ok.set_text("!");
-            self.sync_lbl.set_text(err);
-        } else if !online {
-            self.sync_ok.set_text("•");
-            self.sync_lbl.set_text(if en {
-                "Waiting for controller"
-            } else {
-                "等待连接手柄"
-            });
-        } else if paused {
-            self.sync_ok.set_text("Ⅱ");
-            self.sync_lbl.set_text(if en {
-                "Output paused"
-            } else {
-                "已暂停输出"
-            });
-        } else if let Some(w) = d.first_warning() {
-            self.sync_ok.set_text("!");
-            self.sync_lbl.set_text(&w);
-        } else {
-            self.sync_ok.set_text("✓");
-            self.sync_lbl.set_text(if en { "Synced" } else { "已同步" });
+        // Option B 1×4 Hardware Squircle Keycaps
+        let specs = keycaps_for_mode(&effective_mode);
+        for (w, sp) in self.keycaps.iter().zip(specs) {
+            *w.spec.borrow_mut() = sp;
+            w.icon_lbl.set_text(sp.icon);
+            w.title_lbl
+                .set_text(if en { sp.label_en } else { sp.label_zh });
+            let (is_on, sub) = match sp.action {
+                "trig" => (data.trigger_enabled(), data.trigger_badge()),
+                "a2h" => (
+                    data.a2h_enabled(),
+                    if data.a2h_enabled() {
+                        "4CH".into()
+                    } else {
+                        "OFF".into()
+                    },
+                ),
+                "touch" => (
+                    data.touchpad_mouse(),
+                    if data.touchpad_mouse() {
+                        format!("{}%", data.touchpad_sens())
+                    } else {
+                        "OFF".into()
+                    },
+                ),
+                "gyro" => (
+                    data.gyro_enabled(),
+                    if data.gyro_enabled() {
+                        format!("{}%", data.gyro_sens())
+                    } else {
+                        "OFF".into()
+                    },
+                ),
+                "led" => (
+                    data.lightbar_enabled(),
+                    if data.lightbar_enabled() {
+                        "ON".into()
+                    } else {
+                        "OFF".into()
+                    },
+                ),
+                "paused" => (
+                    data.paused(),
+                    if data.paused() {
+                        "HOLD".into()
+                    } else {
+                        "RUN".into()
+                    },
+                ),
+                _ => (false, "MAP".into()),
+            };
+            w.sub_lbl.set_text(&sub);
+            w.frame.remove_css_class("df-keycap-on");
+            w.frame.remove_css_class("df-keycap-nav");
+            if sp.nav_only {
+                w.frame.add_css_class("df-keycap-nav");
+            } else if is_on {
+                w.frame.add_css_class("df-keycap-on");
+            }
         }
+    }
+}
+
+fn dispatch_keycap_toggle(action: &str, data: &AppData, socket: &Path, on_refresh: &Rc<dyn Fn()>) {
+    let pid = data.profile_id();
+    let r = on_refresh.clone();
+    match action {
+        "trig" => {
+            let next = if data.trigger_enabled() {
+                json!({"mode": "off"})
+            } else {
+                json!({"mode": "weapon", "start": 2, "end": 6, "force": 6})
+            };
+            call_rpc_async(
+                socket.to_path_buf(),
+                "set_triggers",
+                vec![json!("profile"), json!(true), next.clone(), next],
+                move |_| r(),
+            );
+        }
+        "a2h" => {
+            let next = !data.a2h_enabled();
+            call_rpc_async(
+                socket.to_path_buf(),
+                "profile_patch",
+                vec![json!({"audio_to_haptics": {"enabled": next}}), json!(pid)],
+                move |_| r(),
+            );
+        }
+        "touch" => {
+            let next = if data.touchpad_mouse() {
+                "Native"
+            } else {
+                "Mouse"
+            };
+            call_rpc_async(
+                socket.to_path_buf(),
+                "profile_patch",
+                vec![json!({"touchpad": {"mode": next}}), json!(pid)],
+                move |_| r(),
+            );
+        }
+        "gyro" => {
+            let next = if data.gyro_enabled() {
+                "Off"
+            } else {
+                "RightStick"
+            };
+            call_rpc_async(
+                socket.to_path_buf(),
+                "profile_patch",
+                vec![json!({"gyro": {"mode": next}}), json!(pid)],
+                move |_| r(),
+            );
+        }
+        "led" => {
+            let next = if data.lightbar_enabled() {
+                json!("Off")
+            } else {
+                json!("Mode")
+            };
+            call_rpc_async(
+                socket.to_path_buf(),
+                "profile_patch",
+                vec![json!({"lightbar_mode": next}), json!(pid)],
+                move |_| r(),
+            );
+        }
+        "paused" => {
+            let next = !data.paused();
+            call_rpc_async(
+                socket.to_path_buf(),
+                "set_paused",
+                vec![json!(next)],
+                move |_| r(),
+            );
+        }
+        _ => {}
     }
 }

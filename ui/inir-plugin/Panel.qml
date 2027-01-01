@@ -9,6 +9,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import qs
 import "components"
+import "components/Modes.js" as Modes
 
 Scope {
     id: root
@@ -45,6 +46,9 @@ Scope {
     readonly property int edgeInsetX: root.tucked && root.vertical ? 0 : (root.tucked && root.pillEdge === "top-right" ? 16 : 6)
     readonly property int edgeInsetY: root.tucked && !root.vertical ? 0 : 6
     readonly property string mode: ipc.snapshot?.effective_mode ?? "direct"
+    readonly property var modeInfo: Modes.find(mode)
+    readonly property color activeSignal: !ipc.present || (ipc.snapshot?.paused ?? false) ? Modes.dim : modeInfo.color
+    readonly property int batteryPct: ipc.snapshot?.battery ? ipc.snapshot.battery.percent : -1
     property string compassStart: ""
     property string toastKind: ""
     readonly property string toastTitle: {
@@ -70,6 +74,21 @@ Scope {
         const hz = ipc.snapshot?.polling.hz
         return ipc.modeName(mode) + (hz ? " · " + hz + " Hz" : "")
     }
+    readonly property color nothingSurface: {
+        const s = ipc.appSettings.surface_style
+        if (pillPrefs.lightTheme) {
+            if (s === "frosted")
+                return "#E8F3F4F6"
+            if (s === "ultra")
+                return "#CCF3F4F6"
+            return "#FAF3F4F6"
+        }
+        if (s === "frosted")
+            return "#DC15171D"
+        if (s === "ultra")
+            return "#B815171D"
+        return "#F515171D"
+    }
 
     Settings {
         id: pillPrefs
@@ -77,6 +96,7 @@ Scope {
         property string pillEdge: "top-right"
         property bool hoverPeekEnabled: true
         property string pillVisibility: "tucked"
+        property bool lightTheme: false
     }
 
     function show(): void { open = true }
@@ -218,14 +238,15 @@ Scope {
 
         Rectangle {
             anchors.fill: surface
-            anchors.margins: -4
-            radius: surface.radius + 4
+            anchors.margins: -3
+            radius: surface.radius + 3
             color: "transparent"
-            border.width: 5
-            border.color: surface.border.color
-            opacity: root.compassLink || breath.running ? 0.24 : 0
+            border.width: 3
+            border.color: compass.focusInfo.color
+            opacity: root.compassLink || breath.running ? 0.22 : 0
             Behavior on opacity { NumberAnimation { duration: 90 } }
         }
+
         Rectangle {
             id: surface
             objectName: "keystone"
@@ -243,12 +264,12 @@ Scope {
             topRightRadius: root.tucked && (root.pillEdge === "right" || root.pillEdge === "top" || root.pillEdge === "top-right") ? 0 : baseRadius
             bottomLeftRadius: root.tucked && (root.pillEdge === "left" || root.pillEdge === "bottom") ? 0 : baseRadius
             bottomRightRadius: root.tucked && (root.pillEdge === "right" || root.pillEdge === "bottom") ? 0 : baseRadius
-            opacity: !root.surfaceVisible ? 0 : (root.tucked && !breath.running && !hover.hovered ? 0.84 : 1)
+            opacity: !root.surfaceVisible ? 0 : (root.tucked && !breath.running && !hover.hovered ? 0.90 : 1)
             clip: true
-            color: root.open ? ipc.surfaceColor : "#E8181A21"
+            color: root.nothingSurface
             border.width: 1
             border.color: root.compassLink ? compass.focusInfo.color
-                          : breath.running || expiry.running ? ipc.accentColor : "#1FFFFFFF"
+                          : breath.running || expiry.running ? Qt.alpha(compass.focusInfo.color, 0.72) : Modes.edge
             Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.InOutQuad } }
             Behavior on width { Morph {} }
             Behavior on height { Morph {} }
@@ -286,6 +307,7 @@ Scope {
                 }
             }
 
+            // State 1 & 2: Tucked hairline (76x14 / 14x72) & Nothing Rest Capsule (108x48 / 58x96)
             View {
                 id: rest
                 name: "rest"
@@ -297,7 +319,7 @@ Scope {
                     service: ipc
                     vertical: root.vertical
                     mode: compass.focusMode
-                    scale: breath.running ? 1.07 : 1
+                    scale: breath.running ? 1.05 : 1
                     Behavior on scale { NumberAnimation { duration: 90 } }
                 }
                 Rectangle {
@@ -306,55 +328,146 @@ Scope {
                     width: root.vertical ? 3 : 34
                     height: root.vertical ? 34 : 3
                     radius: 2
-                    color: breath.running || hover.hovered ? ipc.accentColor : compass.focusInfo.color
-                    opacity: breath.running || hover.hovered ? 1 : 0.78
+                    color: compass.focusInfo.color
+                    opacity: breath.running || hover.hovered ? 1 : 0.82
                     Behavior on color { ColorAnimation { duration: 140 } }
+                    SequentialAnimation on opacity {
+                        running: root.tucked && rest.visible && !breath.running && !hover.hovered
+                        loops: Animation.Infinite
+                        NumberAnimation { from: 0.48; to: 0.96; duration: 1200; easing.type: Easing.InOutSine }
+                        NumberAnimation { from: 0.96; to: 0.48; duration: 1200; easing.type: Easing.InOutSine }
+                    }
                 }
             }
 
+            // State 3: Nothing Toast Capsule (320x56 H / 96x188 V)
             View {
                 id: toastView
                 name: "toast"
                 width: root.vertical ? 96 : 320
                 height: root.vertical ? 188 : 56
-                RowLayout {
+
+                // Horizontal Toast (320x56)
+                Item {
                     visible: !root.vertical
                     anchors.fill: parent
-                    anchors.leftMargin: 15
-                    anchors.rightMargin: 15
-                    spacing: 8
-                    CompactBadge { service: ipc }
-                    Text {
-                        Layout.fillWidth: true
-                        text: root.toastText
-                        textFormat: Text.PlainText
-                        color: "#F3F4F6"
-                        font.pixelSize: 13
-                        font.bold: true
-                        elide: Text.ElideRight
-                        horizontalAlignment: Text.AlignHCenter
-                    }
+
                     RowLayout {
-                        spacing: 3
-                        Repeater {
-                            model: [17, 9, 24, 9, 17]
-                            delegate: Rectangle {
-                                id: hBar
-                                required property int modelData
-                                width: 3
-                                height: modelData
-                                radius: 2
-                                color: ipc.accentColor
-                                SequentialAnimation on scale {
-                                    running: expiry.running && !root.vertical
-                                    loops: Animation.Infinite
-                                    NumberAnimation { to: 0.36; duration: 280 + hBar.modelData * 10; easing.type: Easing.InOutSine }
-                                    NumberAnimation { to: 1; duration: 360; easing.type: Easing.InOutSine }
+                        anchors.fill: parent
+                        anchors.leftMargin: 11
+                        anchors.rightMargin: 14
+                        spacing: 10
+
+                        CompactBadge {
+                            service: ipc
+                            emblemOnly: true
+                            emblemSize: 34
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Canvas {
+                                id: toastLed16
+                                visible: root.toastKind === "mode" && !ipc.english
+                                readonly property string labelStr: ipc.present ? root.modeInfo.ledName : "寻航中"
+                                readonly property real px: 0.96
+                                Layout.preferredWidth: Math.ceil(Modes.measureLed16(labelStr, px).w)
+                                Layout.preferredHeight: Math.ceil(Modes.measureLed16(labelStr, px).h)
+                                antialiasing: true
+                                onLabelStrChanged: requestPaint()
+                                onVisibleChanged: if (visible) requestPaint()
+                                Component.onCompleted: if (visible) requestPaint()
+                                onPaint: {
+                                    const ctx = getContext("2d")
+                                    ctx.reset()
+                                    Modes.drawLed16(ctx, labelStr, 0, 0, px, Modes.text, false)
+                                }
+                            }
+                            Text {
+                                visible: !toastLed16.visible
+                                Layout.fillWidth: true
+                                text: root.toastTitle
+                                textFormat: Text.PlainText
+                                color: Modes.text
+                                font.pixelSize: 13
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.toastSub + (root.toastKind === "mode" ? ipc.t(" · 已切换", " · Active") : "")
+                                textFormat: Text.PlainText
+                                color: Modes.muted
+                                font.family: "monospace"
+                                font.pixelSize: 10
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        // 5-bar waveform
+                        RowLayout {
+                            spacing: 3
+                            Repeater {
+                                model: [7, 14, 17, 11, 6]
+                                delegate: Rectangle {
+                                    id: hBar
+                                    required property int modelData
+                                    width: 3
+                                    height: modelData
+                                    radius: 2
+                                    color: root.activeSignal
+                                    SequentialAnimation on scale {
+                                        running: expiry.running && !root.vertical
+                                        loops: Animation.Infinite
+                                        NumberAnimation { to: 0.45; duration: 280 + hBar.modelData * 12; easing.type: Easing.InOutSine }
+                                        NumberAnimation { to: 1; duration: 360; easing.type: Easing.InOutSine }
+                                    }
                                 }
                             }
                         }
+
+                        // 5x7 LED battery readout
+                        Canvas {
+                            id: hToastBatt
+                            readonly property string str: ipc.present && root.batteryPct >= 0 ? root.batteryPct + "%" : "--"
+                            readonly property real px: 1.5
+                            Layout.preferredWidth: Math.ceil(Modes.measureLed5x7(str, px).w)
+                            Layout.preferredHeight: Math.ceil(Modes.measureLed5x7(str, px).h)
+                            antialiasing: true
+                            onStrChanged: requestPaint()
+                            onVisibleChanged: if (visible) requestPaint()
+                            Component.onCompleted: requestPaint()
+                            onPaint: {
+                                const ctx = getContext("2d")
+                                ctx.reset()
+                                Modes.drawLed5x7(ctx, str, 0, 0, px, root.activeSignal, "rgba(53,58,71,0.38)")
+                            }
+                        }
+                    }
+
+                    // Bottom progress hairline
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.leftMargin: 26
+                        anchors.rightMargin: 26
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 2
+                        height: 2
+                        radius: 1
+                        color: Qt.alpha(Modes.edge, 0.55)
+                        Rectangle {
+                            height: parent.height
+                            radius: 1
+                            color: root.activeSignal
+                            width: expiry.running ? parent.width * 0.72 : 0
+                            Behavior on width { NumberAnimation { duration: 1800 } }
+                        }
                     }
                 }
+
+                // Vertical Toast (96x188)
                 ColumnLayout {
                     visible: root.vertical
                     anchors.fill: parent
@@ -363,19 +476,41 @@ Scope {
                     anchors.leftMargin: 8
                     anchors.rightMargin: 8
                     spacing: 8
+
                     CompactBadge {
                         Layout.alignment: Qt.AlignHCenter
                         service: ipc
-                        vertical: true
+                        emblemOnly: true
+                        emblemSize: 34
                     }
+
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 2
+                        spacing: 4
+                        Canvas {
+                            id: vToastCode
+                            visible: root.toastKind === "mode"
+                            Layout.alignment: Qt.AlignHCenter
+                            readonly property string str: ipc.present ? root.modeInfo.code : "----"
+                            readonly property real px: 1.4
+                            Layout.preferredWidth: Math.ceil(Modes.measureLed5x7(str, px).w)
+                            Layout.preferredHeight: Math.ceil(Modes.measureLed5x7(str, px).h)
+                            antialiasing: true
+                            onStrChanged: requestPaint()
+                            onVisibleChanged: if (visible) requestPaint()
+                            Component.onCompleted: if (visible) requestPaint()
+                            onPaint: {
+                                const ctx = getContext("2d")
+                                ctx.reset()
+                                Modes.drawLed5x7(ctx, str, 0, 0, px, root.activeSignal, "rgba(53,58,71,0.38)")
+                            }
+                        }
                         Text {
+                            visible: !vToastCode.visible
                             Layout.fillWidth: true
                             text: root.toastTitle
                             textFormat: Text.PlainText
-                            color: "#F3F4F6"
+                            color: Modes.text
                             font.pixelSize: 12
                             font.bold: true
                             elide: Text.ElideRight
@@ -386,29 +521,48 @@ Scope {
                             Layout.fillWidth: true
                             text: root.toastSub
                             textFormat: Text.PlainText
-                            color: ipc.accentColor
-                            font.pixelSize: 11
+                            color: Modes.muted
+                            font.pixelSize: 10
                             font.family: "monospace"
                             elide: Text.ElideRight
                             horizontalAlignment: Text.AlignHCenter
                         }
                     }
+
+                    Canvas {
+                        id: vToastBatt
+                        Layout.alignment: Qt.AlignHCenter
+                        readonly property string str: ipc.present && root.batteryPct >= 0 ? root.batteryPct + "%" : "--"
+                        readonly property real px: 1.45
+                        Layout.preferredWidth: Math.ceil(Modes.measureLed5x7(str, px).w)
+                        Layout.preferredHeight: Math.ceil(Modes.measureLed5x7(str, px).h)
+                        antialiasing: true
+                        onStrChanged: requestPaint()
+                        onVisibleChanged: if (visible) requestPaint()
+                        Component.onCompleted: requestPaint()
+                        onPaint: {
+                            const ctx = getContext("2d")
+                            ctx.reset()
+                            Modes.drawLed5x7(ctx, str, 0, 0, px, Modes.text, "rgba(53,58,71,0.38)")
+                        }
+                    }
+
                     RowLayout {
                         Layout.alignment: Qt.AlignHCenter
                         spacing: 3
                         Repeater {
-                            model: [15, 8, 20, 8, 15]
+                            model: [7, 14, 17, 11, 6]
                             delegate: Rectangle {
                                 id: vBar
                                 required property int modelData
                                 width: 3
                                 height: modelData
                                 radius: 2
-                                color: ipc.accentColor
+                                color: root.activeSignal
                                 SequentialAnimation on scale {
                                     running: expiry.running && root.vertical
                                     loops: Animation.Infinite
-                                    NumberAnimation { to: 0.36; duration: 280 + vBar.modelData * 10; easing.type: Easing.InOutSine }
+                                    NumberAnimation { to: 0.45; duration: 280 + vBar.modelData * 12; easing.type: Easing.InOutSine }
                                     NumberAnimation { to: 1; duration: 360; easing.type: Easing.InOutSine }
                                 }
                             }
@@ -417,6 +571,7 @@ Scope {
                 }
             }
 
+            // State 4: Peek (Exact settled sizes: 476x304 H / 276x484 V)
             View {
                 id: peekView
                 name: "peek"
@@ -424,14 +579,15 @@ Scope {
                 height: root.vertical ? 484 : 304
                 KeystonePeek {
                     id: peek
-                    anchors.centerIn: parent
-                    width: parent.width - 32
+                    anchors.fill: parent
+                    anchors.margins: root.vertical ? 13 : 14
                     portrait: root.vertical
                     service: ipc
                     onNavigate: page => root.navigate(page)
                 }
             }
 
+            // State 5: Hub (Exact settled size: 920x616)
             View {
                 id: hub
                 name: "hub"
@@ -443,21 +599,26 @@ Scope {
                     anchors.margins: 16
                     height: 56
                     spacing: 6
-                    CompactBadge { service: ipc; scale: 0.85 }
+                    CompactBadge {
+                        service: ipc
+                        emblemOnly: true
+                        emblemSize: 32
+                    }
                     Repeater {
                         model: [{ name: "", title: ipc.t("概览", "Overview") }].concat(root.pages)
                         delegate: Pill {
                             required property var modelData
                             Layout.fillWidth: true
-                            accent: ipc.accentColor
+                            accent: root.activeSignal
                             text: modelData.title
                             active: modelData.name === root.drawer
+                            solid: modelData.name === root.drawer
                             onClicked: root.drawer = modelData.name
                         }
                     }
                     Pill {
                         active: root.pillPinned
-                        accent: ipc.accentColor
+                        accent: root.activeSignal
                         text: active ? ipc.t("已固定", "Pinned") : ipc.t("固定", "Pin")
                         onClicked: root.pillPinned = !active
                     }
@@ -471,7 +632,7 @@ Scope {
                     width: parent.width
                     height: 1
                     y: 56
-                    color: "#1FFFFFFF"
+                    color: Modes.edge
                 }
                 RowLayout {
                     anchors.fill: parent
@@ -483,12 +644,13 @@ Scope {
                     KeystonePeek {
                         Layout.minimumWidth: 270
                         Layout.maximumWidth: 270
+                        Layout.alignment: Qt.AlignTop
                         portrait: true
                         rail: true
                         service: ipc
                         onNavigate: page => root.navigate(page)
                     }
-                    Rectangle { Layout.fillHeight: true; width: 1; color: "#1FFFFFFF" }
+                    Rectangle { Layout.fillHeight: true; width: 1; color: Modes.edge }
 
                     ColumnLayout {
                         Layout.fillWidth: true
@@ -502,20 +664,20 @@ Scope {
                                 text: !ipc.online ? ipc.t("重连中…", "Reconnecting…")
                                     : root.currentPage?.title ?? (app?.title || app?.app_id || ipc.profileLabel)
                                 textFormat: Text.PlainText
-                                color: "#F3F4F6"
+                                color: Modes.text
                                 font.pixelSize: 15 + ipc.fontDelta
                                 font.bold: true
                                 elide: Text.ElideRight
                             }
                             Pill {
                                 active: ipc.snapshot?.paused ?? false
-                                accent: ipc.accentColor
+                                accent: root.activeSignal
                                 text: active ? ipc.t("继续", "Resume") : ipc.t("暂停", "Pause")
                                 onClicked: ipc.send("set_paused", { paused: !active })
                             }
                             Pill {
                                 active: root.compassLink
-                                accent: ipc.accentColor
+                                accent: root.activeSignal
                                 text: ipc.t("◎ 罗盘", "◎ Compass")
                                 onClicked: ipc.send("radial_action", { action: active ? "close" : "open" })
                             }
@@ -528,7 +690,7 @@ Scope {
                             maximum: 4
                             step: 0.05
                             unit: "×"
-                            accent: ipc.accentColor
+                            accent: root.activeSignal
                             onCommit: amount => ipc.audio({ gain: amount })
                         }
 
@@ -604,7 +766,7 @@ Scope {
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
                             font.pixelSize: 12 + ipc.fontDelta
-                            color: ipc.accentColor
+                            color: root.activeSignal
                         }
                     }
                 }

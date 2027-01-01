@@ -314,6 +314,22 @@ ColumnLayout {
             onClicked: root.pillSettings.hoverPeekEnabled = !active
         }
         Toggle { label: root.service.t("紧凑主面板模式", "Compact panel"); field: "compact_mode" }
+        Caption { text: root.service.t("界面主题", "Theme") }
+        RowLayout {
+            uniformCellSizes: true
+            Repeater {
+                model: [
+                    [root.service.t("深色黑曜石", "Nothing Dark"), false],
+                    [root.service.t("浅色纸感", "Nothing Light"), true]
+                ]
+                delegate: Chip {
+                    required property var modelData
+                    text: modelData[0]
+                    active: root.pillSettings.lightTheme === modelData[1]
+                    onClicked: root.pillSettings.lightTheme = modelData[1]
+                }
+            }
+        }
         Options {
             label: root.service.t("卡片材质", "Surface")
             field: "surface_style"

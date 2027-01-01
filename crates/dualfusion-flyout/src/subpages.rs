@@ -175,7 +175,7 @@ pub fn build_controls_page(
             .and_then(Value::as_f64)
             .unwrap_or(0.0),
         exponent: 1.0,
-        accent: theme::accent_rgb(data.accent_preset()),
+        accent: crate::model::mode_info(data.effective_mode()).rgb,
     }));
     let curve_area = build_curve_graph(curve_state.clone());
 
@@ -819,8 +819,52 @@ fn encode_trig_json(p: &TrigParams) -> Value {
     }
 }
 
+fn make_single_shell(
+    title: &str,
+    subtitle: &str,
+    body: GtkBox,
+    on_back: Rc<dyn Fn()>,
+    on_close: Rc<dyn Fn()>,
+) -> GtkBox {
+    let shell = GtkBox::new(Orientation::Vertical, 8);
+    shell.add_css_class("df-subshell");
+    shell.set_hexpand(true);
+    shell.set_vexpand(true);
+
+    let (hdr, back, close) = subpage_header(title, subtitle);
+    back.connect_clicked(move |_| on_back());
+    close.connect_clicked(move |_| on_close());
+    shell.append(&hdr);
+    shell.append(&scrolled_area(&body));
+    shell
+}
+
+/// Builds a strict 1-to-1 dedicated Feel subpage (`"trig"`, `"a2h"`, or `"led"`)
+/// or falls back to the tabbed `build_feel_page` shell.
+pub fn build_feel_section_page(
+    section: &str,
+    data: &AppData,
+    socket: PathBuf,
+    on_back: Rc<dyn Fn()>,
+    on_close: Rc<dyn Fn()>,
+    on_refresh: Rc<dyn Fn()>,
+) -> GtkBox {
+    build_feel_impl(Some(section), data, socket, on_back, on_close, on_refresh)
+}
+
 /// Builds the `高级手感` in-place subpage (Triggers | Audio & A2H | Lightbar & Persona).
 pub fn build_feel_page(
+    data: &AppData,
+    socket: PathBuf,
+    on_back: Rc<dyn Fn()>,
+    on_close: Rc<dyn Fn()>,
+    on_refresh: Rc<dyn Fn()>,
+) -> GtkBox {
+    build_feel_impl(None, data, socket, on_back, on_close, on_refresh)
+}
+
+fn build_feel_impl(
+    single_section: Option<&str>,
     data: &AppData,
     socket: PathBuf,
     on_back: Rc<dyn Fn()>,
@@ -872,7 +916,7 @@ pub fn build_feel_page(
         snap: init_active.snap,
         freq_hz: init_active.freq_hz,
         side_label: if init_sync { "L2 + R2" } else { "L2" }.into(),
-        accent: theme::accent_rgb(data.accent_preset()),
+        accent: crate::model::mode_info(data.effective_mode()).rgb,
     }));
     let trig_graph = build_trigger_graph(trig_curve_state.clone());
     t_grp.append(&trig_graph);
@@ -1581,17 +1625,40 @@ pub fn build_feel_page(
     }
     light_tab.append(&edge_grp);
 
-    make_tab_shell(
-        "高级手感",
-        "自适应扳机、4ch A2H 触觉与灯条拟态",
-        &[
-            ("triggers", "自适应扳机", trig_tab),
-            ("audio", "音频与 A2H", audio_tab),
-            ("lightbar", "灯条与拟态", light_tab),
-        ],
-        on_back,
-        on_close,
-    )
+    match single_section {
+        Some("trig") => make_single_shell(
+            "自适应扳机",
+            "TRIGGERS · L2 / R2 阻力曲线",
+            trig_tab,
+            on_back,
+            on_close,
+        ),
+        Some("a2h") => make_single_shell(
+            "音频触觉 A2H",
+            "4CH DSP · 蓝牙音频与低频触觉",
+            audio_tab,
+            on_back,
+            on_close,
+        ),
+        Some("led") => make_single_shell(
+            "灯条色彩",
+            "LIGHTBAR · 灯条拟态与 Edge 身份",
+            light_tab,
+            on_back,
+            on_close,
+        ),
+        _ => make_tab_shell(
+            "高级手感",
+            "自适应扳机、4ch A2H 触觉与灯条拟态",
+            &[
+                ("triggers", "自适应扳机", trig_tab),
+                ("audio", "音频与 A2H", audio_tab),
+                ("lightbar", "灯条与拟态", light_tab),
+            ],
+            on_back,
+            on_close,
+        ),
+    }
 }
 
 /// Builds the `硬件测试` in-place subpage with live Cairo DualSense telemetry + 4ch counters.
@@ -1832,9 +1899,43 @@ pub fn build_settings_page(
 
     // Tab 2: Appearance (Flyout Anchor + Accent + Surface + Scale)
     let app_tab = GtkBox::new(Orientation::Vertical, 8);
-    app_tab.append(&section_label("浮窗位置与材质"));
+    app_tab.append(&section_label("主题与浮窗位置"));
     let a1 = group_box();
     let cur_prefs = prefs::load_prefs();
+    let (lt_row, lt_sw) = switch_row(
+        "Nothing Light 浅色纸感主题",
+        Some("切换哑光黑曜石 / 浅色纸感双主题"),
+        cur_prefs.light_theme,
+    );
+    a1.append(&lt_row);
+    {
+        let r = on_refresh.clone();
+        lt_sw.connect_state_set(move |_, active| {
+            let mut p = prefs::load_prefs();
+            p.light_theme = active;
+            prefs::save_prefs(p);
+            r();
+            glib::Propagation::Proceed
+        });
+    }
+
+    let rad_preview_btn = Button::with_label("◎ 打开随摇杆聚焦轮盘 HUD");
+    rad_preview_btn.add_css_class("df-btn");
+    {
+        let sock = socket.clone();
+        rad_preview_btn.connect_clicked(move |_| {
+            if let Ok(exe) = std::env::current_exe() {
+                let _ = std::process::Command::new(exe)
+                    .arg("--socket")
+                    .arg(&sock)
+                    .arg("--radial")
+                    .arg("--radial-preview")
+                    .spawn();
+            }
+        });
+    }
+    a1.append(&rad_preview_btn);
+
     let a_idx = ANCHOR_ITEMS
         .iter()
         .position(|(a, _)| *a == cur_prefs.anchor)
@@ -2095,15 +2196,20 @@ pub fn build_settings_page(
     }
     abt_tab.append(&ab1);
 
+    let en = data.english();
     make_tab_shell(
-        "软件设置",
-        "通用、外观、系统驱动与诊断调试",
+        if en { "Settings" } else { "软件设置" },
+        if en {
+            "Language, appearance, drivers & debug"
+        } else {
+            "语言、软件界面、系统驱动与诊断调试"
+        },
         &[
-            ("general", "通用", gen_tab),
-            ("appearance", "外观", app_tab),
-            ("system", "系统", sys_tab),
-            ("debug", "调试", dbg_tab),
-            ("about", "关于", abt_tab),
+            ("general", if en { "General" } else { "通用" }, gen_tab),
+            ("appearance", if en { "Style" } else { "界面" }, app_tab),
+            ("system", if en { "System" } else { "系统" }, sys_tab),
+            ("debug", if en { "Debug" } else { "调试" }, dbg_tab),
+            ("about", if en { "About" } else { "关于" }, abt_tab),
         ],
         on_back,
         on_close,

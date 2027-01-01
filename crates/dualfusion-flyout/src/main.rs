@@ -2,6 +2,7 @@ mod draw;
 mod layer;
 mod model;
 mod primary;
+mod radial;
 mod subpages;
 mod theme;
 mod ui;
@@ -25,13 +26,15 @@ use draw::PadTelemetry;
 use model::{AppData, call_rpc_async, fetch_all_async};
 use primary::PrimaryView;
 
-const FLYOUT_W: i32 = 396;
-const FLYOUT_H: i32 = 524;
+const FLYOUT_W: i32 = 376;
+const FLYOUT_H: i32 = 388;
 
 #[derive(Clone, Debug)]
 struct Cli {
     socket: PathBuf,
     managed: bool,
+    radial: bool,
+    radial_preview: bool,
     tray_xy: Option<(i32, i32)>,
     initial_page: Option<String>,
     anchor: Option<FlyoutAnchor>,
@@ -40,6 +43,8 @@ struct Cli {
 fn parse_cli() -> Cli {
     let mut socket = ipc::default_socket_path();
     let mut managed = false;
+    let mut radial = false;
+    let mut radial_preview = false;
     let mut tray_xy = None;
     let mut initial_page = None;
     let mut anchor = None;
@@ -52,6 +57,8 @@ fn parse_cli() -> Cli {
                 }
             }
             "--managed" => managed = true,
+            "--radial" => radial = true,
+            "--radial-preview" => radial_preview = true,
             "--page" => initial_page = args.next(),
             "--tray-xy" => {
                 if let Some(val) = args.next()
@@ -76,6 +83,8 @@ fn parse_cli() -> Cli {
     Cli {
         socket,
         managed,
+        radial,
+        radial_preview,
         tray_xy,
         initial_page,
         anchor,
@@ -83,28 +92,45 @@ fn parse_cli() -> Cli {
 }
 
 fn main() {
-    // Use GTK4's lightweight Cairo renderer by default unless user explicitly sets GSK_RENDERER.
-    // Avoids loading ~110 MiB of Nvidia Vulkan/EGL driver state for a compact 396x524 status popup.
     if std::env::var_os("GSK_RENDERER").is_none() {
         // SAFETY: called at startup before any threads or GTK initialization.
         unsafe { std::env::set_var("GSK_RENDERER", "cairo") };
     }
 
     let cli = parse_cli();
+    let app_id = if cli.radial {
+        "org.dualfusion.Radial"
+    } else {
+        "org.dualfusion.Flyout"
+    };
     let app = Application::builder()
-        .application_id("org.dualfusion.Flyout")
+        .application_id(app_id)
         .flags(gtk4::gio::ApplicationFlags::NON_UNIQUE)
         .build();
 
     app.connect_activate(move |app| {
         let css_provider = CssProvider::new();
-        theme::apply_css(&css_provider, "champagne", "solid", "standard", "#2DD4BF");
+        let disk_prefs = prefs::load_prefs();
+        theme::apply_css(
+            &css_provider,
+            disk_prefs.light_theme,
+            "solid",
+            "standard",
+            "142, 169, 240",
+            "#8EA9F0",
+            "#8EA9F0",
+        );
         if let Some(display) = gdk::Display::default() {
             gtk4::style_context_add_provider_for_display(
                 &display,
                 &css_provider,
                 gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
             );
+        }
+
+        if cli.radial {
+            radial::build_radial_window(app, cli.socket.clone(), cli.radial_preview, css_provider);
+            return;
         }
 
         let window = ApplicationWindow::builder()
@@ -117,7 +143,7 @@ fn main() {
             .build();
         window.add_css_class("df-window");
 
-        let cur_anchor = cli.anchor.unwrap_or_else(|| prefs::load_prefs().anchor);
+        let cur_anchor = cli.anchor.unwrap_or(disk_prefs.anchor);
         layer::init_layer_shell(
             &window,
             cur_anchor,
@@ -128,7 +154,7 @@ fn main() {
 
         let stack = Stack::new();
         stack.set_transition_type(StackTransitionType::SlideLeftRight);
-        stack.set_transition_duration(140);
+        stack.set_transition_duration(220);
         stack.set_size_request(FLYOUT_W, FLYOUT_H);
         window.set_child(Some(&stack));
 
@@ -194,7 +220,24 @@ fn main() {
                 *tw.borrow_mut() = None;
                 let snap = sd.borrow().clone();
                 let widget = match page {
-                    "controls" => subpages::build_controls_page(
+                    "trig" | "triggers" => subpages::build_feel_section_page(
+                        "trig",
+                        &snap,
+                        sock.clone(),
+                        back.clone(),
+                        close.clone(),
+                        refresh.clone(),
+                    ),
+                    "a2h" | "audio" => subpages::build_feel_section_page(
+                        "a2h",
+                        &snap,
+                        sock.clone(),
+                        back.clone(),
+                        close.clone(),
+                        refresh.clone(),
+                    ),
+                    "led" | "lightbar" => subpages::build_feel_section_page(
+                        "led",
                         &snap,
                         sock.clone(),
                         back.clone(),
@@ -208,7 +251,14 @@ fn main() {
                         close.clone(),
                         refresh.clone(),
                     ),
-                    "test" => {
+                    "touch" | "gyro" | "map" | "controls" => subpages::build_controls_page(
+                        &snap,
+                        sock.clone(),
+                        back.clone(),
+                        close.clone(),
+                        refresh.clone(),
+                    ),
+                    "test" | "poll" => {
                         let (w, area, lbl) = subpages::build_test_page(
                             &snap,
                             sock.clone(),
@@ -250,7 +300,6 @@ fn main() {
         stack.add_named(&primary.root, Some("home"));
         stack.set_visible_child_name("home");
 
-        // Wire real refresh callback
         {
             let sock = cli.socket.clone();
             let prim = primary.clone();
@@ -269,7 +318,6 @@ fn main() {
             *on_refresh_slot.borrow_mut() = Some(cb);
         }
 
-        // Initial load (and jump to --page if requested from tray right-click!)
         {
             let sock = cli.socket.clone();
             let prim = primary.clone();
@@ -288,7 +336,6 @@ fn main() {
             });
         }
 
-        // Periodic 1s background status refresh
         {
             let sock = cli.socket.clone();
             let prim = primary.clone();
@@ -318,16 +365,17 @@ fn main() {
             });
         }
 
-        // Live 15Hz telemetry loop ONLY while Hardware Test subpage is visible!
         {
             let sock = cli.socket.clone();
             let ap = active_page.clone();
             let pt = pad_tel.clone();
             let tw = test_widgets.clone();
             glib::timeout_add_local(Duration::from_millis(66), move || {
-                if ap.borrow().as_str() != "test" {
+                let cur = ap.borrow();
+                if cur.as_str() != "test" && cur.as_str() != "poll" {
                     return glib::ControlFlow::Continue;
                 }
+                drop(cur);
                 let pt2 = pt.clone();
                 let tw2 = tw.clone();
                 call_rpc_async(sock.clone(), "get_axes", vec![], move |res| {
@@ -339,26 +387,22 @@ fn main() {
                         let l2 = d.get("l2").and_then(Value::as_f64).unwrap_or(0.0);
                         let r2 = d.get("r2").and_then(Value::as_f64).unwrap_or(0.0);
                         let buttons = d.get("buttons").and_then(Value::as_u64).unwrap_or(0) as u32;
-                        {
+                        let circ = {
                             let mut t = pt2.borrow_mut();
-                            t.lx = lx;
-                            t.ly = ly;
-                            t.rx = rx;
-                            t.ry = ry;
-                            t.l2 = l2;
-                            t.r2 = r2;
-                            t.buttons = buttons;
-                        }
+                            t.record_sample(lx, ly, rx, ry, l2, r2, buttons);
+                            t.circularity_summary()
+                        };
                         if let Some((area, lbl)) = tw2.borrow().as_ref() {
                             area.queue_draw();
                             lbl.set_text(&format!(
-                                "L: {:3.0},{:3.0}   R: {:3.0},{:3.0}   L2: {:3.0}%   R2: {:3.0}%",
+                                "L:{:3.0},{:3.0} R:{:3.0},{:3.0} L2:{:2.0}% R2:{:2.0}% · {}",
                                 lx,
                                 ly,
                                 rx,
                                 ry,
                                 (l2 / 255.0) * 100.0,
-                                (r2 / 255.0) * 100.0
+                                (r2 / 255.0) * 100.0,
+                                circ
                             ));
                         }
                     }
@@ -367,7 +411,6 @@ fn main() {
             });
         }
 
-        // Esc key: subpage -> home, home -> close to tray
         {
             let keys = EventControllerKey::new();
             let ap = active_page.clone();

@@ -1,11 +1,13 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import "Modes.js" as Modes
 
+// Matte Nothing OS 3.0 tile button (--tile / --tile2 / --edge border, --paper/--ink solid state).
 Button {
     id: root
     property bool active: false
     property bool solid: false
-    property color accent: "#DDB898"
+    property color accent: Modes.paper
     property string hint: ""
     implicitHeight: 32
     horizontalPadding: 11
@@ -23,28 +25,29 @@ Button {
         radius: 10
         color: {
             if (root.solid && root.active)
-                return root.down ? Qt.darker(root.accent, 1.12) : root.hovered ? Qt.lighter(root.accent, 1.06) : root.accent
+                return root.down ? "#BDC2CE" : root.hovered ? "#E0E4ED" : Modes.paper
             if (root.active)
-                return Qt.alpha(root.accent, 0.16 + (root.down ? 0.12 : root.hovered ? 0.06 : 0))
-            return root.down ? "#3A3D47" : root.hovered ? "#32353E" : "#272930"
+                return root.down ? "#323745" : root.hovered ? "#2E3340" : Modes.tile2
+            return root.down ? "#2D313D" : root.hovered ? Modes.tile2 : Modes.tile
         }
         border.width: 1
         border.color: {
             if (root.visualFocus)
-                return "#E2E8F0"
+                return Modes.paper
             if (root.solid && root.active)
-                return Qt.lighter(root.accent, 1.15)
+                return Modes.paper
             if (root.active)
-                return Qt.alpha(root.accent, 0.48)
-            return "#1AFFFFFF"
+                return Qt.alpha(root.accent, 0.56)
+            return root.hovered ? "#4A5060" : Modes.edge
         }
     }
+
     contentItem: Text {
         text: root.text
         textFormat: Text.PlainText
-        color: (root.solid && root.active) ? "#1C1814" : root.active ? root.accent : "#E5E7EB"
-        font.pixelSize: 13
-        font.weight: (root.solid && root.active) ? Font.Bold : Font.Medium
+        color: (root.solid && root.active) ? Modes.ink : root.active ? Modes.text : (root.hovered ? Modes.text : Modes.muted)
+        font.pixelSize: 12
+        font.weight: (root.solid && root.active) || root.active ? Font.Bold : Font.Medium
         elide: Text.ElideRight
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter

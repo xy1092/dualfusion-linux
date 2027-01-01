@@ -8,68 +8,88 @@ use dualfusion_desktop::ipc;
 use gtk4::glib;
 use serde_json::{Value, json};
 
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug)]
 pub struct ModeInfo {
     pub key: &'static str,
     pub zh: &'static str,
     pub short_zh: &'static str,
+    pub code: &'static str,
+    pub led_name: &'static str,
     pub en: &'static str,
     pub color_hex: &'static str,
+    pub ink_soft: &'static str,
+    pub mist_rgb: &'static str,
     pub rgb: (f64, f64, f64),
-    pub glyph: &'static str,
-    pub arc_indent: i32,
+    pub hi_rgb: (f64, f64, f64),
 }
 
+/// Calibrated Nothing OS 3.0 protocol hues (zero neon glare).
 pub const ARC_MODES: &[ModeInfo] = &[
     ModeInfo {
         key: "xbox360",
         zh: "Xbox 360",
         short_zh: "Xbox",
+        code: "X360",
+        led_name: "XBOX 360",
         en: "Xbox 360",
-        color_hex: "#22C55E",
-        rgb: (0.133, 0.773, 0.369),
-        glyph: "A",
-        arc_indent: 0,
+        color_hex: "#79C99B",
+        ink_soft: "#9CE0B8",
+        mist_rgb: "121, 201, 155",
+        rgb: (0.475, 0.788, 0.608),
+        hi_rgb: (0.710, 0.925, 0.796),
     },
     ModeInfo {
         key: "direct",
         zh: "原生直连",
         short_zh: "直连",
+        code: "DIR",
+        led_name: "原生直连",
         en: "Native Direct",
-        color_hex: "#2DD4BF",
-        rgb: (0.176, 0.831, 0.749),
-        glyph: "◎",
-        arc_indent: 12,
+        color_hex: "#73C6CC",
+        ink_soft: "#96DFE4",
+        mist_rgb: "115, 198, 204",
+        rgb: (0.451, 0.776, 0.800),
+        hi_rgb: (0.698, 0.925, 0.937),
     },
     ModeInfo {
         key: "virtual_ds5",
         zh: "虚拟 DS5",
         short_zh: "DS5",
+        code: "DS5",
+        led_name: "虚拟 DS5",
         en: "Virtual DS5",
-        color_hex: "#5865F2",
-        rgb: (0.345, 0.396, 0.949),
-        glyph: "△",
-        arc_indent: 18,
+        color_hex: "#8EA9F0",
+        ink_soft: "#B0C5FA",
+        mist_rgb: "142, 169, 240",
+        rgb: (0.557, 0.663, 0.941),
+        hi_rgb: (0.780, 0.839, 1.000),
     },
     ModeInfo {
         key: "keyboard",
-        zh: "键鼠模式",
-        short_zh: "键盘",
+        zh: "键鼠映射",
+        short_zh: "键鼠",
+        code: "KBM",
+        led_name: "键鼠映射",
         en: "Keyboard",
-        color_hex: "#D97706",
-        rgb: (0.851, 0.467, 0.024),
-        glyph: "K",
-        arc_indent: 12,
+        color_hex: "#D9A66C",
+        ink_soft: "#ECC392",
+        mist_rgb: "217, 166, 108",
+        rgb: (0.851, 0.651, 0.424),
+        hi_rgb: (0.957, 0.835, 0.682),
     },
     ModeInfo {
         key: "ds4",
-        zh: "DualShock 4",
+        zh: "虚拟 DS4",
         short_zh: "DS4",
+        code: "DS4",
+        led_name: "虚拟 DS4",
         en: "DualShock 4",
-        color_hex: "#D6456B",
-        rgb: (0.839, 0.271, 0.420),
-        glyph: "○",
-        arc_indent: 2,
+        color_hex: "#D68298",
+        ink_soft: "#EBA6B8",
+        mist_rgb: "214, 130, 152",
+        rgb: (0.839, 0.510, 0.596),
+        hi_rgb: (0.949, 0.737, 0.796),
     },
 ];
 
@@ -90,6 +110,7 @@ pub struct AppData {
     pub error: Option<String>,
 }
 
+#[allow(dead_code)]
 impl AppData {
     pub fn online(&self) -> bool {
         self.state
@@ -217,6 +238,99 @@ impl AppData {
             .and_then(|p| p.pointer("/touchpad/mode"))
             .and_then(Value::as_str)
             == Some("Mouse")
+    }
+
+    pub fn touchpad_sens(&self) -> u64 {
+        self.profile
+            .as_ref()
+            .and_then(|p| p.pointer("/touchpad/sensitivity_percent"))
+            .and_then(Value::as_u64)
+            .unwrap_or(100)
+    }
+
+    pub fn gyro_enabled(&self) -> bool {
+        self.profile
+            .as_ref()
+            .and_then(|p| p.pointer("/gyro/mode"))
+            .and_then(Value::as_str)
+            .is_some_and(|m| m != "Off")
+    }
+
+    pub fn gyro_sens(&self) -> u64 {
+        self.profile
+            .as_ref()
+            .and_then(|p| p.pointer("/gyro/sensitivity_percent"))
+            .and_then(Value::as_u64)
+            .unwrap_or(100)
+    }
+
+    pub fn trigger_enabled(&self) -> bool {
+        let left_on = self
+            .profile
+            .as_ref()
+            .and_then(|p| p.pointer("/adaptive_triggers/left"))
+            .is_some_and(|v| v.as_str() != Some("Off"));
+        let right_on = self
+            .profile
+            .as_ref()
+            .and_then(|p| p.pointer("/adaptive_triggers/right"))
+            .is_some_and(|v| v.as_str() != Some("Off"));
+        left_on || right_on
+    }
+
+    pub fn trigger_badge(&self) -> String {
+        let Some(v) = self
+            .profile
+            .as_ref()
+            .and_then(|p| p.pointer("/adaptive_triggers/left"))
+        else {
+            return "OFF".into();
+        };
+        if v.as_str() == Some("Off") {
+            return "OFF".into();
+        }
+        if let Some(obj) = v.as_object()
+            && let Some((k, inner)) = obj.iter().next()
+        {
+            if let Some(f) = inner
+                .get("strength")
+                .or_else(|| inner.get("force"))
+                .and_then(Value::as_u64)
+            {
+                return format!("{}%", ((f * 100) / 8).min(100));
+            }
+            return match k.as_str() {
+                "Feedback" => "FEED".into(),
+                "Weapon" => "WALL".into(),
+                "Bow" => "BOW".into(),
+                "Vibration" => "VIB".into(),
+                _ => "ON".into(),
+            };
+        }
+        "ON".into()
+    }
+
+    pub fn lightbar_enabled(&self) -> bool {
+        self.profile
+            .as_ref()
+            .and_then(|p| p.get("lightbar_mode"))
+            .is_none_or(|v| v.as_str() != Some("Off"))
+    }
+
+    pub fn lightbar_hex(&self) -> String {
+        if let Some(rgb) = self
+            .profile
+            .as_ref()
+            .and_then(|p| p.pointer("/lightbar_mode/CustomRgb"))
+            .and_then(Value::as_array)
+            && rgb.len() == 3
+        {
+            let r = rgb[0].as_u64().unwrap_or(142).min(255);
+            let g = rgb[1].as_u64().unwrap_or(169).min(255);
+            let b = rgb[2].as_u64().unwrap_or(240).min(255);
+            return format!("#{r:02X}{g:02X}{b:02X}");
+        }
+        mode_info(self.effective_mode()).color_hex.to_string()
     }
 
     pub fn profile_id(&self) -> String {

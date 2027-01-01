@@ -3,7 +3,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import "Modes.js" as Modes
 
+// Nothing OS 3.0 dotted slider track + matte paper fill & 12px circular knob.
 RowLayout {
     id: root
     required property string label
@@ -12,18 +14,23 @@ RowLayout {
     property real step: 1
     property string unit: "%"
     property string autoText: "跟随"
-    property color accent: "#DDB898"
+    property color accent: Modes.paper
+    property bool compact: false
+    property bool hideLabel: false
+    property bool hideValue: false
     signal commit(real amount)
     readonly property alias dragging: slider.pressed
-    property bool compact: false
-    spacing: compact ? 4 : 10
+    spacing: compact ? 6 : 10
 
     Text {
+        visible: !root.hideLabel && root.label.length > 0
         text: root.label
-        Layout.preferredWidth: root.compact ? 52 : 62
-        font.pixelSize: root.compact ? 12 : 13
-        color: "#D4D7DF"
+        textFormat: Text.PlainText
+        Layout.preferredWidth: root.compact ? 48 : 62
+        font.pixelSize: root.compact ? 11 : 13
+        color: Modes.muted
     }
+
     Slider {
         id: slider
         Layout.fillWidth: true
@@ -32,38 +39,64 @@ RowLayout {
         to: root.maximum
         stepSize: root.step
         snapMode: Slider.SnapAlways
-        implicitHeight: 28
-        background: Rectangle {
+        implicitHeight: root.compact ? 22 : 26
+        leftPadding: 6
+        rightPadding: 6
+
+        background: Item {
             x: slider.leftPadding
             y: (slider.height - height) / 2
             width: slider.availableWidth
-            height: 4
-            radius: 2
-            color: "#525662"
+            height: 6
+
+            // Nothing OS dotted track
+            Canvas {
+                id: dottedTrack
+                anchors.fill: parent
+                onWidthChanged: requestPaint()
+                onVisibleChanged: if (visible) requestPaint()
+                Component.onCompleted: requestPaint()
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.reset()
+                    ctx.fillStyle = Modes.dim
+                    const cy = height / 2
+                    for (let px = 2; px < width - 1; px += 7) {
+                        ctx.beginPath()
+                        ctx.arc(px, cy, 1.15, 0, Math.PI * 2)
+                        ctx.fill()
+                    }
+                }
+            }
+
+            // Matte paper fill bar
             Rectangle {
-                width: parent.width * slider.visualPosition
-                height: parent.height
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.max(0, parent.width * slider.visualPosition)
+                height: 3
                 radius: 2
-                color: root.accent
+                color: Modes.paper
             }
         }
-        handle: Rectangle {
+
+        handle: Item {
             x: slider.leftPadding + slider.visualPosition * (slider.availableWidth - width)
             y: (slider.height - height) / 2
-            implicitWidth: 20
-            implicitHeight: 20
-            radius: 10
-            color: slider.pressed ? "#434752" : "#343740"
-            border.width: 1
-            border.color: slider.visualFocus ? root.accent : "#38FFFFFF"
+            implicitWidth: 16
+            implicitHeight: 16
             Rectangle {
                 anchors.centerIn: parent
-                width: 9
-                height: 9
-                radius: 4.5
-                color: root.accent
+                width: 12
+                height: 12
+                radius: 6
+                color: Modes.paper
+                border.width: 2
+                border.color: slider.visualFocus ? root.accent : Modes.tile
+                scale: slider.pressed ? 1.18 : (slider.hovered ? 1.1 : 1)
+                Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutQuad } }
             }
         }
+
         property real draft: -1
         Binding on value {
             when: !slider.pressed
@@ -83,13 +116,17 @@ RowLayout {
             }
         }
     }
+
     Text {
+        visible: !root.hideValue
         text: !slider.pressed && root.current < 0 ? root.autoText
               : slider.value.toFixed(root.step < 1 ? 2 : 0) + root.unit
-        Layout.preferredWidth: root.compact ? 38 : 48
+        textFormat: Text.PlainText
+        Layout.preferredWidth: root.compact ? 36 : 48
         horizontalAlignment: Text.AlignRight
-        color: "#F1F5F9"
-        font.pixelSize: root.compact ? 12 : 13
+        color: slider.pressed ? Modes.text : Modes.muted
+        font.family: "monospace"
+        font.pixelSize: root.compact ? 10 : 12
         font.weight: Font.Medium
     }
 }

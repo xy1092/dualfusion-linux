@@ -131,40 +131,78 @@ fn mode_label(mode: &str) -> &'static str {
     }
 }
 
-/// Programmatic 32x32 ARGB32 DualOrb tray icon (left blue orb + right champagne-gold ring).
-fn dual_orb_icon() -> Icon {
+/// Programmatic 32x32 ARGB32 Emblem #5 (`双轨磁吸环抱 · Magnetic Dual-Arcs`) tray icon.
+/// Upper brushed-titanium silver arc + lower desaturated protocol mist arc + fusion center dot.
+fn magnetic_arcs_icon(online: bool, mode: &str) -> Icon {
     const W: i32 = 32;
     const H: i32 = 32;
     let mut data = vec![0u8; (W * H * 4) as usize];
-    let set = |buf: &mut [u8], x: i32, y: i32, a: u8, r: u8, g: u8, b: u8| {
-        if (0..W).contains(&x) && (0..H).contains(&y) {
-            let idx = ((y * W + x) * 4) as usize;
+    let (mr, mg, mb) = if !online {
+        (0x7B_u8, 0x89_u8, 0x9E_u8)
+    } else {
+        match mode {
+            "xbox360" => (0x79, 0xC9, 0x9B),
+            "direct" => (0x73, 0xC6, 0xCC),
+            "virtual_ds5" => (0x8E, 0xA9, 0xF0),
+            "keyboard" => (0xD9, 0xA6, 0x6C),
+            "ds4" => (0xD6, 0x82, 0x98),
+            _ => (0x73, 0xC6, 0xCC),
+        }
+    };
+    let rot = 35.0_f32.to_radians();
+    let (sr, cr) = (rot.sin(), rot.cos());
+    let cx = 15.5_f32;
+    let cy = 15.5_f32;
+    let r_mid = 10.6_f32;
+    let half_w = 1.95_f32;
+
+    let blend_px = |buf: &mut [u8], x: i32, y: i32, cov: f32, r: u8, g: u8, b: u8| {
+        let a = (cov.clamp(0.0, 1.0) * 255.0).round() as u8;
+        if a == 0 || !(0..W).contains(&x) || !(0..H).contains(&y) {
+            return;
+        }
+        let idx = ((y * W + x) * 4) as usize;
+        if a > buf[idx] {
             buf[idx] = a;
             buf[idx + 1] = r;
             buf[idx + 2] = g;
             buf[idx + 3] = b;
         }
     };
+
     for y in 0..H {
         for x in 0..W {
-            let dx1 = (x as f32) - 10.5;
-            let dy1 = (y as f32) - 16.0;
-            let d1 = (dx1 * dx1 + dy1 * dy1).sqrt();
-            if d1 <= 8.2 {
-                if d1 >= 6.4 {
-                    set(&mut data, x, y, 255, 0xA9, 0xB3, 0xFF);
-                } else {
-                    set(&mut data, x, y, 255, 0x42, 0x72, 0xF5);
+            let dx = x as f32 - cx;
+            let dy = y as f32 - cy;
+            let dist = (dx * dx + dy * dy).sqrt();
+
+            // Center fusion core: solid dot online, hollow ring offline
+            if online {
+                let cov = (3.4 - dist).clamp(0.0, 1.0);
+                if cov > 0.0 {
+                    blend_px(&mut data, x, y, cov, mr, mg, mb);
+                }
+            } else {
+                let cov = (1.1 - (dist - 3.2).abs()).clamp(0.0, 1.0);
+                if cov > 0.0 {
+                    blend_px(&mut data, x, y, cov * 0.85, mr, mg, mb);
                 }
             }
 
-            let dx2 = (x as f32) - 21.5;
-            let dy2 = (y as f32) - 16.0;
-            let d2 = (dx2 * dx2 + dy2 * dy2).sqrt();
-            if (5.6..=8.4).contains(&d2) || d2 <= 2.8 {
-                set(&mut data, x, y, 255, 0xDD, 0xB8, 0x98);
-            } else if d2 < 5.6 && d1 > 8.2 {
-                set(&mut data, x, y, 220, 0x18, 0x1C, 0x26);
+            // Rotate coordinates by +35 deg so upper/lower symmetric gaps align at -35 deg
+            let rx = dx * cr - dy * sr;
+            let ry = dx * sr + dy * cr;
+            let ang = ry.atan2(rx); // -pi..pi
+            let ring_cov = (half_w + 0.65 - (dist - r_mid).abs()).clamp(0.0, 1.0);
+            if ring_cov > 0.0 {
+                // Upper arc: angle in [-pi + 0.34, -0.34]
+                if (-std::f32::consts::PI + 0.34..=-0.34).contains(&ang) {
+                    let fade = if online { 0.94 } else { 0.68 };
+                    blend_px(&mut data, x, y, ring_cov * fade, 0xD0, 0xDA, 0xE6);
+                } else if (0.34..=std::f32::consts::PI - 0.34).contains(&ang) {
+                    let fade = if online { 0.96 } else { 0.68 };
+                    blend_px(&mut data, x, y, ring_cov * fade, mr, mg, mb);
+                }
             }
         }
     }
@@ -230,7 +268,12 @@ impl Tray for DualFusionTray {
     }
 
     fn icon_pixmap(&self) -> Vec<Icon> {
-        vec![dual_orb_icon()]
+        let (online, mode) = self
+            .snap
+            .lock()
+            .map(|s| (s.online, s.mode.clone()))
+            .unwrap_or((false, "direct".into()));
+        vec![magnetic_arcs_icon(online, &mode)]
     }
 
     fn tool_tip(&self) -> ToolTip {
@@ -329,6 +372,13 @@ impl Tray for DualFusionTray {
                 label: "显示 / 隐藏状态浮窗".into(),
                 activate: Box::new(|this: &mut Self| {
                     let _ = this.tx.send(TrayCmd::ToggleWindow);
+                }),
+                ..Default::default()
+            }),
+            MenuItem::Standard(StandardItem {
+                label: "◎ 打开轮盘 HUD".into(),
+                activate: Box::new(|this: &mut Self| {
+                    let _ = this.tx.send(TrayCmd::OpenRadial);
                 }),
                 ..Default::default()
             }),
