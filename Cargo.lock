@@ -180,7 +180,7 @@ checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 
 [[package]]
 name = "dualfusion-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dualfusion-ipc",
  "serde_json",
@@ -188,7 +188,7 @@ dependencies = [
 
 [[package]]
 name = "dualfusion-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "dualfusion-ipc",
@@ -199,7 +199,7 @@ dependencies = [
 
 [[package]]
 name = "dualfusion-daemon"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "allocation-counter",
  "cc",
@@ -217,7 +217,7 @@ dependencies = [
 
 [[package]]
 name = "dualfusion-desktop"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dualfusion-ipc",
  "ksni",
@@ -227,7 +227,7 @@ dependencies = [
 
 [[package]]
 name = "dualfusion-flyout"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dualfusion-desktop",
  "gtk4",
@@ -237,7 +237,7 @@ dependencies = [
 
 [[package]]
 name = "dualfusion-ipc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -245,7 +245,7 @@ dependencies = [
 
 [[package]]
 name = "dualfusion-overlay"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dualfusion-ipc",
  "rustix",
@@ -257,7 +257,7 @@ dependencies = [
 
 [[package]]
 name = "dualfusion-proto"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "endi"

@@ -68,16 +68,16 @@ jobs:
           shellcheck packaging/steamos/*.sh
           ./packaging/steamos/test-sandbox.sh
 
-      - name: Build SteamOS release binaries & Decky plugin
+      - name: Build SteamOS & Generic Linux Desktop release binaries & Decky plugin
         run: |
-          cargo build --release --bin dualfusiond --bin dualfusionctl --bin dualfusion-overlay
+          cargo build --release --bin dualfusiond --bin dualfusionctl --bin dualfusion-overlay --bin dualfusion-desktop --bin dualfusion-flyout
           cc -O2 -Wall -Wextra -Werror packaging/helper/dualfusion-priv-helper.c -o target/release/dualfusion-priv-helper
           npm --prefix ui/steamos-decky ci --ignore-scripts
           npm --prefix ui/steamos-decky run typecheck
           npm --prefix ui/steamos-decky run build
           npm --prefix ui/steamos-decky test
 
-      - name: Assemble reproducible SteamOS tarball & checksum
+      - name: Assemble reproducible SteamOS & Generic Linux tarballs & checksums
         env:
           SOURCE_DATE_EPOCH: "1700000000"
         run: |
@@ -85,6 +85,38 @@ jobs:
           (
             cd packaging/steamos/dist
             sha256sum dualfusion-steamos-x86_64.tar.gz > dualfusion-steamos-x86_64.tar.gz.sha256
+          )
+
+          work=$(mktemp -d)
+          bundle="$work/dualfusion-linux-x86_64"
+          mkdir -p "$bundle/bin" "$bundle/desktop" "$bundle/systemd" "$bundle/systemd-system" "$bundle/udev" "$bundle/wireplumber" "$bundle/kmod"
+          for b in dualfusiond dualfusionctl dualfusion-overlay dualfusion-desktop dualfusion-flyout dualfusion-priv-helper; do
+            install -Dm755 "target/release/$b" "$bundle/bin/$b"
+          done
+          install -Dm644 packaging/desktop/dualfusion-desktop.desktop "$bundle/desktop/dualfusion-desktop.desktop"
+          install -Dm644 packaging/desktop/dualfusion-desktop-autostart.desktop "$bundle/desktop/dualfusion-desktop-autostart.desktop"
+          install -Dm644 packaging/desktop/dualfusion.svg "$bundle/desktop/dualfusion.svg"
+          install -Dm644 packaging/desktop/dualfusion-desktop.service "$bundle/systemd/dualfusion-desktop.service"
+          install -Dm644 packaging/steamos/systemd/dualfusiond.service "$bundle/systemd/dualfusiond.service"
+          install -Dm644 packaging/steamos/systemd/dualfusion-overlay.service "$bundle/systemd/dualfusion-overlay.service"
+          install -Dm644 packaging/steamos/systemd-system/dualfusion-priv.socket "$bundle/systemd-system/dualfusion-priv.socket"
+          install -Dm644 packaging/steamos/systemd-system/dualfusion-priv@.service "$bundle/systemd-system/dualfusion-priv@.service"
+          install -Dm644 packaging/steamos/70-dualfusion.rules "$bundle/udev/70-dualfusion.rules"
+          install -Dm644 packaging/steamos/wireplumber/51-dualfusion-dualsense-audio.conf "$bundle/wireplumber/51-dualfusion-dualsense-audio.conf"
+          install -Dm644 packaging/kmod/dualfusion_usb_oc.c "$bundle/kmod/dualfusion_usb_oc.c"
+          install -Dm644 packaging/kmod/Makefile "$bundle/kmod/Makefile"
+          install -Dm644 docs/LINUX-GENERIC.md "$bundle/LINUX-GENERIC.md"
+          install -Dm644 LICENSE "$bundle/LICENSE"
+          (
+            cd "$bundle"
+            sha256sum bin/* desktop/* systemd/* systemd-system/* udev/* wireplumber/* kmod/* LINUX-GENERIC.md LICENSE > SHA256SUMS
+          )
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@${SOURCE_DATE_EPOCH}" \
+            -C "$work" -czf packaging/steamos/dist/dualfusion-linux-x86_64.tar.gz dualfusion-linux-x86_64
+          rm -rf "$work"
+          (
+            cd packaging/steamos/dist
+            sha256sum dualfusion-linux-x86_64.tar.gz > dualfusion-linux-x86_64.tar.gz.sha256
             ls -lh
           )
 
@@ -96,4 +128,6 @@ jobs:
           files: |
             packaging/steamos/dist/dualfusion-steamos-x86_64.tar.gz
             packaging/steamos/dist/dualfusion-steamos-x86_64.tar.gz.sha256
+            packaging/steamos/dist/dualfusion-linux-x86_64.tar.gz
+            packaging/steamos/dist/dualfusion-linux-x86_64.tar.gz.sha256
             packaging/steamos/bootstrap.sh

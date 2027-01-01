@@ -19,20 +19,20 @@
 
 ## 界面预览
 
-> **极轻架构**：纯 Rust 系统托盘待机仅 **`~4.2 MiB` 内存**，点击托盘按需弹出原生 **GTK 4 + Cairo** `396×524` 主控浮窗（关闭即回收进程），兼容 KDE / GNOME / Hyprland / Sway / Niri / XFCE；另附独立无焦点游戏内 5 扇区轮盘、Niri iNiR 原生插件与 SteamOS Decky 插件。
+> **极轻架构 · Nothing OS 3.0 精工界面**：纯 Rust 系统托盘待机仅 **`~4.2 MiB` 内存**，按需弹出原生 **GTK 4 + Cairo** `376×408` 主控浮窗（关闭即回收进程），配备 24 刻度机械徽章、16×16 LED 点阵模式标、`2×2` Cairo 矢量微砖及深色/浅色纸白/材质/双语实时切换，兼容 KDE / GNOME / Hyprland / Sway / Niri / XFCE；另附 **760px 纯透明克制矿彩无焦点 5 扇区轮盘**、Niri iNiR 悬浮胶囊插件与 SteamOS Decky 插件。
 
 <table>
   <tr>
-    <td align="center"><img src="docs/assets/flyout-home.png" width="210" alt="主控浮窗" /><br /><sub><b>主控面板</b> · 双圆切模式 / 1000Hz / 隐藏手柄</sub></td>
-    <td align="center"><img src="docs/assets/flyout-feel.png" width="210" alt="自适应扳机曲线" /><br /><sub><b>高级手感</b> · L2/R2 独立扳机曲线与 A2H</sub></td>
-    <td align="center"><img src="docs/assets/flyout-controls.png" width="210" alt="摇杆曲线与按键配置" /><br /><sub><b>摇杆与映射</b> · 响应曲线 / 死区 / 陀螺仪</sub></td>
-    <td align="center"><img src="docs/assets/flyout-test.png" width="210" alt="实时硬件检测" /><br /><sub><b>硬件检测</b> · 实时摇杆扳机图示与自检</sub></td>
+    <td align="center"><img src="docs/assets/flyout-home.png" width="210" alt="主控浮窗" /><br /><sub><b>主控面板</b> · 24 刻度表盘 / 1000Hz / 2×2 矢量微砖</sub></td>
+    <td align="center"><img src="docs/assets/flyout-feel.png" width="210" alt="自适应扳机曲线" /><br /><sub><b>自适应扳机</b> · L2/R2 独立阻力曲线与脉冲测试</sub></td>
+    <td align="center"><img src="docs/assets/flyout-controls.png" width="210" alt="摇杆曲线与按键配置" /><br /><sub><b>摇杆与映射</b> · 响应曲线 / 死区 / 陀螺仪 / 方案</sub></td>
+    <td align="center"><img src="docs/assets/flyout-test.png" width="210" alt="实时硬件检测" /><br /><sub><b>硬件检测</b> · 实时手柄图示 / 圆度误差 / 脉冲自检</sub></td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="docs/assets/radial-wheel.png" width="560" alt="游戏内无焦点 5 扇区轮盘" /><br />
-  <sub><b>游戏内无焦点 5 扇区轮盘</b> · 长按手柄静音键呼出，不抢占游戏焦点（支持 Niri / iNiR、Gamescope 与 Wayland layer-shell）</sub>
+  <img src="docs/assets/radial-wheel.png" width="600" alt="760px 纯透明克制矿彩无焦点 5 扇区轮盘" /><br />
+  <sub><b>760px 纯透明无焦点 5 扇区轮盘</b> · 无矩形底框悬浮于游戏之上，五色低饱和矿彩丝绒渐变 + 360° 摇杆追踪弧（支持通用 Wayland GTK 4、Niri iNiR 与 Gamescope）</sub>
 </p>
 
 ---
@@ -56,7 +56,7 @@
 | **Arch Linux / CachyOS / EndeavourOS** | GTK 4 浮窗 + 托盘 + 游戏轮盘 | 仓库 `packaging/arch/` `PKGBUILD` (`makepkg -si`) + `dualfusion-usb-oc-dkms` | **[Arch 安装指南 →](docs/ARCH-INSTALL.md)** |
 | **SteamOS / Steam Deck / Bazzite** | Decky QAM + Gamescope 轮盘 | [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) 发行包或下方一行命令 | **[SteamOS 安装指南 →](docs/STEAMOS-INSTALL.md)** |
 | **NixOS (Flake / Home Manager)** | iNiR QML 插件或 GTK 4 浮窗 | Flake 输入 `github:xy1092/dualfusion-linux` | **[NixOS 安装指南 →](docs/NIXOS-INSTALL.md)** |
-| **Ubuntu / Fedora / Debian / 其他 Linux** | GTK 4 浮窗 + 托盘 + 游戏轮盘 | [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) 或源码编译 | **[通用 Linux 指南 →](docs/LINUX-GENERIC.md)** |
+| **Ubuntu / Fedora / Debian / 其他 Linux** | GTK 4 浮窗 + 托盘 + 透明矿彩轮盘 | [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) `dualfusion-linux-x86_64.tar.gz` 或源码编译 | **[通用 Linux 指南 →](docs/LINUX-GENERIC.md)** |
 
 ### 各系统快速下载命令
 
@@ -106,7 +106,9 @@ inputs.dualfusion-linux = {
 </details>
 
 <details>
-<summary><b>Ubuntu / Fedora / Debian / 源码编译</b></summary>
+<summary><b>Ubuntu / Fedora / Debian（预编译包或源码编译）</b></summary>
+
+可直接在 [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) 下载预编译的 `dualfusion-linux-x86_64.tar.gz`（含守护进程、CLI、GTK 4 主控浮窗与透明轮盘、托盘与 systemd/udev/WirePlumber 规则），或自行编译：
 
 ```bash
 git clone https://github.com/xy1092/dualfusion-linux.git

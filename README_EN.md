@@ -19,20 +19,20 @@
 
 ## Screenshots
 
-> **Ultra-lightweight native architecture**: Pure-Rust system tray (`dualfusion-desktop`, **`~4.2 MiB` RAM idle**) that spawns a crisp native **GTK 4 + Cairo** `396×524` status flyout on demand and reaps it on close — compatible with KDE Plasma, GNOME, Hyprland, Sway, Niri, and XFCE. Also includes a non-focusable 5-sector in-game radial wheel, native Niri/iNiR plugin, and SteamOS Decky QAM plugin.
+> **Ultra-lightweight Nothing OS 3.0 craft**: Pure-Rust system tray (`dualfusion-desktop`, **`~4.2 MiB` RAM idle**) that spawns a native **GTK 4 + Cairo** `376×408` flyout on demand and reaps it on close — featuring a 24-tick machined emblem, 16×16 LED dot-matrix mode readout, `2×2` Cairo vector micro-tiles, and live Dark/Light Paper, surface style, and bilingual settings across KDE, GNOME, Hyprland, Sway, Niri, and XFCE. Also includes a **760px background-free transparent Muted Mineral Glass Radial HUD**, native Niri/iNiR edge capsule plugin, and SteamOS Decky QAM plugin.
 
 <table>
   <tr>
-    <td align="center"><img src="docs/assets/flyout-home.png" width="210" alt="Primary Flyout" /><br /><sub><b>Primary Flyout</b> · Dual-Orb / 1000Hz / Hide Pad</sub></td>
-    <td align="center"><img src="docs/assets/flyout-feel.png" width="210" alt="Adaptive Triggers Curve" /><br /><sub><b>Adaptive Triggers</b> · Live L2/R2 Force Curve & A2H</sub></td>
-    <td align="center"><img src="docs/assets/flyout-controls.png" width="210" alt="Stick Curve & Remap" /><br /><sub><b>Controls & Axes</b> · Stick Curves / Deadzone / Gyro</sub></td>
-    <td align="center"><img src="docs/assets/flyout-test.png" width="210" alt="Live Hardware Test" /><br /><sub><b>Hardware Test</b> · Real-time Pad Map & Pulse Self-Test</sub></td>
+    <td align="center"><img src="docs/assets/flyout-home.png" width="210" alt="Primary Flyout" /><br /><sub><b>Primary Flyout</b> · 24-Tick Dial / 1000Hz / 2×2 Vector Tiles</sub></td>
+    <td align="center"><img src="docs/assets/flyout-feel.png" width="210" alt="Adaptive Triggers Curve" /><br /><sub><b>Adaptive Triggers</b> · Live L2/R2 Force Curve & Pulse Test</sub></td>
+    <td align="center"><img src="docs/assets/flyout-controls.png" width="210" alt="Stick Curve & Remap" /><br /><sub><b>Controls & Axes</b> · Stick Curves / Deadzone / Gyro / Profiles</sub></td>
+    <td align="center"><img src="docs/assets/flyout-test.png" width="210" alt="Live Hardware Test" /><br /><sub><b>Hardware Test</b> · Live Pad Map / Circularity % / Self-Test</sub></td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="docs/assets/radial-wheel-en.png" width="560" alt="Non-focusable 5-Sector Radial Wheel" /><br />
-  <sub><b>Non-focusable 5-Sector Radial Wheel</b> · Hold the controller Mute button to switch protocols & rumble in-game without stealing focus</sub>
+  <img src="docs/assets/radial-wheel-en.png" width="600" alt="760px Transparent Mineral Glass 5-Sector Radial HUD" /><br />
+  <sub><b>760px Transparent Mineral Glass Radial HUD</b> · Floats directly over games with zero backdrop box, 5 muted mineral velvet hues & 360° stick-tracking arc (Generic Wayland GTK 4, Niri iNiR & Gamescope)</sub>
 </p>
 
 ---
@@ -56,7 +56,7 @@ Choose your distribution below (detailed setup, desktop integration, permissions
 | **Arch Linux / CachyOS / EndeavourOS** | GTK 4 Flyout + Tray + Overlay | Repo `packaging/arch/` `PKGBUILD` (`makepkg -si`) + `dualfusion-usb-oc-dkms` | **[Arch Guide →](docs/ARCH-INSTALL.md)** |
 | **SteamOS / Steam Deck / Bazzite** | Decky QAM + Gamescope Overlay | [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) tarball or one-line installer below | **[SteamOS Guide →](docs/STEAMOS-INSTALL.md)** |
 | **NixOS (Flake / Home Manager)** | iNiR QML Plugin or GTK 4 Flyout | Flake input `github:xy1092/dualfusion-linux` | **[NixOS Guide →](docs/NIXOS-INSTALL.md)** |
-| **Ubuntu / Fedora / Debian / Other Linux** | GTK 4 Flyout + Tray + Overlay | [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) or build from source | **[Generic Linux Guide →](docs/LINUX-GENERIC.md)** |
+| **Ubuntu / Fedora / Debian / Other Linux** | GTK 4 Flyout + Tray + Transparent Radial | [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) `dualfusion-linux-x86_64.tar.gz` or build from source | **[Generic Linux Guide →](docs/LINUX-GENERIC.md)** |
 
 ### Quick Download Commands by OS
 
@@ -106,7 +106,9 @@ Full NixOS and Home Manager module setup: [docs/NIXOS-INSTALL.md](docs/NIXOS-INS
 </details>
 
 <details>
-<summary><b>Ubuntu / Fedora / Debian / Build from Source</b></summary>
+<summary><b>Ubuntu / Fedora / Debian (Prebuilt Tarball or Build from Source)</b></summary>
+
+Download `dualfusion-linux-x86_64.tar.gz` from [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) (includes daemon, CLI, GTK 4 flyout & transparent radial HUD, system tray, and systemd/udev/WirePlumber rules), or compile from source:
 
 ```bash
 git clone https://github.com/xy1092/dualfusion-linux.git

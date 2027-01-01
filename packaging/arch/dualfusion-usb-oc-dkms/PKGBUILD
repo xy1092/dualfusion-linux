@@ -1,6 +1,6 @@
 # Maintainer: xy1092 <https://github.com/xy1092/dualfusion-linux>
 pkgname=dualfusion-usb-oc-dkms
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="DKMS kernel module for 1000 Hz USB HID polling on Sony DualSense (054c:0ce6)"
 arch=('x86_64' 'aarch64')
