@@ -30,7 +30,7 @@ function LiveTriggers({ state, ...props }: ProfileProps & { state: Snapshot }) {
   return <TriggerPanel {...props} axes={axes} global={state.global_triggers} />;
 }
 
-export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => void; initialTab?: number }) {
+export function DeckStudio({ closeModal, initialTab = 0, initialUiView = false }: { closeModal?: () => void; initialTab?: number; initialUiView?: boolean }) {
   const { snapshot, profile, change, save, retry, error } = useController();
   const settings = useSettings(snapshot?.state_revision ?? 0);
   const english = isEnglish(settings.data?.language);
@@ -83,7 +83,7 @@ export function DeckStudio({ closeModal, initialTab = 0 }: { closeModal?: () => 
       case 0: return <>
         <Focusable flow-children="row" navEntryPreferPosition={2} className="df-grid df-cards">
           <Focusable flow-children="column" navEntryPreferPosition={3} className="df-col">
-            <AppSettingsPanel {...props} state={snapshot} save={save} jump={() => setTab(1)} />
+            <AppSettingsPanel {...props} state={snapshot} save={save} jump={() => setTab(1)} initialUiView={initialUiView} />
           </Focusable>
           <Focusable flow-children="column" navEntryPreferPosition={3} className="df-col">
             <section>

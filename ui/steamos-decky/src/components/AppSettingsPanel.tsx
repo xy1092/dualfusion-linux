@@ -13,15 +13,15 @@ function confirm(title: string, message: string, okText: string, cancelText: str
     strOKButtonText={okText} strCancelButtonText={cancelText} onOK={action} />, activeSteamWindow());
 }
 
-export function AppSettingsPanel({ state, profile, change, save, jump }: ProfileProps & {
-  state: Snapshot; save: () => void; jump: () => void;
+export function AppSettingsPanel({ state, profile, change, save, jump, initialUiView = false }: ProfileProps & {
+  state: Snapshot; save: () => void; jump: () => void; initialUiView?: boolean;
 }) {
   const { t } = useT();
   const read = useCallback(() => api.profiles(), [state.state_revision]);
   const list = useLive(read, true, 5000);
   const profiles = list.value?.status === "ok" ? list.value.profiles : [];
   const { data, error, retry } = useSettings(state.state_revision);
-  const [uiView, setUiView] = useState(false);
+  const [uiView, setUiView] = useState(initialUiView);
   const update = (patch: Partial<AppSettings>) => void change(api.setAppSettings(patch));
   const profileLabel = (name: string) => name === "Global" ? t("全局默认", "Global") : name;
 

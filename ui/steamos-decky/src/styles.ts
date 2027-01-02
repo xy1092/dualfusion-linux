@@ -126,56 +126,79 @@ export const styles = `
 }
 .df-modes i { display: block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .df-qam-block { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.df-qam-label { font-size: 11.5px; color: var(--muted); letter-spacing: .02em; }
+.df-qam-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.df-qam-label { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .02em; }
+.df-qam-val { font: 700 10px monospace; color: var(--gold); letter-spacing: .04em; }
 .df-qam-triggers { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; }
-.df .df-qam-triggers button, .df .df-qam-triggers button.DialogButton, .df .df-qam-triggers button.DialogButton:enabled {
-  min-height: 32px; padding: 4px 2px; font-size: 11.5px; border-radius: 8px; white-space: nowrap;
+.df-qam-rumbles { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 4px; }
+.df .df-qam-triggers button, .df .df-qam-triggers button.DialogButton, .df .df-qam-triggers button.DialogButton:enabled,
+.df .df-qam-rumbles button, .df .df-qam-rumbles button.DialogButton, .df .df-qam-rumbles button.DialogButton:enabled {
+  min-height: 29px; padding: 3px 2px; font-size: 11px; border-radius: 9px; white-space: nowrap;
 }
 .df-qam-lights, .df-accent-row { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 4px; }
 .df-accent-row { grid-template-columns: repeat(5,minmax(0,1fr)); gap: 5px; }
 .df .df-qam-lights button, .df .df-qam-lights button.DialogButton, .df .df-qam-lights button.DialogButton:enabled,
 .df .df-accent-row button, .df .df-accent-row button.DialogButton, .df .df-accent-row button.DialogButton:enabled {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  min-height: 40px; padding: 4px 1px; font-size: 10.5px; border-radius: 8px; white-space: nowrap;
+  min-height: 36px; padding: 3px 1px; font-size: 10px; border-radius: 9px; white-space: nowrap;
 }
-.df-qam-lights i, .df-accent-row i { display: block; width: 11px; height: 11px; border-radius: 50%; border: 1px solid #ffffff30; flex: none; }
+.df-qam-lights i, .df-accent-row i { display: block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid #ffffff30; flex: none; }
 .df .df-qam-lights button.df-light-active, .df .df-qam-lights button.DialogButton.df-light-active,
 .df .df-accent-row button.df-light-active, .df .df-accent-row button.DialogButton.df-light-active {
-  border-color: var(--gold); background: var(--gold-soft); color: #FFF0DC;
+  border-color: var(--gold); background: var(--gold-soft); color: #ECEFF5;
 }
 
-/* Unified right-edge SteamOS QAM sidebar (adapts cleanly to real ~268px Decky width and 360px preview). */
+/* Unified right-edge SteamOS QAM sidebar (fills 800px Deck height cleanly with Option F bottom deck). */
 .df-qam {
-  --gap: 9px;
-  display: flex; flex-direction: column; gap: 12px; font-size: var(--qam-font);
-  padding: 10px 7px 14px; width: 100%; max-width: 360px; min-height: 100%; margin: 0 auto;
+  --gap: 8px;
+  display: flex; flex-direction: column; gap: 11px; font-size: var(--qam-font);
+  padding: 10px 7px 12px; width: 100%; max-width: 360px; min-height: 100%; margin: 0 auto;
   overflow-x: hidden;
   background: var(--panel-bg);
   backdrop-filter: blur(var(--panel-blur)) saturate(1.18);
 }
 .df-qam-card {
-  display: flex; flex-direction: column; gap: 11px; min-width: 0;
-  padding: 12px 11px; border-radius: 17px;
+  display: flex; flex-direction: column; gap: 10px; min-width: 0;
+  padding: 12px 11px; border-radius: 16px;
   border: 1px solid var(--line); background: var(--card-bg);
 }
 .df-qam-card:first-child {
   background-image: radial-gradient(rgba(184, 189, 202, 0.20) 1px, transparent 1px);
   background-size: 11px 11px;
 }
-.df-qam-controls { gap: 13px; }
+.df-qam-controls { gap: 12px; }
 .df-qam-switches {
   display: flex; flex-direction: column; gap: 0;
-  border-top: 1px solid #ffffff12; padding-top: 4px;
+  border-top: 1px solid #ffffff12; border-bottom: 1px solid #ffffff12;
+  padding: 3px 0;
 }
 .df-qam-switches > * + * { border-top: 1px solid #ffffff0d; }
 .df .df-qam-switches .df-switch, .df .df-qam-switches button.DialogButton.df-switch {
-  min-height: 42px; padding: 8px 6px; border-radius: 8px;
+  min-height: 39px; padding: 7px 5px; border-radius: 8px;
   background: transparent; border: none;
 }
 .df .df-qam-switches .df-switch:not(:disabled):hover,
 .df .df-qam-switches button.DialogButton.df-switch:enabled:hover { background: #ffffff10; }
 .df-qam-entry { gap: 9px; }
-.df-qam button.df-primary, .df-qam button.DialogButton.df-primary { min-height: 42px; font-size: 13.5px; }
+.df-qam button.df-primary, .df-qam button.DialogButton.df-primary { min-height: 40px; font-size: 13px; border-radius: 12px; }
+.df-qam-ftiles { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+.df .df-qam-ftiles button.df-ftile, .df .df-qam-ftiles button.DialogButton.df-ftile, .df .df-qam-ftiles button.DialogButton.df-ftile:enabled {
+  display: flex; flex-direction: row; align-items: center; gap: 7px;
+  min-height: 40px; padding: 6px 8px 6px 7px; border-radius: 12px;
+  background: #171A21; border: 1px solid var(--line); text-align: left;
+}
+.df .df-qam-ftiles button.df-ftile-on, .df .df-qam-ftiles button.DialogButton.df-ftile-on {
+  background: var(--tile2); border-color: var(--gold-border);
+}
+.df-ftile-ic {
+  flex: none; width: 24px; height: 24px; border-radius: 7px;
+  background: #12141A; border: 1px solid var(--line); color: var(--muted);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.df-ftile-on .df-ftile-ic { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); }
+.df-ftile-txt { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 700; color: #ECEFF5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.df-ftile small { flex: none; font: 700 9.5px monospace; color: var(--muted); }
+.df-ftile-on small { color: var(--gold); }
 .df-drawer-jumps { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
 .df .df-drawer-jumps button, .df .df-drawer-jumps button.DialogButton, .df .df-drawer-jumps button.DialogButton:enabled {
   min-height: 34px; padding: 4px 2px; font-size: 12px; border-radius: 9px; white-space: nowrap;
