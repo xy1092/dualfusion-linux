@@ -57,20 +57,25 @@ jobs:
           npm --prefix ui/steamos-decky run build
           npm --prefix ui/steamos-decky test
 
-      - name: SteamOS ShellCheck and isolated installer regression tests
+      - name: ShellCheck and isolated installer regression tests
         run: |
-          for s in packaging/steamos/*.sh; do bash -n "$s"; done
+          for s in packaging/steamos/*.sh packaging/debian/*.sh; do bash -n "$s"; done
           cc -O2 -Wall -Wextra -Werror packaging/helper/test-acl.c -o /tmp/dualfusion-test-acl
           /tmp/dualfusion-test-acl
-          shellcheck packaging/steamos/*.sh
+          shellcheck packaging/steamos/*.sh packaging/debian/*.sh
           ./packaging/steamos/test-sandbox.sh
 
-      - name: SteamOS release tarball verification
+      - name: SteamOS & Debian/Ubuntu release package verification
         run: |
-          cargo build --release --bin dualfusiond --bin dualfusionctl --bin dualfusion-overlay
+          cargo build --release --bin dualfusiond --bin dualfusionctl --bin dualfusion-overlay --bin dualfusion-desktop --bin dualfusion-flyout
           cc -O2 -Wall -Wextra -Werror packaging/helper/dualfusion-priv-helper.c -o target/release/dualfusion-priv-helper
           packaging/steamos/build-release-tarball.sh
           sha256sum packaging/steamos/dist/dualfusion-steamos-x86_64.tar.gz > packaging/steamos/dist/dualfusion-steamos-x86_64.tar.gz.sha256
+          packaging/debian/build-deb.sh
+          dpkg-deb -I packaging/debian/dist/dualfusion-ubuntu-debian-amd64.deb
+          dpkg-deb -c packaging/debian/dist/dualfusion-ubuntu-debian-amd64.deb | grep -q '/usr/bin/dualfusion-flyout'
+          dpkg-deb -I packaging/debian/dist/dualfusion-usb-oc-dkms-all.deb
+          packaging/debian/install.sh --dry-run --deb packaging/debian/dist/dualfusion-ubuntu-debian-amd64.deb
           tmp_home=$(mktemp -d)
           trap 'rm -rf -- "$tmp_home"' EXIT
           packaging/steamos/bootstrap.sh --archive packaging/steamos/dist/dualfusion-steamos-x86_64.tar.gz --prefix "$tmp_home" --with-decky

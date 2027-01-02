@@ -56,7 +56,8 @@ Choose your distribution below (detailed setup, desktop integration, permissions
 | **Arch Linux / CachyOS / EndeavourOS** | GTK 4 Flyout + Tray + Overlay | Repo `packaging/arch/` `PKGBUILD` (`makepkg -si`) + `dualfusion-usb-oc-dkms` | **[Arch Guide →](docs/ARCH-INSTALL.md)** |
 | **SteamOS / Steam Deck / Bazzite** | Decky QAM + Gamescope Overlay | [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) tarball or one-line installer below | **[SteamOS Guide →](docs/STEAMOS-INSTALL.md)** |
 | **NixOS (Flake / Home Manager)** | iNiR QML Plugin or GTK 4 Flyout | Flake input `github:xy1092/dualfusion-linux` | **[NixOS Guide →](docs/NIXOS-INSTALL.md)** |
-| **Ubuntu / Fedora / Debian / Other Linux** | GTK 4 Flyout + Tray + Transparent Radial | [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) `dualfusion-linux-x86_64.tar.gz` or build from source | **[Generic Linux Guide →](docs/LINUX-GENERIC.md)** |
+| **Ubuntu 24.04+ / Debian 13+ / Mint 22 / Pop!_OS** | GTK 4 Flyout + Tray + Transparent Radial | Native `.deb` release package or one-line installer (`--with-dkms` for 1000 Hz) | **[Ubuntu/Debian Guide →](docs/LINUX-GENERIC.md)** |
+| **Fedora / openSUSE / Other Linux** | GTK 4 Flyout + Tray + Transparent Radial | [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) `dualfusion-linux-x86_64.tar.gz` or build from source | **[Generic Linux Guide →](docs/LINUX-GENERIC.md)** |
 
 ### Quick Download Commands by OS
 
@@ -106,7 +107,26 @@ Full NixOS and Home Manager module setup: [docs/NIXOS-INSTALL.md](docs/NIXOS-INS
 </details>
 
 <details>
-<summary><b>Ubuntu / Fedora / Debian (Prebuilt Tarball or Build from Source)</b></summary>
+<summary><b>Ubuntu 24.04+ / Debian 13+ / Linux Mint 22 (Native <code>.deb</code> One-Line Installer)</b></summary>
+
+Downloads the latest `dualfusion-ubuntu-debian-amd64.deb` from GitHub Releases, verifies SHA256, installs via `apt` with automatic runtime dependency resolution, and enables the user daemon & tray services:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/xy1092/dualfusion-linux/main/packaging/debian/install.sh | bash
+```
+
+To also install the optional **1000 Hz USB overclock DKMS module** for standard DualSense:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/xy1092/dualfusion-linux/main/packaging/debian/install.sh | bash -s -- --with-dkms
+```
+
+Offline install: download `dualfusion-ubuntu-debian-amd64.deb` from [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) and run `sudo apt install ./dualfusion-ubuntu-debian-amd64.deb` (uninstall: `sudo apt remove dualfusion`).
+
+</details>
+
+<details>
+<summary><b>Fedora / openSUSE / Other Linux (Prebuilt Tarball or Build from Source)</b></summary>
 
 Download `dualfusion-linux-x86_64.tar.gz` from [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) (includes daemon, CLI, GTK 4 flyout & transparent radial HUD, system tray, and systemd/udev/WirePlumber rules), or compile from source:
 

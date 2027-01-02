@@ -4,7 +4,38 @@
 
 ---
 
-## 1. 下载源码或发行包
+## 0. Ubuntu 24.04+ / Debian 13+ / Linux Mint 22 / Pop!_OS 一键安装（推荐）
+
+本项目在 [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) 提供原生 `.deb` 安装包（自动解析 `libgtk-4-1` / `libpipewire` / `libopus0` 等运行依赖，并自动配置 `udev` 规则、WirePlumber 防抢占声卡规则、最小权限提权助手与 systemd 服务）：
+
+### 一行自动安装
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/xy1092/dualfusion-linux/main/packaging/debian/install.sh | bash
+```
+
+- 同时安装普通 DualSense 有线 **1000 Hz 超频 DKMS 内核模块**：
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/xy1092/dualfusion-linux/main/packaging/debian/install.sh | bash -s -- --with-dkms
+  ```
+- 如需国内加速镜像：`... | bash -s -- --mirror https://gh-proxy.example/`
+- 离线安装：从 Releases 下载 `dualfusion-ubuntu-debian-amd64.deb`（及可选 `dualfusion-usb-oc-dkms-all.deb`），然后运行：
+  ```bash
+  sudo apt update
+  sudo apt install ./dualfusion-ubuntu-debian-amd64.deb
+  systemctl --user daemon-reload
+  systemctl --user enable --now dualfusiond.service dualfusion-desktop.service
+  systemctl --user try-restart wireplumber.service
+  ```
+- 干净卸载：
+  ```bash
+  systemctl --user disable --now dualfusion-desktop.service dualfusiond.service
+  sudo apt remove dualfusion dualfusion-usb-oc-dkms
+  ```
+
+---
+
+## 1. 其他发行版：下载源码或预编译发行包
 
 - **GitHub Releases**：前往 [Releases 页面](https://github.com/xy1092/dualfusion-linux/releases) 下载最新源码包或预构建压缩包。
 - **Git 克隆**：

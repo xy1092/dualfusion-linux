@@ -56,7 +56,8 @@
 | **Arch Linux / CachyOS / EndeavourOS** | GTK 4 浮窗 + 托盘 + 游戏轮盘 | 仓库 `packaging/arch/` `PKGBUILD` (`makepkg -si`) + `dualfusion-usb-oc-dkms` | **[Arch 安装指南 →](docs/ARCH-INSTALL.md)** |
 | **SteamOS / Steam Deck / Bazzite** | Decky QAM + Gamescope 轮盘 | [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) 发行包或下方一行命令 | **[SteamOS 安装指南 →](docs/STEAMOS-INSTALL.md)** |
 | **NixOS (Flake / Home Manager)** | iNiR QML 插件或 GTK 4 浮窗 | Flake 输入 `github:xy1092/dualfusion-linux` | **[NixOS 安装指南 →](docs/NIXOS-INSTALL.md)** |
-| **Ubuntu / Fedora / Debian / 其他 Linux** | GTK 4 浮窗 + 托盘 + 透明矿彩轮盘 | [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) `dualfusion-linux-x86_64.tar.gz` 或源码编译 | **[通用 Linux 指南 →](docs/LINUX-GENERIC.md)** |
+| **Ubuntu 24.04+ / Debian 13+ / Mint 22 / Pop!_OS** | GTK 4 浮窗 + 托盘 + 透明矿彩轮盘 | 原生 `.deb` 发行包或下方一行自动安装（支持 `--with-dkms` 1000Hz） | **[Ubuntu/Debian 指南 →](docs/LINUX-GENERIC.md)** |
+| **Fedora / openSUSE / 其他 Linux** | GTK 4 浮窗 + 托盘 + 透明矿彩轮盘 | [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) `dualfusion-linux-x86_64.tar.gz` 或源码编译 | **[通用 Linux 指南 →](docs/LINUX-GENERIC.md)** |
 
 ### 各系统快速下载命令
 
@@ -106,7 +107,26 @@ inputs.dualfusion-linux = {
 </details>
 
 <details>
-<summary><b>Ubuntu / Fedora / Debian（预编译包或源码编译）</b></summary>
+<summary><b>Ubuntu 24.04+ / Debian 13+ / Mint 22（原生 <code>.deb</code> 一行自动安装）</b></summary>
+
+自动从 GitHub Releases 下载最新 `dualfusion-ubuntu-debian-amd64.deb`、校验 SHA256、通过 `apt` 解析依赖安装并自动启动守护进程与托盘：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/xy1092/dualfusion-linux/main/packaging/debian/install.sh | bash
+```
+
+如需同时安装普通 DualSense 有线 **1000 Hz 超频 DKMS 内核模块**，附加 `--with-dkms`：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/xy1092/dualfusion-linux/main/packaging/debian/install.sh | bash -s -- --with-dkms
+```
+
+也可直接从 [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) 下载 `.deb` 手动安装：`sudo apt install ./dualfusion-ubuntu-debian-amd64.deb`（卸载：`sudo apt remove dualfusion`）。
+
+</details>
+
+<details>
+<summary><b>Fedora / openSUSE / 其他 Linux（预编译包或源码编译）</b></summary>
 
 可直接在 [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) 下载预编译的 `dualfusion-linux-x86_64.tar.gz`（含守护进程、CLI、GTK 4 主控浮窗与透明轮盘、托盘与 systemd/udev/WirePlumber 规则），或自行编译：
 
