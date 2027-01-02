@@ -25,7 +25,7 @@ This repository is engineered with an **Architect + Coder** workflow:
    - Every protocol codec, mapping rule, touchpad gesture/inertia model, Audio-to-Haptics DSP stage, `PsChordGuard`, `MuteTapDetector`, `RadialSession`, and IPC round-trip must have deterministic unit/simulation tests that pass **without** a physical DualSense or Steam Deck connected.
    - Keep a virtual/mock controller mode (`dualfluxd --mock`) so UI frontends (iNiR plugin, Decky plugin, Gamescope overlay) can be developed and visually verified without hardware.
 6. **Attribution & Clean-Room Reference**:
-   - MIT licensed. Protocol notes in `docs/PROTOCOL.md` reference `__KEEP_AKIR1N_DUALFLUX_REF__` (MIT). Preserve clean Rust idioms rather than mechanical C# translations.
+   - MIT licensed. Protocol notes in `docs/PROTOCOL.md` reference `AkiR1n/DualFusion` (MIT). Preserve clean Rust idioms rather than mechanical C# translations.
 7. **Safety & Direct Execution**:
    - Never modify `/etc/nixos` directly from this repo (and avoid touching `/etc/nixos/*` paths in shell commands to avoid permission prompts). NixOS integration is exported via `flake.nix` modules and tested in isolation first.
    - **Implement code directly in this session** — do NOT delegate coding to subagents (`subagent` tool), because this pane is explicitly pinned to `group/gpt6.3astra` as the primary coder.

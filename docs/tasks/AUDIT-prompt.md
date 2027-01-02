@@ -1,6 +1,6 @@
 # DualFlux 彻底独立评估任务（只读审查）
 
-你现在担任**严苛的独立架构与产品评审专家**（不是作者），请对 `/home/xy/projects/dualflux` 进行一次全面、客观、不留情面的深度代码级评估，并与原版 Windows 项目 `/tmp/dualflux-ref`（`__KEEP_AKIR1N_DUALFLUX_REF__`）逐模块对照。
+你现在担任**严苛的独立架构与产品评审专家**（不是作者），请对 `/home/xy/projects/dualflux` 进行一次全面、客观、不留情面的深度代码级评估，并与原版 Windows 项目 `/tmp/dualflux-ref`（`AkiR1n/DualFusion`）逐模块对照。
 
 ## 纪律要求
 - **只读审查**：**不要修改任何项目代码**（不要改 `crates/`、`ui/`、`nix/`、`packaging/` 等）。只将最终评估报告写入 `docs/AUDIT-REPORT.md`（中文）。

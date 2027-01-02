@@ -1,7 +1,7 @@
 # T13 — iNiR Feel (Lightbar / Triggers / Touchpad / Gyro), Profiles Manager, Software Settings & Live OpsLog
 
 ## Goal
-Complete the remaining iNiR UI pages so the Linux companion achieves 100% feature parity (and Linux-native improvements) with upstream `__KEEP_AKIR1N_DUALFLUX_REF__` (`/tmp/dualflux-ref/docs/images/triggers.png`, `dualflux-settings.png`, `log.png`, `winui/Editor.cs`, `winui/General.cs`, `winui/Appearance.cs`, `winui/BtDebugView.cs`):
+Complete the remaining iNiR UI pages so the Linux companion achieves 100% feature parity (and Linux-native improvements) with upstream `AkiR1n/DualFusion` (`/tmp/dualflux-ref/docs/images/triggers.png`, `dualflux-settings.png`, `log.png`, `winui/Editor.cs`, `winui/General.cs`, `winui/Appearance.cs`, `winui/BtDebugView.cs`):
 1. `components/FeelDrawer.qml` (new): Lightbar, Mic/BT Audio, Touchpad Mouse & Dial, Gyro & Flick Stick, Full Adaptive Triggers Editor
 2. `components/ProfilesDrawer.qml` (new): Auto-switch toggle, Profile list/select/delete/reset, Foreground binding & AppID/Process chips
 3. `components/SettingsDrawer.qml` (overhaul): True **软件全局设置** (4 tabs: 常规 / 外观与浮层 / 系统与硬件 / 调试与日志)

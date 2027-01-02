@@ -1,5 +1,5 @@
 //! Allocation-free DualSense codecs. Wire formats: docs/PROTOCOL.md and
-//! __KEEP_AKIR1N_DUALFLUX_REF__ (MIT). Callers own buffers, DSP history and BT sequencing.
+//! AkiR1n/DualFusion (MIT). Callers own buffers, DSP history and BT sequencing.
 #![forbid(unsafe_code)]
 
 pub mod bt_audio;

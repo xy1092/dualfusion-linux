@@ -22,4 +22,4 @@ The sandbox's default Cargo cache was read-only; validation used `export CARGO_H
 
 ## Hardware boundary
 
-`docs/PROTOCOL.md:98` asks for state in 0x32, but __KEEP_AKIR1N_DUALFLUX_REF__'s `BluetoothPacer.cs:833-879` sends haptics alone in 0x32 and uses 0x33 for padded state. In `crates/dualflux-proto/src/bt_audio.rs:92-109`, pass `None` for reference-compatible 0x32. The optional compact 47-byte state TLV is byte-tested only; firmware acceptance and physical USB/BT operation were not verified.
+`docs/PROTOCOL.md:98` asks for state in 0x32, but AkiR1n/DualFusion's `BluetoothPacer.cs:833-879` sends haptics alone in 0x32 and uses 0x33 for padded state. In `crates/dualflux-proto/src/bt_audio.rs:92-109`, pass `None` for reference-compatible 0x32. The optional compact 47-byte state TLV is byte-tested only; firmware acceptance and physical USB/BT operation were not verified.

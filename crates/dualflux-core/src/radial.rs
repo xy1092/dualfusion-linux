@@ -1,5 +1,5 @@
 //! Report-rate radial controls. Timings and sector centers follow
-//! __KEEP_AKIR1N_DUALFLUX_REF__ RadialSession.cs (MIT); times here are microseconds.
+//! AkiR1n/DualFusion RadialSession.cs (MIT); times here are microseconds.
 use crate::{
     OutputMode, RawFrame,
     axes::{angle_delta, normalize},

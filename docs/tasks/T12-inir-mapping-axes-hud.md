@@ -1,7 +1,7 @@
 # T12 — iNiR Service Upgrade, Appearance/Compact Mode, Passive Status HUD, Mapping & Axes Panels
 
 ## Goal
-Upgrade the native NixOS iNiR plugin (`ui/inir-plugin/`) to leverage T11's full IPC backend and faithfully replicate upstream `__KEEP_AKIR1N_DUALFLUX_REF__` (`/tmp/dualflux-ref/docs/images/compact.png`, `mapping.png`, `axes.png`, `dualflux-primary.png`, `dualflux-radial.png`) in the matte-charcoal aesthetic:
+Upgrade the native NixOS iNiR plugin (`ui/inir-plugin/`) to leverage T11's full IPC backend and faithfully replicate upstream `AkiR1n/DualFusion` (`/tmp/dualflux-ref/docs/images/compact.png`, `mapping.png`, `axes.png`, `dualflux-primary.png`, `dualflux-radial.png`) in the matte-charcoal aesthetic:
 1. Full T11 IPC integration in `DualFluxService.qml`
 2. App-level Appearance (`surface_style`, `accent_preset`, `ui_scale`, `compact_mode`) live in `Panel.qml`
 3. Passive non-focusable **Status HUD Toast** (`components/StatusHud.qml`) honoring `hud_enabled` and `hud_anchor`

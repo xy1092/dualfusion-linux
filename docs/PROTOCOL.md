@@ -1,6 +1,6 @@
 # DualSense / DualSense Edge Protocol & Visual Specification
 
-Clean-room technical specification for `dualflux-proto`, `dualflux-core`, and UI frontends (referencing MIT-licensed `__KEEP_AKIR1N_DUALFLUX_REF__` and Linux `hid-playstation` kernel driver).
+Clean-room technical specification for `dualflux-proto`, `dualflux-core`, and UI frontends (referencing MIT-licensed `AkiR1n/DualFusion` and Linux `hid-playstation` kernel driver).
 
 ## 1. USB & Bluetooth Identifiers
 

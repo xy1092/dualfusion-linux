@@ -7,8 +7,8 @@ describes their roles; it is not a claim of sponsorship or affiliation.
 
 1. DualFlux — AkiR1n and DualFlux contributors
 -------------------------------------------------
-__KEEP_AKIR1N_DUALFLUX_URL__
-__KEEP_AKIR1N_DUALFLUX_URL__/blob/main/LICENSE
+https://github.com/AkiR1n/DualFusion
+https://github.com/AkiR1n/DualFusion/blob/main/LICENSE
 
 The original DualFlux project informed the controller behavior, protocol
 notes and interaction design. DualFlux is a native Linux implementation

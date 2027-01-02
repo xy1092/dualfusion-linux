@@ -179,5 +179,5 @@ cargo run --bin dualflux-flyout -- --socket "$XDG_RUNTIME_DIR/dualflux-demo.sock
 
 ## 致谢与许可
 
-感谢 [__KEEP_AKIR1N_DUALFLUX_REF__](__KEEP_AKIR1N_DUALFLUX_URL__) 的原始创意与交互设计参考。  
+感谢 [AkiR1n/DualFusion](https://github.com/AkiR1n/DualFusion) 的原始创意与交互设计参考。  
 本项目基于 [MIT License](LICENSE) 开源，第三方依赖许可说明见 [THIRD-PARTY.txt](THIRD-PARTY.txt)。

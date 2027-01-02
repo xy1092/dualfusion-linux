@@ -1,5 +1,5 @@
 //! Single owner of every physical Bluetooth output and of its rolling sequence.
-//! See __KEEP_AKIR1N_DUALFLUX_REF__ BluetoothPacer.cs (MIT), especially BuildReport33WithState.
+//! See AkiR1n/DualFusion BluetoothPacer.cs (MIT), especially BuildReport33WithState.
 use crate::{
     audio::{Audio, AudioTest, Route, trim_backlog},
     opus_codec::{Decoder, Encoder},
