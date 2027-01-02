@@ -177,7 +177,16 @@ cargo run --bin dualflux-flyout -- --socket "$XDG_RUNTIME_DIR/dualflux-demo.sock
 
 ---
 
-## Credits & License
+## Acknowledgements, References & License
 
-Inspired by [AkiR1n/DualFusion](https://github.com/AkiR1n/DualFusion).  
-Licensed under the [MIT License](LICENSE). Third-party attributions are listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).
+DualFlux builds upon and gratefully acknowledges the following open-source projects and references (each retaining its own license):
+
+- **[AkiR1n/DualFusion](https://github.com/AkiR1n/DualFusion)** (MIT): Original inspiration, protocol notes, Bluetooth `0x32`/`0x33`/`0x36`/`0xD4` HD haptics/audio insights, and radial menu UX reference.
+- **[Linux `hid-playstation`](https://github.com/torvalds/linux/blob/master/drivers/hid/hid-playstation.c)** (GPL-2.0-or-later): Sony DualSense / DualSense Edge HID report reference and Linux input semantics.
+- **[PipeWire](https://gitlab.freedesktop.org/pipewire/pipewire)** (MIT) & **[Opus (`libopus`)](https://github.com/xiph/opus)** (BSD-3-Clause): Native 4-channel Linux audio graph and wireless Bluetooth audio codec.
+- **[GTK 4](https://gitlab.gnome.org/GNOME/gtk)** & **[gtk4-layer-shell](https://github.com/wmww/gtk4-layer-shell)**: Lightweight native desktop flyout and Wayland non-focusable overlay wheel.
+- **[snowarch/iNiR](https://github.com/snowarch/iNiR)** & **[Quickshell](https://git.outfoxxed.me/outfoxxed/quickshell)**: Native NixOS / Niri floating capsule and QML plugin host.
+- **[SteamDeckHomebrew/decky-loader](https://github.com/SteamDeckHomebrew/decky-loader)** (GPL-2.0 / LGPL-2.1): SteamOS Gaming Mode QAM plugin host and `@decky/api` / `@decky/ui`.
+- **[GNU Unifont](https://unifoundry.com/unifont/)**: 16×16 LED dot-matrix glyph reference for mode readouts.
+
+Licensed under the [MIT License](LICENSE). Full third-party notices and license texts are listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).

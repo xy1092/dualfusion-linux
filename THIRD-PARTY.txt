@@ -5,18 +5,18 @@ The MIT license in LICENSE covers original DualFlux work. The
 references, libraries and hosts below retain their own terms. This list
 describes their roles; it is not a claim of sponsorship or affiliation.
 
-1. DualFlux — AkiR1n and DualFlux contributors
--------------------------------------------------
+1. DualFusion — AkiR1n and DualFusion contributors
+--------------------------------------------------
 https://github.com/AkiR1n/DualFusion
 https://github.com/AkiR1n/DualFusion/blob/main/LICENSE
 
-The original DualFlux project informed the controller behavior, protocol
+The original DualFusion project informed the controller behavior, protocol
 notes and interaction design. DualFlux is a native Linux implementation
 in Rust with separate frontends. We gratefully acknowledge the upstream work.
 
 MIT License
 
-Copyright (c) 2026 AkiR1n and DualFlux contributors
+Copyright (c) 2026 AkiR1n and DualFusion contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

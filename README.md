@@ -177,7 +177,16 @@ cargo run --bin dualflux-flyout -- --socket "$XDG_RUNTIME_DIR/dualflux-demo.sock
 
 ---
 
-## 致谢与许可
+## 致谢、参考与许可
 
-感谢 [AkiR1n/DualFusion](https://github.com/AkiR1n/DualFusion) 的原始创意与交互设计参考。  
-本项目基于 [MIT License](LICENSE) 开源，第三方依赖许可说明见 [THIRD-PARTY.txt](THIRD-PARTY.txt)。
+本项目在协议研究、系统集成与多端交互上参考或依托了以下优秀开源项目（均保持其原有开源许可）：
+
+- **[AkiR1n/DualFusion](https://github.com/AkiR1n/DualFusion)**（MIT）：原始创意、多协议融合思路、蓝牙 `0x32`/`0x33`/`0x36`/`0xD4` 高清触觉音频笔记与轮盘交互参考。
+- **[Linux `hid-playstation`](https://github.com/torvalds/linux/blob/master/drivers/hid/hid-playstation.c)**（GPL-2.0-or-later）：Sony DualSense / DualSense Edge 官方 HID 报告结构与 Linux 输入行为参考。
+- **[PipeWire](https://gitlab.freedesktop.org/pipewire/pipewire)**（MIT）& **[Opus (`libopus`)](https://github.com/xiph/opus)**（BSD-3-Clause）：Linux 原生 4ch 音频路由图与蓝牙无线音频编解码。
+- **[GTK 4](https://gitlab.gnome.org/GNOME/gtk)** & **[gtk4-layer-shell](https://github.com/wmww/gtk4-layer-shell)**：轻量桌面浮窗与 Wayland 无焦点叠加轮盘支持。
+- **[snowarch/iNiR](https://github.com/snowarch/iNiR)** & **[Quickshell](https://git.outfoxxed.me/outfoxxed/quickshell)**：NixOS / Niri 原生悬浮胶囊与 QML 插件宿主。
+- **[SteamDeckHomebrew/decky-loader](https://github.com/SteamDeckHomebrew/decky-loader)**（GPL-2.0 / LGPL-2.1）：SteamOS Gaming Mode QAM 插件宿主与前端组件库。
+- **[GNU Unifont](https://unifoundry.com/unifont/)**：主控 16×16 LED 点阵中文模式字形参考。
+
+本项目基于 [MIT License](LICENSE) 开源，完整第三方许可声明见 [THIRD-PARTY.txt](THIRD-PARTY.txt)。
