@@ -1,6 +1,6 @@
 # Maintainer: xy1092 <https://github.com/xy1092/dualflux>
 pkgname=dualflux
-pkgver=0.3.0
+pkgver=0.3.1
 pkgrel=1
 pkgdesc="DualSense / Edge protocol fusion daemon, 4ch HD haptics, adaptive triggers, overlay & desktop studio"
 arch=('x86_64')

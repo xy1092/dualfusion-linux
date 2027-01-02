@@ -29,9 +29,9 @@ curl -fsSL https://raw.githubusercontent.com/xy1092/dualflux/main/packaging/debi
   ```bash
   curl -fsSL https://raw.githubusercontent.com/xy1092/dualflux/main/packaging/debian/install.sh | bash -s -- --mirror https://gh-proxy.example/
   ```
-- **安装指定版本**（例如 `v0.3.0`）：
+- **安装指定版本**（例如 `v0.3.1`）：
   ```bash
-  curl -fsSL https://raw.githubusercontent.com/xy1092/dualflux/main/packaging/debian/install.sh | bash -s -- --version v0.3.0
+  curl -fsSL https://raw.githubusercontent.com/xy1092/dualflux/main/packaging/debian/install.sh | bash -s -- --version v0.3.1
   ```
 - **先演练不改系统（Dry-Run）**：
   ```bash

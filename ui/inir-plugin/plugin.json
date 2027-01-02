@@ -4,7 +4,7 @@
   "name": "DualFlux 手柄融合",
   "summary": "DualSense / Edge 多协议融合、Nothing OS 3.0 悬浮胶囊、蓝牙 4ch 高清触觉与 760px 纯透明矿彩轮盘",
   "icon": "sports_esports",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "author": "xy",
   "license": "MIT",
   "provides": "modules/dualflux",
