@@ -2,12 +2,12 @@
 
 ## Objective
 
-Complete `crates/dualfusion-daemon` by replacing the T03 noop hooks with production Linux native implementations:
+Complete `crates/dualflux-daemon` by replacing the T03 noop hooks with production Linux native implementations:
 1. **PipeWire Audio & Haptics Bridge (`pipewire_bridge.rs`)**:
    - Creates native PipeWire virtual nodes (using `pipewire` crate or clean PipeWire/libpipewire C-FFI + graceful fallback if PipeWire daemon is unavailable in headless CI):
      - `DualSense Wireless (4ch Haptics + Audio)` virtual 4-channel Sink (`FL, FR, RL, RR` @ `48 kHz`, `f32`/`s16`): feeds `FL/FR` into the lock-free audio SPSC ring and `RL/RR` into the lock-free haptics SPSC ring.
      - `DualSense Wireless Mic` virtual mono Source (`48 kHz`): receives decoded `0xD4` Opus frames from the BT pacer.
-     - Optional **Audio-to-Haptics Capture Tap**: taps default sink monitor (2ch) and runs `dualfusion_core::a2h::AudioToHapticsDsp` into the haptics ring whenever `audio_to_haptics.enabled == true` (works for both BT `0x32`/`0x36` and USB 4ch!).
+     - Optional **Audio-to-Haptics Capture Tap**: taps default sink monitor (2ch) and runs `dualflux_core::a2h::AudioToHapticsDsp` into the haptics ring whenever `audio_to_haptics.enabled == true` (works for both BT `0x32`/`0x36` and USB 4ch!).
    - **`<1ms` Hardware/System Mute Sync**: subscribes to PipeWire mute state changes and supports binding the DualSense Mute button + orange LED to `ControllerMic | DefaultSystemMic | NamedTarget(String)`.
 2. **Hard Real-Time `10.667ms` Bluetooth Pacer (`bt_pacer.rs`)**:
    - Single-owner RT thread paced by Linux `timerfd_create(CLOCK_MONOTONIC, ...)` at exact `512 / 48000 s` (`10_666_667 ns`) with RTKit best-effort `SCHED_FIFO`.
@@ -29,8 +29,8 @@ Complete `crates/dualfusion-daemon` by replacing the T03 noop hooks with product
 
 ## Owned Files
 
-- `Cargo.toml` / `crates/dualfusion-daemon/**`
-- `crates/dualfusion-cli/**` (add `bt-debug`, `a2h`, `mute-target`, `poll-info` subcommands if needed)
+- `Cargo.toml` / `crates/dualflux-daemon/**`
+- `crates/dualflux-cli/**` (add `bt-debug`, `a2h`, `mute-target`, `poll-info` subcommands if needed)
 - `flake.nix` (add any needed build inputs like `libopus`, `pipewire`, `clang` for bindgen if not already present)
 - `docs/tasks/T04-report.md`
 
@@ -47,7 +47,7 @@ Unit & integration tests MUST verify:
 - Real `libopus` 48kHz mono `0xD4` decode round-trip!
 - `BtPacer` state machine over a mock HID writer: verify `0x31` vs `0x32` vs `0x36` selection, implicit volume==0 downgrade to `0x32`, monotonic 4-bit sequence counter, valid CRC32 on every emitted packet, coalesced `0x02` trigger preservation, and built-in test tone/haptics generators!
 - Niri event-stream JSON parser & Steam `AppId` cmdline/environ parser tests!
-- `dualfusiond --mock` integration tests remain 100% green.
+- `dualfluxd --mock` integration tests remain 100% green.
 
 ## Definition of Done
 - All verification commands exit `0` with zero warnings.

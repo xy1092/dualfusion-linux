@@ -6,7 +6,7 @@ Eliminate the "Windows-only Xbox Impulse Triggers" gap on Linux — **without an
 When `OutputMode::Xbox360` is selected and `profile.xbox_impulse_triggers` is `true` (default `true`! Users can toggle it off to fall back to classic `uinput` Xbox 360 `045e:028e` if an older game specifically hardcodes `028e`), create a virtual **Xbox Series X|S Wireless Controller (`BUS_BLUETOOTH = 0x05`, `VID = 0x045E`, `PID = 0x0B13`, version `0x050F`, name `"Xbox Wireless Controller"`)** over `/dev/uhid`:
 1. Mainline Linux kernel `hid-microsoft` (`HID_BLUETOOTH_DEVICE(0x045e, 0x0b13), MS_QUIRK_FF`) binds automatically, exposing a standard `evdev` gamepad with `FF_RUMBLE` (translating legacy 2-motor rumble into HID Output Report `0x03` with `enable = 0x03`).
 2. SDL2, SDL3 (`SDL_hidapi_xboxone.c`), Steam Input, and Proton (`winebus.sys` -> `Windows.Gaming.Input.Gamepad.Vibration`) open `/dev/hidraw` directly and send **9-byte Output Report `0x03`** carrying **all 4 independent motor channels**: `Left Trigger (0..100)`, `Right Trigger (0..100)`, `Strong Left Grip (0..100)`, `Weak Right Grip (0..100)`, plus `duration_10ms`, `delay_10ms`, `loop_count`!
-3. `dualfusiond` parses `UHID_OUTPUT` Report `0x03`, evaluates the 4 timed motor channels cleanly, feeds `(strong, weak)` into `OutputArbiter`'s rumble pipeline, and translates `(lt, rt)` (scaled by `profile.xbox_impulse_strength: u8`, `0..=100`, default `100`) into DualSense L2/R2 high-frequency `AdaptiveTriggerEffect::Vibration` (`0x26`) pulses — matching upstream `AkiR1n/DualFusion` (`VirtualOutputs.cs:BuildImpulseTriggerPair`)!
+3. `dualfluxd` parses `UHID_OUTPUT` Report `0x03`, evaluates the 4 timed motor channels cleanly, feeds `(strong, weak)` into `OutputArbiter`'s rumble pipeline, and translates `(lt, rt)` (scaled by `profile.xbox_impulse_strength: u8`, `0..=100`, default `100`) into DualSense L2/R2 high-frequency `AdaptiveTriggerEffect::Vibration` (`0x26`) pulses — matching upstream `__KEEP_AKIR1N_DUALFLUX_REF__` (`VirtualOutputs.cs:BuildImpulseTriggerPair`)!
 
 Keep code direct, clean, and free of bloated defensive scaffolding.
 
@@ -17,7 +17,7 @@ Keep code direct, clean, and free of bloated defensive scaffolding.
 Reference files already fetched locally on `/tmp` if needed: `/tmp/xbxs.md`, `/tmp/SDL_hidapi_xboxone.c`, `/tmp/hid-microsoft.c`.
 
 ### 1. Official 283-Byte HID Report Descriptor (`0005:045E:0B13`)
-Use `BUS_BLUETOOTH` (`0x0005`, NOT `BUS_USB` `0x0003` — `hid-microsoft` and SDL2/3 match `045e:0b13` on Bluetooth!), `vendor = 0x045e`, `product = 0x0b13`, `version = 0x050f`, `phys = b"dualfusion/xbox"`, `uniq = b"df:04:5e:0b:13:02"`, and the exact 283-byte descriptor:
+Use `BUS_BLUETOOTH` (`0x0005`, NOT `BUS_USB` `0x0003` — `hid-microsoft` and SDL2/3 match `045e:0b13` on Bluetooth!), `vendor = 0x045e`, `product = 0x0b13`, `version = 0x050f`, `phys = b"dualflux/xbox"`, `uniq = b"df:04:5e:0b:13:02"`, and the exact 283-byte descriptor:
 ```rust
 const XBOX_SERIES_BT_DESC: [u8; 283] = [
     0x05, 0x01, 0x09, 0x05, 0xa1, 0x01, 0x85, 0x01, 0x09, 0x01, 0xa1, 0x00, 0x09, 0x30, 0x09, 0x31,
@@ -90,20 +90,20 @@ When `UHID_OUTPUT` (or `UHID_SET_REPORT` — reply `SET_REPLY` status `0` on `SE
       - Else -> `Some(AdaptiveTriggerEffect::Vibration { start_pos: 0, amplitude: (((12 + lvl * 88 / 100) * 8 + 50) / 100).clamp(1, 8) as u8, frequency_hz: (16 + lvl * 24 / 100).clamp(16, 40) as u8 })`.
 
 ### 4. Profile, Arbiter, Udev & UI Integration
-1. **Profile (`crates/dualfusion-core/src/profiles.rs`)**:
+1. **Profile (`crates/dualflux-core/src/profiles.rs`)**:
    - Add `#[serde(default = "default_true")] pub xbox_impulse_triggers: bool` (default `true`) and `#[serde(default = "default_hundred")] pub xbox_impulse_strength: u8` (default `100`) to `Profile` (and include `xbox_impulse_strength` in `LiveParams` so adjusting strength live doesn't recreate the virtual device!).
    - Include `xbox_impulse_triggers` in `EndpointConfig` (`devices.rs`) so toggling `xbox_impulse_triggers` seamlessly switches `OutputMode::Xbox360` between `/dev/uhid` Xbox Series X|S (`045e:0b13`) and classic `/dev/uinput` Xbox 360 (`045e:028e`) (and if `/dev/uhid` fails while `/dev/uinput` works, fall back cleanly!).
 2. **`OutputArbiter` & `worker.rs`**:
    - In `worker.rs:322`: when `mode == OutputMode::Xbox360 && p.xbox_impulse_triggers`, let game impulse triggers work when `!p.override_native_triggers && self.engine.global_triggers.is_none()` (specifically: if the user's manual profile trigger on a side is `Off`, or `!p.override_native_triggers`, active Xbox impulse triggers drive L2/R2; if manual profile trigger is non-`Off` and `override_native_triggers` is `false`, game impulse overrides when active or manual trigger applies when `override_native_triggers` is `true` — keep `manual_triggers: (mode != OutputMode::VirtualDs5 && !(mode == OutputMode::Xbox360 && p.xbox_impulse_triggers)) || p.override_native_triggers || self.engine.global_triggers.is_some()` so Xbox Impulse Triggers behave identically to Virtual DS5 native triggers!).
-3. **Udev `uaccess` Grant for Virtual Xbox `hidraw` (`nix/nixos-module.nix` & `packaging/steamos/70-dualfusion.rules`)**:
+3. **Udev `uaccess` Grant for Virtual Xbox `hidraw` (`nix/nixos-module.nix` & `packaging/steamos/70-dualflux.rules`)**:
    - **CRITICAL**: SDL2/SDL3/Proton open `/dev/hidrawN` as the unprivileged desktop user to send Output Report `0x03`!
-   - In `packaging/steamos/70-dualfusion.rules`: add
+   - In `packaging/steamos/70-dualflux.rules`: add
      `SUBSYSTEM=="hidraw", KERNELS=="0005:045E:0B13.*", MODE="0660", TAG+="uaccess"`
-   - In `nix/nixos-module.nix`: BEFORE `ATTRS{phys}=="dualfusion/*", GOTO="dualfusion_end"`, add
-     `KERNELS=="0005:045E:0B13.*", GROUP:="dualfusion", MODE:="0660", TAG+="uaccess"`
-     (Note: `hidraw.rs` checks `vid == SONY_VID (0x054c)`, so `dualfusiond` will never mistake `045e:0b13` for a physical Sony DualSense!)
-4. **CLI & Frontends (`crates/dualfusion-cli`, `ui/inir-plugin/components/FeelDrawer.qml`, `ui/steamos-decky/src/components/AxesFeelPanel.tsx`)**:
-   - CLI: `dualfusionctl xbox-impulse <on|off> [--strength 0..100]`.
+   - In `nix/nixos-module.nix`: BEFORE `ATTRS{phys}=="dualflux/*", GOTO="dualflux_end"`, add
+     `KERNELS=="0005:045E:0B13.*", GROUP:="dualflux", MODE:="0660", TAG+="uaccess"`
+     (Note: `hidraw.rs` checks `vid == SONY_VID (0x054c)`, so `dualfluxd` will never mistake `045e:0b13` for a physical Sony DualSense!)
+4. **CLI & Frontends (`crates/dualflux-cli`, `ui/inir-plugin/components/FeelDrawer.qml`, `ui/steamos-decky/src/components/AxesFeelPanel.tsx`)**:
+   - CLI: `dualfluxctl xbox-impulse <on|off> [--strength 0..100]`.
    - iNiR (`FeelDrawer.qml`): Add clean toggle **"Xbox 冲击扳机 (Series 0B13 四马达)"** + strength slider (`0–100%`) when enabled.
    - SteamOS Decky (`AxesFeelPanel.tsx` + `bridge.ts`): Add `ToggleField` **"Xbox Impulse Triggers (Series X|S)"** + `SliderField` **"Impulse trigger strength"**.
 

@@ -2,7 +2,7 @@
 # Shared by the installer, uninstaller and bundle builder. No action on source.
 set -euo pipefail
 
-die() { printf 'DualFusion: %s\n' "$*" >&2; exit 1; }
+die() { printf 'DualFlux: %s\n' "$*" >&2; exit 1; }
 
 preview() {
     printf '  '
@@ -26,20 +26,20 @@ init_paths() {
         decky_dir=$base/../../ui/steamos-decky
         if [[ -d $base/kmod ]]; then kmod_src=$base/kmod; else kmod_src=$base/../kmod; fi
     fi
-    binaries=(dualfusiond dualfusionctl dualfusion-overlay)
-    helper=dualfusion-priv-helper
-    socket=dualfusion-priv.socket
-    oc_service=dualfusion-oc-kmod.service
-    system_units=(dualfusion-priv@.service "$socket" "$oc_service")
-    helper_dir=/var/lib/dualfusion/bin
+    binaries=(dualfluxd dualfluxctl dualflux-overlay)
+    helper=dualflux-priv-helper
+    socket=dualflux-priv.socket
+    oc_service=dualflux-oc-kmod.service
+    system_units=(dualflux-priv@.service "$socket" "$oc_service")
+    helper_dir=/var/lib/dualflux/bin
     # shellcheck disable=SC2034
-    kmod_dir=/var/lib/dualfusion/kmod
+    kmod_dir=/var/lib/dualflux/kmod
     system_dir=/etc/systemd/system
-    units=(dualfusiond.service dualfusion-overlay.service)
-    wireplumber_rule=51-dualfusion-dualsense-audio.conf
+    units=(dualfluxd.service dualflux-overlay.service)
+    wireplumber_rule=51-dualflux-dualsense-audio.conf
     plugin_files=(plugin.json package.json main.py dist/index.js)
-    kmod_files=(dualfusion_usb_oc.c Makefile)
-    rule=70-dualfusion.rules
+    kmod_files=(dualflux_usb_oc.c Makefile)
+    rule=70-dualflux.rules
     rule_path=/etc/udev/rules.d/$rule
     script_files=(common.sh install-oc-kmod.sh uninstall-steamos.sh "$rule")
 }
@@ -120,9 +120,9 @@ parse_home_options() {
         die 'Run as the desktop user, not root'
     fi
 
-    plugin=$prefix/homebrew/plugins/DualFusion
+    plugin=$prefix/homebrew/plugins/DualFlux
     wireplumber_dir=$prefix/.config/wireplumber/wireplumber.conf.d
-    receipts=$prefix/.local/share/dualfusion-steamos
+    receipts=$prefix/.local/share/dualflux-steamos
     scripts=$receipts/scripts
     [[ ! -L $scripts ]] || die 'Invalid scripts directory'
     if [[ $decky == auto ]]; then

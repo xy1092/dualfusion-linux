@@ -11,7 +11,7 @@ Add a sleek, compact, 1-line warm-champagne notice banner with a 1-click **"åˆ‡è
 - Keep code clean, direct, and non-defensive.
 
 ## Requirements
-1. Create a tiny reusable component `ui/inir-plugin/components/DirectHint.qml` (or clean inline component) styled to match DualFusion's matte-graphite + warm champagne (`ipc.accentColor`) aesthetic:
+1. Create a tiny reusable component `ui/inir-plugin/components/DirectHint.qml` (or clean inline component) styled to match DualFlux's matte-graphite + warm champagne (`ipc.accentColor`) aesthetic:
    - `visible: (service.snapshot?.effective_mode ?? "direct") === "direct"`
    - Compact single-row dark champagne-tinted rounded card (`radius: 10`, `border.width: 1`, integer `font.pixelSize` â€” NO float literals on int properties!)
    - Text explaining clearly:
@@ -23,7 +23,7 @@ Add a sleek, compact, 1-line warm-champagne notice banner with a 1-click **"åˆ‡è
 3. Also verify `KeystonePeek.qml` USB overclock button text remains crisp when `pollInfo` reports `1000 Hz` or `oc_module_loaded`.
 
 ## Verification Commands (MUST ALL PASS)
-Run inside `/home/xy/projects/dualfusion-linux`:
+Run inside `/home/xy/projects/dualflux`:
 1. `ui/inir-plugin/check-qml.sh --full-load` (0 warnings, 0 errors!)
 2. `python3 ui/inir-plugin/check-ipc.py --mock` (100% pass!)
 

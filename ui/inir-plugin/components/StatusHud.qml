@@ -16,7 +16,7 @@ PanelWindow { // qmllint disable uncreatable-type
     visible: allowed && (expiry.running || toast.opacity > 0)
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-    WlrLayershell.namespace: "inir:dualfusion-status"
+    WlrLayershell.namespace: "inir:dualflux-status"
     exclusionMode: ExclusionMode.Ignore
     mask: Region {}
     color: "transparent"

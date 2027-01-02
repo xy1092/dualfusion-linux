@@ -390,14 +390,14 @@ ColumnLayout {
             ok: (root.health?.hidraw_count ?? 0) > 0
             detail: (root.health?.hidraw_count ?? 0) + root.service.t(" 个", " devices")
         }
-        Status { label: root.service.t("最小权限隐藏助手 (dualfusion-acl-helper)", "ACL helper (dualfusion-acl-helper)"); ok: !!root.health?.acl_helper_present }
+        Status { label: root.service.t("最小权限隐藏助手 (dualflux-acl-helper)", "ACL helper (dualflux-acl-helper)"); ok: !!root.health?.acl_helper_present }
         Status {
             label: root.service.t("PipeWire 音频与触觉桥", "PipeWire audio & haptics")
             ok: !!root.health?.pipewire_online && !!root.health?.usb_sink_ready
             detail: !root.health?.pipewire_online ? root.service.t("离线", "Offline")
                     : ok ? root.service.t("在线 · USB 就绪", "Online · USB ready") : root.service.t("在线 · 无 USB 输出", "Online · No USB")
         }
-        Caption { text: root.service.t("版本与协议   DualFusion Linux v", "DualFusion Linux v") + (root.health?.version ?? "—") + " · IPC v1" }
+        Caption { text: root.service.t("版本与协议   DualFlux v", "DualFlux v") + (root.health?.version ?? "—") + " · IPC v1" }
         RowLayout {
             Chip { text: root.service.t("刷新硬件状态", "Refresh hardware"); onClicked: root.service.refreshAll() }
             Chip {

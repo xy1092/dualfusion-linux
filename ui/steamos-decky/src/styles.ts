@@ -35,7 +35,7 @@ export const styles = `
 .df button:disabled, .df button.DialogButton:disabled { opacity: .44; }
 .df button:not(:disabled):hover, .df button.DialogButton:enabled:hover { background: var(--tile2); color: #ECEFF5; }
 /* Beat Valve's button.<hash>.DialogButton:enabled.gpfocus (white bg / dark ink)
-   and [disabled].gpfocus (pure black bg) cleanly across all DualFusion buttons. */
+   and [disabled].gpfocus (pure black bg) cleanly across all DualFlux buttons. */
 .df button.DialogButton:not([aria-pressed=true]):enabled.gpfocus,
 .df button.DialogButton:not([aria-pressed=true]):enabled:active,
 .df button.DialogButton:not([aria-pressed=true]).gpfocus {

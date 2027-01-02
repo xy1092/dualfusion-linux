@@ -1,0 +1,15 @@
+[package]
+name = "dualflux-flyout"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "dualflux-flyout"
+path = "src/main.rs"
+
+[dependencies]
+dualflux-desktop = { path = "../dualflux-desktop" }
+gtk4 = { version = "0.9", features = ["v4_10"] }
+serde.workspace = true
+serde_json.workspace = true

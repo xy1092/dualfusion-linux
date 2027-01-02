@@ -1,5 +1,5 @@
 {
-  description = "DualFusion Linux controller daemon, frontends and modules";
+  description = "DualFlux controller daemon, frontends and modules";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
@@ -18,7 +18,7 @@
             system.stateVersion = "26.11";
             boot.isContainer = true;
             users.users.player.isNormalUser = true;
-            services.dualfusion = {
+            services.dualflux = {
               enable = true;
               users = [ "player" ];
             };
@@ -51,16 +51,16 @@
           assert pkgs.lib.all (g: builtins.elem g cfg.users.users.player.extraGroups) [
             "input"
             "uinput"
-            "dualfusion"
+            "dualflux"
           ];
           assert cfg.security.rtkit.enable;
-          assert cfg.security.wrappers.dualfusion-acl-helper.group == "dualfusion";
-          assert cfg.services.dualfusion.package.outPath == packages.default.outPath;
+          assert cfg.security.wrappers.dualflux-acl-helper.group == "dualflux";
+          assert cfg.services.dualflux.package.outPath == packages.default.outPath;
           # Force all module assertions without building a NixOS system.
           builtins.seq cfg.system.build.toplevel.drvPath (
-            pkgs.runCommand "dualfusion-nixos-eval" { } "touch $out"
+            pkgs.runCommand "dualflux-nixos-eval" { } "touch $out"
           );
-        headless = pkgs.runCommand "dualfusion-headless" { } ''
+        headless = pkgs.runCommand "dualflux-headless" { } ''
           if grep -Ei -- '-(wayland|libx11|libxcb|qt[56]?-|qtbase|nodejs|npm-)' \
             ${pkgs.closureInfo { rootPaths = [ packages.daemon ]; }}/store-paths; then
             echo "Unexpected graphical or Node runtime in daemon closure" >&2
@@ -68,20 +68,20 @@
           fi
           touch "$out"
         '';
-        layout = pkgs.runCommand "dualfusion-layout" { } ''
+        layout = pkgs.runCommand "dualflux-layout" { } ''
           cd ${packages.default}
-          for tool in dualfusiond dualfusionctl dualfusion-overlay dualfusion-acl-helper; do
+          for tool in dualfluxd dualfluxctl dualflux-overlay dualflux-acl-helper; do
             test -x bin/$tool
           done
-          if bin/dualfusion-acl-helper -n -m u:0:--- -- /proc/self/fd/1; then exit 1; fi
-          cd share/dualfusion
+          if bin/dualflux-acl-helper -n -m u:0:--- -- /proc/self/fd/1; then exit 1; fi
+          cd share/dualflux
           test -s inir-plugin/Panel.qml
           test -s inir-plugin/plugin.json
           test -s steamos/decky/main.py
           test -s steamos/decky/dist/index.js
           test -x steamos/install-steamos.sh
-          test -x steamos/bin/dualfusion-overlay
-          test -s steamos/systemd/dualfusiond.service
+          test -x steamos/bin/dualflux-overlay
+          test -s steamos/systemd/dualfluxd.service
           touch "$out"
         '';
       };

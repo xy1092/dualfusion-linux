@@ -2,11 +2,11 @@
 
 ## Delivered
 
-- `flake.nix:31–85` exports the six x86_64-linux packages, both modules and checks. `dualfusion` and `default` resolve to the same symlink join.
+- `flake.nix:31–85` exports the six x86_64-linux packages, both modules and checks. `dualflux` and `default` resolve to the same symlink join.
 - `nix/package.nix:9–90,168–195` builds a minimal PipeWire client and separate Cargo workspaces from the dependency graph in the existing lockfile. This excludes even vendored Wayland/X11 crates from the daemon. The development shell still contains frontend tools. No Rust changes.
 - `nix/package.nix:95–165`, `nix/nixos-module.nix:9–76`: only the group-restricted native helper gets CAP_FOWNER via the NixOS wrapper. It accepts the daemon's two exact ACL forms on the inherited read/write hidraw descriptor, validates USB/BT and Sony IDs, and changes only an existing caller entry between rw- and ---. No unrestricted privileged setfacl. The existing lease pipe signals restoration on EOF.
 - `nix/hm-module.nix:35–125`: Home Manager installs the user daemon, escapes extra arguments, links iNiR after linkGeneration and defaults to the standalone overlay only when iNiR is off. A custom socket disables default-socket cleanup.
-- `nix/package.nix:197–266`: QML runtime, lockfile-built Decky bundle, systemd units, rules and installers. The combined output has `share/dualfusion/inir-plugin/Panel.qml` and `share/dualfusion/steamos/decky/dist/index.js`. Nix-linked binaries are **not** portable SteamOS releases.
+- `nix/package.nix:197–266`: QML runtime, lockfile-built Decky bundle, systemd units, rules and installers. The combined output has `share/dualflux/inir-plugin/Panel.qml` and `share/dualflux/steamos/decky/dist/index.js`. Nix-linked binaries are **not** portable SteamOS releases.
 
 ## Flake wiring
 
@@ -20,25 +20,25 @@ Merge into an existing NixOS configuration with Home Manager. Replace `gaming`, 
       url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    dualfusion-linux = {
-      url = "github:xy1092/dualfusion-linux";
+    dualflux = {
+      url = "github:xy1092/dualflux";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
-  outputs = { nixpkgs, home-manager, dualfusion-linux, ... }:
+  outputs = { nixpkgs, home-manager, dualflux, ... }:
     let
       system = "x86_64-linux";
-      package = dualfusion-linux.packages.${system}.default;
+      package = dualflux.packages.${system}.default;
     in {
       nixosConfigurations.gaming = nixpkgs.lib.nixosSystem {
         inherit system;
         modules = [
           ./configuration.nix
-          dualfusion-linux.nixosModules.default
+          dualflux.nixosModules.default
           home-manager.nixosModules.home-manager
           {
-            services.dualfusion = {
+            services.dualflux = {
               enable = true;
               inherit package;
               users = [ "alice" ];
@@ -47,8 +47,8 @@ Merge into an existing NixOS configuration with Home Manager. Replace `gaming`, 
               enableRtkit = true;
             };
             home-manager.users.alice = {
-              imports = [ dualfusion-linux.homeManagerModules.default ];
-              programs.dualfusion = {
+              imports = [ dualflux.homeManagerModules.default ];
+              programs.dualflux = {
                 enable = true;
                 inherit package;
                 enableInirPlugin = true;
@@ -63,7 +63,7 @@ Merge into an existing NixOS configuration with Home Manager. Replace `gaming`, 
 }
 ```
 
-For headless use select `dualfusion-linux.packages.${system}.daemon` for both modules and turn off **both** frontend options. For the standalone wheel, disable iNiR and set `enableOverlay = true`.
+For headless use select `dualflux.packages.${system}.daemon` for both modules and turn off **both** frontend options. For the standalone wheel, disable iNiR and set `enableOverlay = true`.
 
 ## Verification
 
@@ -80,8 +80,8 @@ PASS nix build .#default
 PASS flake check
 drvPath paths 1462 GUI / Node matches []
 installed paths 12 GUI / Node matches []
-result/bin ['dualfusion-acl-helper', 'dualfusion-overlay', 'dualfusionctl', 'dualfusiond']
-result/share/dualfusion ['inir-plugin', 'steamos']
+result/bin ['dualflux-acl-helper', 'dualflux-overlay', 'dualfluxctl', 'dualfluxd']
+result/share/dualflux ['inir-plugin', 'steamos']
 ```
 
 Build logs: daemon workspace 102 passed, overlay workspace 19 passed (shared IPC tests overlap; do not sum). Decky typechecking and ESM smoke tests passed. Packaged mock daemon/CLI mode switching, overlay PNG rendering, invalid helper calls and the installer dry-run were exercised.

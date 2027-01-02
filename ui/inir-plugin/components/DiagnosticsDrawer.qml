@@ -181,7 +181,7 @@ ColumnLayout {
             }
         }
     }
-    // Inclusive upper bounds from dualfusion_core::telemetry::BUCKETS.
+    // Inclusive upper bounds from dualflux_core::telemetry::BUCKETS.
     Row {
         id: labels
         Layout.fillWidth: true

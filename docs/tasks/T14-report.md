@@ -17,6 +17,6 @@ npm run build → exit 0 · created dist/index.js in 637ms
 node tests/check-bundle.mjs → exit 0 · PASS Decky ESM registration, SVG icon and 32 RPC bindings
 ```
 
-Also passed ad hoc checks against the existing `target/debug/dualfusiond --mock` with private XDG directories and socket: radial options, settings, named profile readback, axes/feel, calibration, trigger scopes, health, log limit/clear, report redaction and reset/delete fallback. A Node simulation of the built QAM handlers checked edits, global deletion protection and diagnostic navigation with stubbed Decky/React globals.
+Also passed ad hoc checks against the existing `target/debug/dualfluxd --mock` with private XDG directories and socket: radial options, settings, named profile readback, axes/feel, calibration, trigger scopes, health, log limit/clear, report redaction and reset/delete fallback. A Node simulation of the built QAM handlers checked edits, global deletion protection and diagnostic navigation with stubbed Decky/React globals.
 
 Not verified on real SteamOS/Decky: 800p layout, physical gamepad focus navigation, controller effects or Bluetooth audio.

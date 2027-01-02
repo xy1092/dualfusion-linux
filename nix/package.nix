@@ -7,7 +7,7 @@ let
   # PipeWire's stock distribution includes graphical plugins and video stacks.
   # Build the client and its native protocol/SPA audio plugins from the same pin.
   client = pkgs.stdenv.mkDerivation {
-    pname = "dualfusion-pipewire-client";
+    pname = "dualflux-pipewire-client";
     inherit (pkgs.pipewire) version src;
     nativeBuildInputs = with pkgs; [
       meson
@@ -91,7 +91,7 @@ let
 
   # The capability wrappers must remain independent even with a custom argv[0].
   helpers = pkgs.pkgsStatic.stdenv.mkDerivation {
-    pname = "dualfusion-helpers";
+    pname = "dualflux-helpers";
     inherit version;
     dontUnpack = true;
     buildPhase = ''
@@ -102,38 +102,38 @@ let
           priv) flag= ;;
         esac
         $CC -Os -static -Wall -Wextra -Werror $flag \
-          ${../packaging/helper/dualfusion-priv-helper.c} -o dualfusion-$kind-helper
+          ${../packaging/helper/dualflux-priv-helper.c} -o dualflux-$kind-helper
       done
     '';
     installPhase = ''
       mkdir -p "$out"
-      install -m755 dualfusion-*-helper "$out/"
+      install -m755 dualflux-*-helper "$out/"
     '';
   };
 
-  daemon = rustPackage "dualfusion-daemon" [ "dualfusion-daemon" "dualfusion-cli" ] {
+  daemon = rustPackage "dualflux-daemon" [ "dualflux-daemon" "dualflux-cli" ] {
     nativeBuildInputs = [ pkgs.pkg-config ];
     buildInputs = [
       client
       pkgs.libopus
     ];
     postInstall = ''
-      install -Dm755 ${helpers}/dualfusion-acl-helper "$out/bin/dualfusion-acl-helper"
-      install -Dm755 ${helpers}/dualfusion-poll-helper "$out/libexec/dualfusion-poll-helper"
+      install -Dm755 ${helpers}/dualflux-acl-helper "$out/bin/dualflux-acl-helper"
+      install -Dm755 ${helpers}/dualflux-poll-helper "$out/libexec/dualflux-poll-helper"
     '';
   };
 
   # x11rb and wayland-client use the Rust protocol implementations.
-  overlay = rustPackage "dualfusion-overlay" [ "dualfusion-overlay" ] { };
+  overlay = rustPackage "dualflux-overlay" [ "dualflux-overlay" ] { };
 
-  inir-plugin = pkgs.runCommand "dualfusion-inir-plugin-${version}" { } ''
-    dest=$out/share/dualfusion/inir-plugin
+  inir-plugin = pkgs.runCommand "dualflux-inir-plugin-${version}" { } ''
+    dest=$out/share/dualflux/inir-plugin
     mkdir -p "$dest"
     cd ${../ui/inir-plugin}
     cp -r plugin.json *.qml components "$dest/"
   '';
 
-  desktop = rustPackage "dualfusion-desktop" [ "dualfusion-desktop" "dualfusion-flyout" ] {
+  desktop = rustPackage "dualflux-desktop" [ "dualflux-desktop" "dualflux-flyout" ] {
     nativeBuildInputs = [
       pkgs.pkg-config
       pkgs.wrapGAppsHook4
@@ -143,16 +143,16 @@ let
       pkgs.gtk4-layer-shell
     ];
     postInstall = ''
-      install -Dm644 ${../packaging/desktop/dualfusion-desktop.desktop} \
-        "$out/share/applications/dualfusion-desktop.desktop"
-      install -Dm644 ${../packaging/desktop/dualfusion.svg} \
-        "$out/share/icons/hicolor/scalable/apps/dualfusion.svg"
+      install -Dm644 ${../packaging/desktop/dualflux-desktop.desktop} \
+        "$out/share/applications/dualflux-desktop.desktop"
+      install -Dm644 ${../packaging/desktop/dualflux.svg} \
+        "$out/share/icons/hicolor/scalable/apps/dualflux.svg"
     '';
-    meta.mainProgram = "dualfusion-desktop";
+    meta.mainProgram = "dualflux-desktop";
   };
 
   steamos-decky = pkgs.buildNpmPackage {
-    pname = "dualfusion-steamos-decky";
+    pname = "dualflux-steamos-decky";
     inherit version;
     src = lib.fileset.toSource {
       root = ../ui/steamos-decky;
@@ -175,7 +175,7 @@ let
     postBuild = "npm test";
     installPhase = ''
       runHook preInstall
-      dest=$out/share/dualfusion/steamos
+      dest=$out/share/dualflux/steamos
       mkdir -p "$dest/decky/dist"
       cp main.py plugin.json package.json "$dest/decky/"
       cp dist/index.js "$dest/decky/dist/"
@@ -183,8 +183,8 @@ let
       cp -r ${../packaging/steamos/systemd-system} "$dest/systemd-system"
       cp -r ${../packaging/steamos/wireplumber} "$dest/wireplumber"
       mkdir -p "$dest/kmod"
-      cp ${../packaging/kmod/dualfusion_usb_oc.c} ${../packaging/kmod/Makefile} "$dest/kmod/"
-      for name in 70-dualfusion.rules common.sh install-steamos.sh install-oc-kmod.sh uninstall-steamos.sh; do
+      cp ${../packaging/kmod/dualflux_usb_oc.c} ${../packaging/kmod/Makefile} "$dest/kmod/"
+      for name in 70-dualflux.rules common.sh install-steamos.sh install-oc-kmod.sh uninstall-steamos.sh; do
         cp "${../packaging/steamos}/$name" "$dest/$name"
       done
       cp ${../packaging/steamos/STEAMOS-INSTALL.md} "$dest/STEAMOS-INSTALL.md"
@@ -192,8 +192,8 @@ let
     '';
   };
 
-  dualfusion = pkgs.symlinkJoin {
-    name = "dualfusion-${version}";
+  dualflux = pkgs.symlinkJoin {
+    name = "dualflux-${version}";
     paths = [
       daemon
       overlay
@@ -203,14 +203,14 @@ let
     # Match the extracted SteamOS bundle layout for inspection and dry-runs.
     # The Nix binaries themselves are not a portable SteamOS release.
     postBuild = ''
-      dest="$out/share/dualfusion/steamos/bin"
+      dest="$out/share/dualflux/steamos/bin"
       mkdir -p "$dest"
-      for tool in dualfusiond dualfusionctl dualfusion-overlay; do
+      for tool in dualfluxd dualfluxctl dualflux-overlay; do
         ln -s "../../../../bin/$tool" "$dest/$tool"
       done
-      ln -s ${helpers}/dualfusion-priv-helper "$dest/dualfusion-priv-helper"
+      ln -s ${helpers}/dualflux-priv-helper "$dest/dualflux-priv-helper"
     '';
-    meta.mainProgram = "dualfusiond";
+    meta.mainProgram = "dualfluxd";
   };
 in
 {
@@ -220,7 +220,7 @@ in
     inir-plugin
     desktop
     steamos-decky
-    dualfusion
+    dualflux
     ;
-  default = dualfusion;
+  default = dualflux;
 }

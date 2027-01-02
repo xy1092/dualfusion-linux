@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=DualFusion Tray
-Comment=Start DualFusion minimized in the system tray
-Exec=dualfusion-desktop --minimized
-Icon=dualfusion
-Terminal=false
-X-GNOME-Autostart-enabled=true
-NoDisplay=true

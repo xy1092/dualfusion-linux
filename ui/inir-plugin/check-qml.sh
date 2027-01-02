@@ -6,7 +6,7 @@ python3 - <<'PY'
 import json
 from pathlib import Path
 manifest = json.loads(Path("plugin.json").read_text())
-assert (manifest["id"], manifest["kind"], manifest["provides"]) == ("dualfusion", "component", "modules/dualfusion")
+assert (manifest["id"], manifest["kind"], manifest["provides"]) == ("dualflux", "component", "modules/dualflux")
 assert manifest["parts"] == {"panel": "Panel.qml"} and Path("Panel.qml").is_file()
 assert manifest["permissions"] == ["process"]
 for name in ("RadialOverlay.qml", "StatusHud.qml"):
@@ -66,7 +66,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-binary = Path("../../target/debug/dualfusiond").resolve(strict=True)
+binary = Path("../../target/debug/dualfluxd").resolve(strict=True)
 display = Path(os.environ["XDG_RUNTIME_DIR"]) / os.environ["WAYLAND_DISPLAY"]
 with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp)
@@ -476,14 +476,14 @@ ShellRoot {
                XDG_CACHE_HOME=tmp, XDG_DATA_HOME=tmp, XDG_STATE_HOME=tmp,
                WAYLAND_DISPLAY=str(display), QT_QPA_PLATFORM="wayland",
                QT_QPA_PLATFORMTHEME="generic", QML_DISABLE_DISK_CACHE="1")
-    daemon = subprocess.Popen([binary, "--mock", "--socket", path / "dualfusion.sock"], cwd=tmp, env=env)
+    daemon = subprocess.Popen([binary, "--mock", "--socket", path / "dualflux.sock"], cwd=tmp, env=env)
     try:
         result = subprocess.run(["qs", "--no-color", "-p", tmp], cwd=tmp, env=env, text=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=21)
         print(result.stdout)
         result.check_returncode()
         assert daemon.poll() is None and "PASS full Panel.qml" in result.stdout
-        prefs = (path / "dualfusion-pill.ini").read_text()
+        prefs = (path / "dualflux-pill.ini").read_text()
         assert "pillEdge=bottom" in prefs and "hoverPeekEnabled=false" in prefs
         print("PASS local pill settings")
         assert not re.search(r"ERROR:|unavailable|Invalid property|ReferenceError|TypeError|\b(?:WARN|ERROR)[: ]", result.stdout)

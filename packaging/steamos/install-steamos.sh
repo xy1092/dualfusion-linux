@@ -49,7 +49,7 @@ if (( decky )); then
     done
 fi
 
-printf 'Installing DualFusion under %s\n' "$prefix"
+printf 'Installing DualFlux under %s\n' "$prefix"
 if (( no_sudo )); then echo 'Skipping system-wide changes. Manual commands:'; fi
 
 # Keep manual-install payloads available after bootstrap removes its archive.
@@ -80,7 +80,7 @@ stage_file() {
     admin=()
     if (( root )); then admin=(sudo); fi
     "${admin[@]}" mkdir -p -- "$dir"
-    tmp=$("${admin[@]}" mktemp -d -- "$dir/.dualfusion.XXXXXXXX")
+    tmp=$("${admin[@]}" mktemp -d -- "$dir/.dualflux.XXXXXXXX")
     stages+=("$tmp")
     destinations+=("$dest")
     elevated+=("$root")
@@ -117,7 +117,7 @@ trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
 upgrade=0
-if [[ -f $receipts/dualfusiond ]]; then upgrade=1; fi
+if [[ -f $receipts/dualfluxd ]]; then upgrade=1; fi
 for i in "${!sources[@]}"; do
     if (( dry_run )); then
         preview install -D -m "${modes[i]}" -- "${sources[i]}" "${targets[i]}"
@@ -149,7 +149,7 @@ user_systemctl try-restart wireplumber.service || :
 if (( ! no_sudo && ! dry_run )); then
     if [[ -d /lib/modules/$(uname -r)/build ]] && command -v make >/dev/null 2>&1; then
         "$scripts/install-oc-kmod.sh" || echo "WARNING: 1000 Hz kernel module build skipped; retry with $scripts/install-oc-kmod.sh" >&2
-    elif [[ -f $kmod_dir/$(uname -r)/dualfusion_usb_oc.ko ]]; then
+    elif [[ -f $kmod_dir/$(uname -r)/dualflux_usb_oc.ko ]]; then
         udev_step systemctl restart "$oc_service" || :
     else
         printf 'Optional 1000 Hz USB overclock module: run %s\n' "$scripts/install-oc-kmod.sh"

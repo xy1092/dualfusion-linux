@@ -23,17 +23,17 @@ Fix 5 concrete visual & UX rough edges discovered during pixel-by-pixel visual s
      - Format `raw_input === "control"` as `"控制操作"` → localized Chinese action label (e.g. `mode updated` → `切换输出模式`, `pause` → `暂停/恢复映射`, `profile saved` → `保存配置方案`, `settings updated` → `更新软件设置`, etc., falling back cleanly to the original string).
      - Format `RawFrame { ... }` into concise readable telemetry (`L(lx,ly) R(rx,ry) L2/R2 · btn=0x...`) and `MappedOutput { ... }` into concise mode output (`Xbox360` / `DualShock 4` / `Virtual DS5` / `键鼠输出` + non-zero buttons/keys).
 
-4. **Align A2H `lowpassLimit` default to `300` (`DualFusionService.qml`)**:
-   - `dualfusion-core` validates `lowpass_hz` in `80..=300` Hz. Set `property int lowpassLimit: 300` (and reset to `300` on disconnect) so users never hit an avoidable validation error by sliding to max.
+4. **Align A2H `lowpassLimit` default to `300` (`DualFluxService.qml`)**:
+   - `dualflux-core` validates `lowpass_hz` in `80..=300` Hz. Set `property int lowpassLimit: 300` (and reset to `300` on disconnect) so users never hit an avoidable validation error by sliding to max.
 
-5. **Wire Radial `R1 改键` (`Quick remap requested`) to open Mapping Drawer (`DualFusionService.qml` + `Panel.qml`)**:
-   - When `snapshot.health_warnings` contains `"Quick remap requested"` (and it wasn't present on the previous snapshot), emit `signal quickRemapRequested()` from `DualFusionService.qml` and handle it in `Panel.qml` by setting `root.open = true; root.drawer = "mapping"`.
+5. **Wire Radial `R1 改键` (`Quick remap requested`) to open Mapping Drawer (`DualFluxService.qml` + `Panel.qml`)**:
+   - When `snapshot.health_warnings` contains `"Quick remap requested"` (and it wasn't present on the previous snapshot), emit `signal quickRemapRequested()` from `DualFluxService.qml` and handle it in `Panel.qml` by setting `root.open = true; root.drawer = "mapping"`.
    - Filter `"Quick remap requested"` out of the visible warning banner text in `Panel.qml` so it acts purely as an action trigger, not a scary warning!
 
 ## Verification Commands
 ```bash
 ./ui/inir-plugin/check-qml.sh
 ./ui/inir-plugin/check-qml.sh --full-load
-python3 ui/inir-plugin/check-ipc.py --mock target/debug/dualfusiond
+python3 ui/inir-plugin/check-ipc.py --mock target/debug/dualfluxd
 ```
 Write a concise report to `docs/tasks/T15-report.md`.

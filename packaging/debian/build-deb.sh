@@ -13,8 +13,8 @@ usage() {
 Usage: build-deb.sh [--bin-dir DIR] [--out-dir DIR] [--version VER]
 
 Assembles reproducible Debian / Ubuntu .deb packages:
-  - dualfusion-ubuntu-debian-amd64.deb (+ .sha256)
-  - dualfusion-usb-oc-dkms-all.deb     (+ .sha256)
+  - dualflux-ubuntu-debian-amd64.deb (+ .sha256)
+  - dualflux-usb-oc-dkms-all.deb     (+ .sha256)
 EOF
 }
 
@@ -45,12 +45,12 @@ for tool in dpkg-deb readelf sha256sum install sed; do
 done
 
 binaries=(
-    dualfusiond
-    dualfusionctl
-    dualfusion-overlay
-    dualfusion-desktop
-    dualfusion-flyout
-    dualfusion-priv-helper
+    dualfluxd
+    dualfluxctl
+    dualflux-overlay
+    dualflux-desktop
+    dualflux-flyout
+    dualflux-priv-helper
 )
 
 for b in "${binaries[@]}"; do
@@ -61,64 +61,64 @@ for b in "${binaries[@]}"; do
 done
 
 mkdir -p -- "$out_dir"
-work=$(mktemp -d "${TMPDIR:-/tmp}/dualfusion-deb.XXXXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/dualflux-deb.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
 # ============================================================
-# 1. Main Desktop + Daemon Package (dualfusion-ubuntu-debian-amd64.deb)
+# 1. Main Desktop + Daemon Package (dualflux-ubuntu-debian-amd64.deb)
 # ============================================================
-pkg="$work/dualfusion"
+pkg="$work/dualflux"
 mkdir -p -- "$pkg/DEBIAN"
 
-for b in dualfusiond dualfusionctl dualfusion-overlay dualfusion-desktop dualfusion-flyout; do
+for b in dualfluxd dualfluxctl dualflux-overlay dualflux-desktop dualflux-flyout; do
     install -Dm755 -- "$bin_dir/$b" "$pkg/usr/bin/$b"
 done
-install -Dm755 -- "$bin_dir/dualfusion-priv-helper" "$pkg/var/lib/dualfusion/bin/dualfusion-priv-helper"
+install -Dm755 -- "$bin_dir/dualflux-priv-helper" "$pkg/var/lib/dualflux/bin/dualflux-priv-helper"
 
-install -Dm644 -- "$repo_root/packaging/steamos/70-dualfusion.rules" \
-    "$pkg/usr/lib/udev/rules.d/70-dualfusion.rules"
-install -Dm644 -- "$repo_root/packaging/steamos/wireplumber/51-dualfusion-dualsense-audio.conf" \
-    "$pkg/etc/wireplumber/wireplumber.conf.d/51-dualfusion-dualsense-audio.conf"
-install -Dm644 -- "$repo_root/packaging/steamos/systemd-system/dualfusion-priv.socket" \
-    "$pkg/usr/lib/systemd/system/dualfusion-priv.socket"
-install -Dm644 -- "$repo_root/packaging/steamos/systemd-system/dualfusion-priv@.service" \
-    "$pkg/usr/lib/systemd/system/dualfusion-priv@.service"
+install -Dm644 -- "$repo_root/packaging/steamos/70-dualflux.rules" \
+    "$pkg/usr/lib/udev/rules.d/70-dualflux.rules"
+install -Dm644 -- "$repo_root/packaging/steamos/wireplumber/51-dualflux-dualsense-audio.conf" \
+    "$pkg/etc/wireplumber/wireplumber.conf.d/51-dualflux-dualsense-audio.conf"
+install -Dm644 -- "$repo_root/packaging/steamos/systemd-system/dualflux-priv.socket" \
+    "$pkg/usr/lib/systemd/system/dualflux-priv.socket"
+install -Dm644 -- "$repo_root/packaging/steamos/systemd-system/dualflux-priv@.service" \
+    "$pkg/usr/lib/systemd/system/dualflux-priv@.service"
 
-sed 's|%h/.local/bin/|/usr/bin/|g' "$repo_root/packaging/steamos/systemd/dualfusiond.service" \
-    | install -Dm644 /dev/stdin "$pkg/usr/lib/systemd/user/dualfusiond.service"
-sed 's|%h/.local/bin/|/usr/bin/|g' "$repo_root/packaging/steamos/systemd/dualfusion-overlay.service" \
-    | install -Dm644 /dev/stdin "$pkg/usr/lib/systemd/user/dualfusion-overlay.service"
-sed 's|%h/.local/bin/|/usr/bin/|g' "$repo_root/packaging/desktop/dualfusion-desktop.service" \
-    | install -Dm644 /dev/stdin "$pkg/usr/lib/systemd/user/dualfusion-desktop.service"
+sed 's|%h/.local/bin/|/usr/bin/|g' "$repo_root/packaging/steamos/systemd/dualfluxd.service" \
+    | install -Dm644 /dev/stdin "$pkg/usr/lib/systemd/user/dualfluxd.service"
+sed 's|%h/.local/bin/|/usr/bin/|g' "$repo_root/packaging/steamos/systemd/dualflux-overlay.service" \
+    | install -Dm644 /dev/stdin "$pkg/usr/lib/systemd/user/dualflux-overlay.service"
+sed 's|%h/.local/bin/|/usr/bin/|g' "$repo_root/packaging/desktop/dualflux-desktop.service" \
+    | install -Dm644 /dev/stdin "$pkg/usr/lib/systemd/user/dualflux-desktop.service"
 
-install -Dm644 -- "$repo_root/packaging/desktop/dualfusion-desktop.desktop" \
-    "$pkg/usr/share/applications/dualfusion-desktop.desktop"
-install -Dm644 -- "$repo_root/packaging/desktop/dualfusion.svg" \
-    "$pkg/usr/share/icons/hicolor/scalable/apps/dualfusion.svg"
+install -Dm644 -- "$repo_root/packaging/desktop/dualflux-desktop.desktop" \
+    "$pkg/usr/share/applications/dualflux-desktop.desktop"
+install -Dm644 -- "$repo_root/packaging/desktop/dualflux.svg" \
+    "$pkg/usr/share/icons/hicolor/scalable/apps/dualflux.svg"
 install -Dm644 -- "$repo_root/LICENSE" \
-    "$pkg/usr/share/doc/dualfusion/copyright"
+    "$pkg/usr/share/doc/dualflux/copyright"
 
 installed_kb=$(du -sk "$pkg" | awk '{print $1}')
 
 cat > "$pkg/DEBIAN/conffiles" <<'EOF'
-/etc/wireplumber/wireplumber.conf.d/51-dualfusion-dualsense-audio.conf
+/etc/wireplumber/wireplumber.conf.d/51-dualflux-dualsense-audio.conf
 EOF
 
 cat > "$pkg/DEBIAN/control" <<EOF
-Package: dualfusion
+Package: dualflux
 Version: ${version}
 Section: utils
 Priority: optional
 Architecture: amd64
 Installed-Size: ${installed_kb}
-Maintainer: xy1092 <https://github.com/xy1092/dualfusion-linux>
-Homepage: https://github.com/xy1092/dualfusion-linux
+Maintainer: xy1092 <https://github.com/xy1092/dualflux>
+Homepage: https://github.com/xy1092/dualflux
 Depends: libc6 (>= 2.38), libgtk-4-1, libpipewire-0.3-0t64 | libpipewire-0.3-0, libopus0, libudev1
 Recommends: libgtk4-layer-shell0, pipewire, wireplumber
-Suggests: dualfusion-usb-oc-dkms
+Suggests: dualflux-usb-oc-dkms
 Description: DualSense / Edge protocol fusion daemon, 4ch HD haptics, adaptive triggers & GTK 4 flyout
  Multi-protocol DualSense & DualSense Edge companion for Linux desktops.
- Includes the dualfusiond daemon, CLI, GTK 4 + Cairo flyout, 760px transparent
+ Includes the dualfluxd daemon, CLI, GTK 4 + Cairo flyout, 760px transparent
  radial HUD, system tray, udev & WirePlumber rules, and least-privilege helper.
 EOF
 
@@ -132,7 +132,7 @@ if [ "$1" = "configure" ]; then
     fi
     if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
         systemctl daemon-reload >/dev/null 2>&1 || true
-        systemctl enable --now dualfusion-priv.socket >/dev/null 2>&1 || true
+        systemctl enable --now dualflux-priv.socket >/dev/null 2>&1 || true
     fi
     if command -v gtk-update-icon-cache >/dev/null 2>&1; then
         gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
@@ -150,7 +150,7 @@ cat > "$pkg/DEBIAN/prerm" <<'EOF'
 set -e
 if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
     if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
-        systemctl disable --now dualfusion-priv.socket >/dev/null 2>&1 || true
+        systemctl disable --now dualflux-priv.socket >/dev/null 2>&1 || true
     fi
 fi
 exit 0
@@ -172,38 +172,38 @@ exit 0
 EOF
 chmod 0755 "$pkg/DEBIAN/postrm"
 
-main_deb="$out_dir/dualfusion-ubuntu-debian-amd64.deb"
+main_deb="$out_dir/dualflux-ubuntu-debian-amd64.deb"
 dpkg-deb --root-owner-group --build "$pkg" "$main_deb" >/dev/null
 
 # ============================================================
-# 2. Optional 1000 Hz USB Overclock DKMS Package (dualfusion-usb-oc-dkms-all.deb)
+# 2. Optional 1000 Hz USB Overclock DKMS Package (dualflux-usb-oc-dkms-all.deb)
 # ============================================================
-dkms_pkg="$work/dualfusion-usb-oc-dkms"
+dkms_pkg="$work/dualflux-usb-oc-dkms"
 mkdir -p -- "$dkms_pkg/DEBIAN"
 
-src_dest="$dkms_pkg/usr/src/dualfusion-usb-oc-${version}"
-install -Dm644 -- "$repo_root/packaging/kmod/dualfusion_usb_oc.c" "$src_dest/dualfusion_usb_oc.c"
+src_dest="$dkms_pkg/usr/src/dualflux-usb-oc-${version}"
+install -Dm644 -- "$repo_root/packaging/kmod/dualflux_usb_oc.c" "$src_dest/dualflux_usb_oc.c"
 install -Dm644 -- "$repo_root/packaging/kmod/Makefile" "$src_dest/Makefile"
-sed "s/@PKGVER@/${version}/g" "$repo_root/packaging/arch/dualfusion-usb-oc-dkms/dkms.conf" \
+sed "s/@PKGVER@/${version}/g" "$repo_root/packaging/arch/dualflux-usb-oc-dkms/dkms.conf" \
     | install -Dm644 /dev/stdin "$src_dest/dkms.conf"
-install -Dm644 -- "$repo_root/packaging/arch/dualfusion-usb-oc-dkms/dualfusion-usb-oc.conf" \
-    "$dkms_pkg/usr/lib/modules-load.d/dualfusion-usb-oc.conf"
-install -Dm644 -- "$repo_root/packaging/arch/dualfusion-usb-oc-dkms/dualfusion-usb-oc-modprobe.conf" \
-    "$dkms_pkg/usr/lib/modprobe.d/dualfusion-usb-oc.conf"
+install -Dm644 -- "$repo_root/packaging/arch/dualflux-usb-oc-dkms/dualflux-usb-oc.conf" \
+    "$dkms_pkg/usr/lib/modules-load.d/dualflux-usb-oc.conf"
+install -Dm644 -- "$repo_root/packaging/arch/dualflux-usb-oc-dkms/dualflux-usb-oc-modprobe.conf" \
+    "$dkms_pkg/usr/lib/modprobe.d/dualflux-usb-oc.conf"
 install -Dm644 -- "$repo_root/LICENSE" \
-    "$dkms_pkg/usr/share/doc/dualfusion-usb-oc-dkms/copyright"
+    "$dkms_pkg/usr/share/doc/dualflux-usb-oc-dkms/copyright"
 
 dkms_kb=$(du -sk "$dkms_pkg" | awk '{print $1}')
 
 cat > "$dkms_pkg/DEBIAN/control" <<EOF
-Package: dualfusion-usb-oc-dkms
+Package: dualflux-usb-oc-dkms
 Version: ${version}
 Section: kernel
 Priority: optional
 Architecture: all
 Installed-Size: ${dkms_kb}
-Maintainer: xy1092 <https://github.com/xy1092/dualfusion-linux>
-Homepage: https://github.com/xy1092/dualfusion-linux
+Maintainer: xy1092 <https://github.com/xy1092/dualflux>
+Homepage: https://github.com/xy1092/dualflux
 Depends: dkms, build-essential
 Recommends: linux-headers-generic | linux-headers-amd64
 Description: DKMS kernel module for 1000 Hz USB HID polling on Sony DualSense
@@ -215,10 +215,10 @@ cat > "$dkms_pkg/DEBIAN/postinst" <<EOF
 #!/bin/sh
 set -e
 if [ "\$1" = "configure" ] && command -v dkms >/dev/null 2>&1; then
-    dkms add -m dualfusion-usb-oc -v ${version} >/dev/null 2>&1 || true
-    dkms build -m dualfusion-usb-oc -v ${version} || true
-    dkms install -m dualfusion-usb-oc -v ${version} || true
-    modprobe dualfusion_usb_oc >/dev/null 2>&1 || true
+    dkms add -m dualflux-usb-oc -v ${version} >/dev/null 2>&1 || true
+    dkms build -m dualflux-usb-oc -v ${version} || true
+    dkms install -m dualflux-usb-oc -v ${version} || true
+    modprobe dualflux_usb_oc >/dev/null 2>&1 || true
 fi
 exit 0
 EOF
@@ -229,19 +229,19 @@ cat > "$dkms_pkg/DEBIAN/prerm" <<EOF
 set -e
 if [ "\$1" = "remove" ] || [ "\$1" = "purge" ] || [ "\$1" = "upgrade" ]; then
     if command -v dkms >/dev/null 2>&1; then
-        dkms remove -m dualfusion-usb-oc -v ${version} --all >/dev/null 2>&1 || true
+        dkms remove -m dualflux-usb-oc -v ${version} --all >/dev/null 2>&1 || true
     fi
 fi
 exit 0
 EOF
 chmod 0755 "$dkms_pkg/DEBIAN/prerm"
 
-dkms_deb="$out_dir/dualfusion-usb-oc-dkms-all.deb"
+dkms_deb="$out_dir/dualflux-usb-oc-dkms-all.deb"
 dpkg-deb --root-owner-group --build "$dkms_pkg" "$dkms_deb" >/dev/null
 
 (
     cd -- "$out_dir"
-    sha256sum dualfusion-ubuntu-debian-amd64.deb > dualfusion-ubuntu-debian-amd64.deb.sha256
-    sha256sum dualfusion-usb-oc-dkms-all.deb > dualfusion-usb-oc-dkms-all.deb.sha256
-    ls -lh dualfusion-ubuntu-debian-amd64.deb* dualfusion-usb-oc-dkms-all.deb*
+    sha256sum dualflux-ubuntu-debian-amd64.deb > dualflux-ubuntu-debian-amd64.deb.sha256
+    sha256sum dualflux-usb-oc-dkms-all.deb > dualflux-usb-oc-dkms-all.deb.sha256
+    ls -lh dualflux-ubuntu-debian-amd64.deb* dualflux-usb-oc-dkms-all.deb*
 )

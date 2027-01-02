@@ -4,7 +4,7 @@ import QtQuick
 import "Modes.js" as Modes
 
 // Vertical slightly-curved 5-mode selector list gliding out to the right of the dual orb,
-// matching DualFusion's signature hover protocol rail.
+// matching DualFlux's signature hover protocol rail.
 Item {
     id: root
     required property string selected

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repo="xy1092/dualfusion-linux"
+repo="xy1092/dualflux"
 version="latest"
 mirror=""
 archive=""
@@ -10,17 +10,17 @@ forward_args=()
 
 usage() {
     cat <<'EOF'
-DualFusion Linux — SteamOS One-Line Installer
+DualFlux — SteamOS One-Line Installer
 
 Usage:
-  curl -fsSL https://raw.githubusercontent.com/xy1092/dualfusion-linux/main/packaging/steamos/bootstrap.sh | bash
+  curl -fsSL https://raw.githubusercontent.com/xy1092/dualflux/main/packaging/steamos/bootstrap.sh | bash
   curl -fsSL ... | bash -s -- [OPTIONS]
 
 Bootstrap options:
   --version TAG     Release tag to install (default: latest, e.g. v0.1.0)
-  --repo OWNER/REPO GitHub repository (default: xy1092/dualfusion-linux)
+  --repo OWNER/REPO GitHub repository (default: xy1092/dualflux)
   --mirror PREFIX   Optional URL prefix for GitHub downloads (e.g. https://gh-proxy.example/)
-  --archive FILE    Use a local dualfusion-steamos-x86_64.tar.gz instead of downloading
+  --archive FILE    Use a local dualflux-steamos-x86_64.tar.gz instead of downloading
   --allow-unverified  Permit a missing external .sha256 only (never a mismatch)
   -h, --help        Show this help
 
@@ -71,7 +71,7 @@ while (($#)); do
     shift
 done
 
-[[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || die "DualFusion SteamOS bundle requires x86_64 Linux"
+[[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || die "DualFlux SteamOS bundle requires x86_64 Linux"
 if [[ ${EUID:-$(id -u)} -eq 0 && -z $prefix_override ]]; then
     die "Run as your normal desktop user (e.g. deck), not with sudo."
 fi
@@ -79,11 +79,11 @@ for cmd in tar sha256sum; do
     command -v "$cmd" >/dev/null || die "Missing required command: $cmd"
 done
 
-work=$(mktemp -d "${TMPDIR:-/tmp}/dualfusion-bootstrap.XXXXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/dualflux-bootstrap.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
-tarball="$work/dualfusion-steamos-x86_64.tar.gz"
-sha_file="$work/dualfusion-steamos-x86_64.tar.gz.sha256"
+tarball="$work/dualflux-steamos-x86_64.tar.gz"
+sha_file="$work/dualflux-steamos-x86_64.tar.gz.sha256"
 
 if [[ -n $archive ]]; then
     [[ -f $archive ]] || die "Local archive not found: $archive"
@@ -99,10 +99,10 @@ else
     else
         base_url="https://github.com/$repo/releases/download/$version"
     fi
-    url="${mirror}${base_url}/dualfusion-steamos-x86_64.tar.gz"
-    sha_url="${mirror}${base_url}/dualfusion-steamos-x86_64.tar.gz.sha256"
+    url="${mirror}${base_url}/dualflux-steamos-x86_64.tar.gz"
+    sha_url="${mirror}${base_url}/dualflux-steamos-x86_64.tar.gz.sha256"
 
-    printf '==> Downloading DualFusion (%s) from %s\n' "$version" "$url"
+    printf '==> Downloading DualFlux (%s) from %s\n' "$version" "$url"
     curl -fL --retry 3 --retry-delay 2 --progress-bar -o "$tarball" -- "$url" \
         || die "Download failed. Check that a GitHub Release exists for $repo ($version)."
 
@@ -128,8 +128,8 @@ fi
 
 printf '==> Extracting archive...\n'
 tar -xzf "$tarball" -C "$work"
-bundle="$work/dualfusion-steamos-x86_64"
-[[ -d $bundle ]] || die "Unexpected archive layout: missing dualfusion-steamos-x86_64/"
+bundle="$work/dualflux-steamos-x86_64"
+[[ -d $bundle ]] || die "Unexpected archive layout: missing dualflux-steamos-x86_64/"
 
 printf '==> Verifying bundle integrity (SHA256SUMS)...\n'
 (cd -- "$bundle" && sha256sum --check SHA256SUMS)
@@ -139,10 +139,10 @@ printf '==> Running SteamOS installer...\n'
 
 if (( ! dry_run )); then
     target_home=${prefix_override:-$HOME}
-    uninstaller="$target_home/.local/share/dualfusion-steamos/scripts/uninstall-steamos.sh"
+    uninstaller="$target_home/.local/share/dualflux-steamos/scripts/uninstall-steamos.sh"
     if [[ -f $uninstaller && -x $uninstaller ]]; then
-        printf '\n==> DualFusion installed! To uninstall later, run:\n    %q\n' "$uninstaller"
+        printf '\n==> DualFlux installed! To uninstall later, run:\n    %q\n' "$uninstaller"
     else
-        echo '==> DualFusion installed. To uninstall, extract the same release and run its uninstall-steamos.sh.'
+        echo '==> DualFlux installed. To uninstall, extract the same release and run its uninstall-steamos.sh.'
     fi
 fi

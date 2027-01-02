@@ -1,20 +1,20 @@
-# Task T02: `dualfusion-core` — Remapping, Curves, Gyro/FlickStick, Touchpad Mouse, Radial FSM, Audio-to-Haptics DSP & Latency Telemetry
+# Task T02: `dualflux-core` — Remapping, Curves, Gyro/FlickStick, Touchpad Mouse, Radial FSM, Audio-to-Haptics DSP & Latency Telemetry
 
 ## Objective
 
-Implement `crates/dualfusion-core`, the zero-OS-dependency, hard-real-time input/mapping/DSP core of DualFusion Linux. It takes `dualfusion_proto::RawFrame` (and optional stereo audio buffers for Audio-to-Haptics) and produces deterministic mapped outputs (`Xbox360Output`, `Ds4Output`, `VirtualDs5Output`, `KeyboardMouseDelta`, `RadialStateSnapshot`, `OutputState47`, `OpsLogEntry`) with zero heap allocations on the hot path.
+Implement `crates/dualflux-core`, the zero-OS-dependency, hard-real-time input/mapping/DSP core of DualFlux. It takes `dualflux_proto::RawFrame` (and optional stereo audio buffers for Audio-to-Haptics) and produces deterministic mapped outputs (`Xbox360Output`, `Ds4Output`, `VirtualDs5Output`, `KeyboardMouseDelta`, `RadialStateSnapshot`, `OutputState47`, `OpsLogEntry`) with zero heap allocations on the hot path.
 
 ## Owned Files
 
-- `Cargo.toml` (add `crates/dualfusion-core` to workspace members)
-- `crates/dualfusion-core/**`
+- `Cargo.toml` (add `crates/dualflux-core` to workspace members)
+- `crates/dualflux-core/**`
 - `docs/tasks/T02-report.md`
 
-Do NOT modify `crates/dualfusion-proto` or `crates/dualfusion-ipc` unless a strictly additive field/method is required (document if so).
+Do NOT modify `crates/dualflux-proto` or `crates/dualflux-ipc` unless a strictly additive field/method is required (document if so).
 
 ## Technical Requirements
 
-You may consult `/tmp/dualfusion-ref/src/Mapping.cs`, `/tmp/dualfusion-ref/src/Profiles.cs`, `/tmp/dualfusion-ref/src/RadialSession.cs`, and `/tmp/dualfusion-ref/src/Telemetry.cs` for behavior parity and ergonomics, while designing clean idiomatic Rust.
+You may consult `/tmp/dualflux-ref/src/Mapping.cs`, `/tmp/dualflux-ref/src/Profiles.cs`, `/tmp/dualflux-ref/src/RadialSession.cs`, and `/tmp/dualflux-ref/src/Telemetry.cs` for behavior parity and ergonomics, while designing clean idiomatic Rust.
 
 ### 1. Profile Store & Per-Game Matching (`profiles.rs`)
 - `Profile`:
@@ -46,7 +46,7 @@ You may consult `/tmp/dualfusion-ref/src/Mapping.cs`, `/tmp/dualfusion-ref/src/P
   - **Radial Dial Scroll**: tracks angular delta around touch centroid (clockwise = scroll down, counter-clockwise = scroll up) on `Full | Left | Right` touchpad lock zone OR stick outer rim!
 
 ### 4. `PsChordGuard`, `MuteTapDetector` & `RadialSession` FSM (`radial.rs`)
-- Exact ergonomics from `docs/PROTOCOL.md` and `/tmp/dualfusion-ref/src/RadialSession.cs`:
+- Exact ergonomics from `docs/PROTOCOL.md` and `/tmp/dualflux-ref/src/RadialSession.cs`:
   - `PsChordGuard`: `90ms` reserve window when radial trigger uses `PS`, `20ms` clean tap replay when `PS` released alone, `suppress_until_release(mask)` so consumed chord/wheel buttons NEVER leak into the game on release.
   - `MuteTapDetector`: immediate press when radial trigger isn't `MuteHold`; short-tap release (`<360ms`) toggles mute without opening wheel; holding `>=420ms` opens the radial wheel cleanly without toggling mute.
   - `RadialSession`:
@@ -54,13 +54,13 @@ You may consult `/tmp/dualfusion-ref/src/Mapping.cs`, `/tmp/dualfusion-ref/src/P
     - Right stick 5-sector selection (`Xbox360`, `Direct`, `VirtualDs5`, `Keyboard`, `Ds4`) with hysteresis and deadzone; release confirms mode switch.
     - Left stick Y continuous slider for `Rumble | SpeakerVol | AudioToHapticsGain` with smooth velocity.
     - Face button actions: `R1` quick remap toggle, `Triangle` pause/resume, `Square` toggle hide-physical, `Cross` save profile for foreground game, `Circle` cancel/close.
-    - Produces `RadialStateSnapshot` directly compatible with `dualfusion-ipc`.
+    - Produces `RadialStateSnapshot` directly compatible with `dualflux-ipc`.
 
 ### 5. Global Audio-to-Haptics Real-Time DSP (`a2h.rs`)
 - Zero-alloc stateful stereo DSP filter taking `48kHz` stereo game audio frames (`&[[i16; 2]]`):
   - High-pass filter (`~25Hz` DC/sub-rumble block) + configurable 2nd-order Butterworth low-pass (`80..300Hz`, default `180Hz`)
   - Soft-knee noise gate (`threshold`), gain scaling, tanh soft-clipper (prevents voice-coil harsh clipping), stereo separation blend
-  - Outputs stereo `i16` haptics frames ready to feed directly into `dualfusion_proto::bt_audio::decimate_512_to_32_haptics` (BT) or 4ch RL/RR USB audio!
+  - Outputs stereo `i16` haptics frames ready to feed directly into `dualflux_proto::bt_audio::decimate_512_to_32_haptics` (BT) or 4ch RL/RR USB audio!
 
 ### 6. Polling Latency Histogram & Ops Log Ring (`telemetry.rs`)
 - Fixed-size microsecond inter-packet latency histogram (zero alloc, computes exact `hz`, `p50_us`, `p95_us`, `p99_us`, `max_us`, `jitter_us`, and bucket distribution for UI visualization).

@@ -233,7 +233,7 @@ export const api = {
 };
 
 export function notify(body: string) {
-  toaster.toast({ title: "DualFusion", body });
+  toaster.toast({ title: "DualFlux", body });
 }
 
 export type Change = (operation: Promise<Ok | Failure>, success?: string) => Promise<boolean>;

@@ -1,12 +1,12 @@
 <div align="center">
 
-# DualFusion Linux
+# DualFlux
 
 **面向 Linux 的 DualSense / DualSense Edge 多协议融合助手**  
 *Multi-protocol DualSense & DualSense Edge companion for Linux (Arch · SteamOS · NixOS · Generic Wayland/X11)*
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Releases](https://img.shields.io/github/v/release/xy1092/dualfusion-linux?include_prereleases&label=Release)](https://github.com/xy1092/dualfusion-linux/releases)
+[![Releases](https://img.shields.io/github/v/release/xy1092/dualflux?include_prereleases&label=Release)](https://github.com/xy1092/dualflux/releases)
 [![Platform](https://img.shields.io/badge/Linux-Arch%20%7C%20SteamOS%20%7C%20NixOS%20%7C%20Wayland%2FX11-2DD4BF)](#下载与安装)
 
 **简体中文** · [English](README_EN.md)
@@ -42,8 +42,8 @@
 - **五种协议无缝切换**：原生直连（`Direct`）、Xbox（默认 Series X\|S `045e:0b13` 四马达冲击扳机，可退回 Xbox 360）、DualShock 4、桌面键鼠（触控板鼠标 + 惯性滚动）、虚拟 DualSense（有线映射 + 蓝牙全功能），USB 与蓝牙各自记忆模式。
 - **自适应扳机实时调校**：支持 `Feedback` / `Weapon` / `Bow` / `SlopeFeedback` / `Vibration` 全部硬件参数、L2/R2 同步或独立配置与实时阻力曲线预览。
 - **PipeWire 原生 4ch 蓝牙高清触觉与音频**：纯用户态驱动蓝牙 `0x32`/`0x33` 音圈触觉、`0x36` 无线扬声器/耳机与 `0xD4` 无线麦；内置全局 **Audio-to-Haptics (A2H)** 实时音频转触觉 DSP，并附带 WirePlumber 规则防止插手柄抢占系统声卡。
-- **硬实时零分配核心 (`dualfusiond`)**：Rust 常驻守护进程（`<10 MiB` 内存，热路径 0 堆分配），支持按键映射/组合键/连发、摇杆死区与曲线、Rapid Trigger、陀螺仪 + Flick Stick、Steam / Niri 自动切换游戏方案。
-- **有线 1000 Hz 超频与实体手柄隐藏**：提供 `dualfusion-usb-oc`（DKMS / NixOS 内核模块）与最小权限 `dualfusion-priv-helper`，支持普通 DualSense 有线 1000 Hz 与虚拟模式下隐藏实体手柄防双输入。
+- **硬实时零分配核心 (`dualfluxd`)**：Rust 常驻守护进程（`<10 MiB` 内存，热路径 0 堆分配），支持按键映射/组合键/连发、摇杆死区与曲线、Rapid Trigger、陀螺仪 + Flick Stick、Steam / Niri 自动切换游戏方案。
+- **有线 1000 Hz 超频与实体手柄隐藏**：提供 `dualflux-usb-oc`（DKMS / NixOS 内核模块）与最小权限 `dualflux-priv-helper`，支持普通 DualSense 有线 1000 Hz 与虚拟模式下隐藏实体手柄防双输入。
 
 ---
 
@@ -53,11 +53,11 @@
 
 | 适用系统 | 推荐前端 | 下载 / 快捷入口 | 完整文档 |
 | --- | --- | --- | --- |
-| **Arch Linux / CachyOS / EndeavourOS** | GTK 4 浮窗 + 托盘 + 游戏轮盘 | 仓库 `packaging/arch/` `PKGBUILD` (`makepkg -si`) + `dualfusion-usb-oc-dkms` | **[Arch 安装指南 →](docs/ARCH-INSTALL.md)** |
-| **SteamOS / Steam Deck / Bazzite** | Decky QAM + Gamescope 轮盘 | [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) 发行包或下方一行命令 | **[SteamOS 安装指南 →](docs/STEAMOS-INSTALL.md)** |
-| **NixOS (Flake / Home Manager)** | iNiR QML 插件或 GTK 4 浮窗 | Flake 输入 `github:xy1092/dualfusion-linux` | **[NixOS 安装指南 →](docs/NIXOS-INSTALL.md)** |
-| **Ubuntu 24.04+ / Debian 13+ / Mint 22 / Pop!_OS** | GTK 4 浮窗 + 托盘 + 透明矿彩轮盘 | 原生 `.deb` 发行包或下方一行自动安装（支持 `--with-dkms` 1000Hz） | **[Ubuntu/Debian 指南 →](docs/LINUX-GENERIC.md)** |
-| **Fedora / openSUSE / 其他 Linux** | GTK 4 浮窗 + 托盘 + 透明矿彩轮盘 | [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) `dualfusion-linux-x86_64.tar.gz` 或源码编译 | **[通用 Linux 指南 →](docs/LINUX-GENERIC.md)** |
+| **Arch Linux / CachyOS / EndeavourOS** | GTK 4 浮窗 + 托盘 + 游戏轮盘 | 仓库 `packaging/arch/` `PKGBUILD` (`makepkg -si`) + `dualflux-usb-oc-dkms` | **[Arch 安装指南 →](docs/ARCH-INSTALL.md)** |
+| **SteamOS / Steam Deck / Bazzite** | Decky QAM + Gamescope 轮盘 | [GitHub Releases](https://github.com/xy1092/dualflux/releases) 发行包或下方一行命令 | **[SteamOS 安装指南 →](docs/STEAMOS-INSTALL.md)** |
+| **NixOS (Flake / Home Manager)** | iNiR QML 插件或 GTK 4 浮窗 | Flake 输入 `github:xy1092/dualflux` | **[NixOS 安装指南 →](docs/NIXOS-INSTALL.md)** |
+| **Ubuntu 24.04+ / Debian 13+ / Mint 22 / Pop!_OS** | GTK 4 浮窗 + 托盘 + 透明矿彩轮盘 | 原生 `.deb` 发行包或一行自动安装（支持 `--with-dkms` 1000Hz） | **[Ubuntu/Debian 指南 →](docs/DEBIAN-UBUNTU-INSTALL.md)** |
+| **Fedora / openSUSE / 其他 Linux** | GTK 4 浮窗 + 托盘 + 透明矿彩轮盘 | [GitHub Releases](https://github.com/xy1092/dualflux/releases) `dualflux-x86_64.tar.gz` 或源码编译 | **[通用 Linux 指南 →](docs/LINUX-GENERIC.md)** |
 
 ### 各系统快速下载命令
 
@@ -67,10 +67,10 @@
 切换到 **Desktop Mode**，在终端运行（自动从 GitHub Releases 下载最新版、校验 SHA256 并配置 Decky 插件与 systemd 服务，不解锁只读分区）：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/xy1092/dualfusion-linux/main/packaging/steamos/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/xy1092/dualflux/main/packaging/steamos/bootstrap.sh | bash
 ```
 
-离线安装可前往 [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) 手动下载 `dualfusion-steamos-x86_64.tar.gz`。
+离线安装可前往 [GitHub Releases](https://github.com/xy1092/dualflux/releases) 手动下载 `dualflux-steamos-x86_64.tar.gz`。
 
 > **SteamOS 专属精简说明**：为了避免与 **Steam Input** 冲突并保持只读根分区 OTA 安全，SteamOS Decky 版特意精简了与 Steam Input 重叠的按键映射 / 摇杆曲线 / 陀螺仪 / Xbox·DS4·键鼠切换，专注提供自适应扳机、蓝牙 4ch 高清触觉与音频、A2H、防抢占声卡、1000 Hz 超频与硬件检测。完整删减清单与原因见 [docs/STEAMOS-INSTALL.md](docs/STEAMOS-INSTALL.md#steamos-版本精简说明删减了什么以及为什么)。
 
@@ -80,10 +80,10 @@ curl -fsSL https://raw.githubusercontent.com/xy1092/dualfusion-linux/main/packag
 <summary><b>Arch Linux / CachyOS / EndeavourOS（PKGBUILD 构建）</b></summary>
 
 ```bash
-git clone https://github.com/xy1092/dualfusion-linux.git
-cd dualfusion-linux/packaging/arch/dualfusion && makepkg -si
+git clone https://github.com/xy1092/dualflux.git
+cd dualflux/packaging/arch/dualflux && makepkg -si
 # （推荐）安装普通 DualSense 1000 Hz 超频 DKMS 模块
-cd ../dualfusion-usb-oc-dkms && makepkg -si
+cd ../dualflux-usb-oc-dkms && makepkg -si
 ```
 
 服务启用与桌面托盘说明见 [docs/ARCH-INSTALL.md](docs/ARCH-INSTALL.md)。
@@ -96,8 +96,8 @@ cd ../dualfusion-usb-oc-dkms && makepkg -si
 在 `flake.nix` 中添加输入（按需选用 `.packages.x86_64-linux.desktop`、`.inir-plugin`、`.daemon` 或 `.default`）：
 
 ```nix
-inputs.dualfusion-linux = {
-  url = "github:xy1092/dualfusion-linux";
+inputs.dualflux = {
+  url = "github:xy1092/dualflux";
   inputs.nixpkgs.follows = "nixpkgs";
 };
 ```
@@ -109,31 +109,31 @@ inputs.dualfusion-linux = {
 <details>
 <summary><b>Ubuntu 24.04+ / Debian 13+ / Mint 22（原生 <code>.deb</code> 一行自动安装）</b></summary>
 
-自动从 GitHub Releases 下载最新 `dualfusion-ubuntu-debian-amd64.deb`、校验 SHA256、通过 `apt` 解析依赖安装并自动启动守护进程与托盘：
+自动从 GitHub Releases 下载最新 `dualflux-ubuntu-debian-amd64.deb`、校验 SHA256、通过 `apt` 解析依赖安装并自动启动守护进程与托盘：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/xy1092/dualfusion-linux/main/packaging/debian/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/xy1092/dualflux/main/packaging/debian/install.sh | bash
 ```
 
 如需同时安装普通 DualSense 有线 **1000 Hz 超频 DKMS 内核模块**，附加 `--with-dkms`：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/xy1092/dualfusion-linux/main/packaging/debian/install.sh | bash -s -- --with-dkms
+curl -fsSL https://raw.githubusercontent.com/xy1092/dualflux/main/packaging/debian/install.sh | bash -s -- --with-dkms
 ```
 
-也可直接从 [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) 下载 `.deb` 手动安装：`sudo apt install ./dualfusion-ubuntu-debian-amd64.deb`（卸载：`sudo apt remove dualfusion`）。
+也可直接从 [GitHub Releases](https://github.com/xy1092/dualflux/releases) 下载 `.deb` 手动安装：`sudo apt install ./dualflux-ubuntu-debian-amd64.deb`（卸载：`sudo apt remove dualflux`）。完整说明见 [docs/DEBIAN-UBUNTU-INSTALL.md](docs/DEBIAN-UBUNTU-INSTALL.md)。
 
 </details>
 
 <details>
 <summary><b>Fedora / openSUSE / 其他 Linux（预编译包或源码编译）</b></summary>
 
-可直接在 [GitHub Releases](https://github.com/xy1092/dualfusion-linux/releases) 下载预编译的 `dualfusion-linux-x86_64.tar.gz`（含守护进程、CLI、GTK 4 主控浮窗与透明轮盘、托盘与 systemd/udev/WirePlumber 规则），或自行编译：
+可直接在 [GitHub Releases](https://github.com/xy1092/dualflux/releases) 下载预编译的 `dualflux-x86_64.tar.gz`（含守护进程、CLI、GTK 4 主控浮窗与透明轮盘、托盘与 systemd/udev/WirePlumber 规则），或自行编译：
 
 ```bash
-git clone https://github.com/xy1092/dualfusion-linux.git
-cd dualfusion-linux
-cargo build --release --bin dualfusiond --bin dualfusionctl --bin dualfusion-overlay --bin dualfusion-desktop --bin dualfusion-flyout
+git clone https://github.com/xy1092/dualflux.git
+cd dualflux
+cargo build --release --bin dualfluxd --bin dualfluxctl --bin dualflux-overlay --bin dualflux-desktop --bin dualflux-flyout
 ```
 
 各发行版依赖包列表、udev 权限规则与 1000 Hz 模块说明见 [docs/LINUX-GENERIC.md](docs/LINUX-GENERIC.md)。
@@ -145,13 +145,13 @@ cargo build --release --bin dualfusiond --bin dualfusionctl --bin dualfusion-ove
 ## 架构概览
 
 ```text
-DualSense / Edge ── USB / Bluetooth ──► dualfusiond ──► Direct / uinput / uhid + PipeWire 4ch
+DualSense / Edge ── USB / Bluetooth ──► dualfluxd ──► Direct / uinput / uhid + PipeWire 4ch
                                              │
                                    Unix socket · NDJSON v1
                                              │
         ┌────────────────┬───────────────────┼──────────────────┬──────────────────┐
-  dualfusionctl   dualfusion-desktop    iNiR QML 插件      Decky QAM 插件     dualfusion-overlay
-  (CLI / 脚本)    + dualfusion-flyout   (NixOS / Niri)    (SteamOS 大屏)     (Gamescope / Wayland)
+  dualfluxctl   dualflux-desktop    iNiR QML 插件      Decky QAM 插件     dualflux-overlay
+  (CLI / 脚本)    + dualflux-flyout   (NixOS / Niri)    (SteamOS 大屏)     (Gamescope / Wayland)
                   (通用 GTK 4 浮窗)
 ```
 
@@ -159,7 +159,7 @@ DualSense / Edge ── USB / Bluetooth ──► dualfusiond ──► Direct /
 
 ## 按系统文档
 
-- **安装与使用**：[Arch Linux](docs/ARCH-INSTALL.md) · [SteamOS / Steam Deck](docs/STEAMOS-INSTALL.md) · [NixOS / iNiR](docs/NIXOS-INSTALL.md) · [通用 Linux (Ubuntu/Fedora/Debian)](docs/LINUX-GENERIC.md)
+- **安装与使用**：[Arch Linux](docs/ARCH-INSTALL.md) · [Debian / Ubuntu](docs/DEBIAN-UBUNTU-INSTALL.md) · [SteamOS / Steam Deck](docs/STEAMOS-INSTALL.md) · [NixOS / iNiR](docs/NIXOS-INSTALL.md) · [其他 Linux (Fedora/openSUSE)](docs/LINUX-GENERIC.md)
 - **技术与设计**：[系统架构 ARCHITECTURE.md](ARCHITECTURE.md) · [IPC 协议 PROTOCOL.md](docs/PROTOCOL.md) · [路线图 ROADMAP.md](docs/ROADMAP.md)
 
 ---
@@ -169,15 +169,15 @@ DualSense / Edge ── USB / Bluetooth ──► dualfusiond ──► Direct /
 
 ```bash
 # 终端 A：启动模拟手柄守护进程
-cargo run --bin dualfusiond -- --mock --socket "$XDG_RUNTIME_DIR/dualfusion-demo.sock"
+cargo run --bin dualfluxd -- --mock --socket "$XDG_RUNTIME_DIR/dualflux-demo.sock"
 
 # 终端 B：直接弹出 GTK 4 浮窗体验全部界面
-cargo run --bin dualfusion-flyout -- --socket "$XDG_RUNTIME_DIR/dualfusion-demo.sock"
+cargo run --bin dualflux-flyout -- --socket "$XDG_RUNTIME_DIR/dualflux-demo.sock"
 ```
 
 ---
 
 ## 致谢与许可
 
-感谢 [AkiR1n/DualFusion](https://github.com/AkiR1n/DualFusion) 的原始创意与交互设计参考。  
+感谢 [__KEEP_AKIR1N_DUALFLUX_REF__](__KEEP_AKIR1N_DUALFLUX_URL__) 的原始创意与交互设计参考。  
 本项目基于 [MIT License](LICENSE) 开源，第三方依赖许可说明见 [THIRD-PARTY.txt](THIRD-PARTY.txt)。

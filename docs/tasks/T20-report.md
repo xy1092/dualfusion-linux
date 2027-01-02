@@ -1,7 +1,7 @@
 # T20 — Edge persona & physical isolation
 
-- `dualfusionctl edge-persona on|off`, iNiR and Decky edit the profile flag (default off). Forced Edge uses the Edge PID, descriptor and synthetic firmware, not the physical DS5 identity. State exposes the active setting and degraded isolation. See `crates/dualfusion-daemon/src/linux/uhid_out.rs:403`, `crates/dualfusion-daemon/src/control.rs:717`.
-- Isolation scans for existing holders, rebinds only the Sony HID driver when needed, and refreshes calibration, BT output and evdev grabs. The helper watches for ACL re-grants and restores on socket EOF. See `crates/dualfusion-daemon/src/linux/hidhide.rs:293`, `packaging/helper/dualfusion-priv-helper.c:197,274`.
+- `dualfluxctl edge-persona on|off`, iNiR and Decky edit the profile flag (default off). Forced Edge uses the Edge PID, descriptor and synthetic firmware, not the physical DS5 identity. State exposes the active setting and degraded isolation. See `crates/dualflux-daemon/src/linux/uhid_out.rs:403`, `crates/dualflux-daemon/src/control.rs:717`.
+- Isolation scans for existing holders, rebinds only the Sony HID driver when needed, and refreshes calibration, BT output and evdev grabs. The helper watches for ACL re-grants and restores on socket EOF. See `crates/dualflux-daemon/src/linux/hidhide.rs:293`, `packaging/helper/dualflux-priv-helper.c:197,274`.
 - NixOS builds separate static ACL and polling entry points. SteamOS bundles the shared socket helper with transactional install, rollback and receipt-checked removal. See `nix/package.nix:93`, `packaging/steamos/install-steamos.sh:71`.
 
 ## Verification — 7/7 passed

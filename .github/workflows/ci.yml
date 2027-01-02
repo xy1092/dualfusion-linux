@@ -60,27 +60,27 @@ jobs:
       - name: ShellCheck and isolated installer regression tests
         run: |
           for s in packaging/steamos/*.sh packaging/debian/*.sh; do bash -n "$s"; done
-          cc -O2 -Wall -Wextra -Werror packaging/helper/test-acl.c -o /tmp/dualfusion-test-acl
-          /tmp/dualfusion-test-acl
+          cc -O2 -Wall -Wextra -Werror packaging/helper/test-acl.c -o /tmp/dualflux-test-acl
+          /tmp/dualflux-test-acl
           shellcheck packaging/steamos/*.sh packaging/debian/*.sh
           ./packaging/steamos/test-sandbox.sh
 
       - name: SteamOS & Debian/Ubuntu release package verification
         run: |
-          cargo build --release --bin dualfusiond --bin dualfusionctl --bin dualfusion-overlay --bin dualfusion-desktop --bin dualfusion-flyout
-          cc -O2 -Wall -Wextra -Werror packaging/helper/dualfusion-priv-helper.c -o target/release/dualfusion-priv-helper
+          cargo build --release --bin dualfluxd --bin dualfluxctl --bin dualflux-overlay --bin dualflux-desktop --bin dualflux-flyout
+          cc -O2 -Wall -Wextra -Werror packaging/helper/dualflux-priv-helper.c -o target/release/dualflux-priv-helper
           packaging/steamos/build-release-tarball.sh
-          sha256sum packaging/steamos/dist/dualfusion-steamos-x86_64.tar.gz > packaging/steamos/dist/dualfusion-steamos-x86_64.tar.gz.sha256
+          sha256sum packaging/steamos/dist/dualflux-steamos-x86_64.tar.gz > packaging/steamos/dist/dualflux-steamos-x86_64.tar.gz.sha256
           packaging/debian/build-deb.sh
-          dpkg-deb -I packaging/debian/dist/dualfusion-ubuntu-debian-amd64.deb
-          dpkg-deb -c packaging/debian/dist/dualfusion-ubuntu-debian-amd64.deb | grep -q '/usr/bin/dualfusion-flyout'
-          dpkg-deb -I packaging/debian/dist/dualfusion-usb-oc-dkms-all.deb
-          packaging/debian/install.sh --dry-run --deb packaging/debian/dist/dualfusion-ubuntu-debian-amd64.deb
+          dpkg-deb -I packaging/debian/dist/dualflux-ubuntu-debian-amd64.deb
+          dpkg-deb -c packaging/debian/dist/dualflux-ubuntu-debian-amd64.deb | grep -q '/usr/bin/dualflux-flyout'
+          dpkg-deb -I packaging/debian/dist/dualflux-usb-oc-dkms-all.deb
+          packaging/debian/install.sh --dry-run --deb packaging/debian/dist/dualflux-ubuntu-debian-amd64.deb
           tmp_home=$(mktemp -d)
           trap 'rm -rf -- "$tmp_home"' EXIT
-          packaging/steamos/bootstrap.sh --archive packaging/steamos/dist/dualfusion-steamos-x86_64.tar.gz --prefix "$tmp_home" --with-decky
-          test -x "$tmp_home/.local/bin/dualfusiond"
-          test -x "$tmp_home/.local/bin/dualfusionctl"
-          test -x "$tmp_home/.local/bin/dualfusion-overlay"
-          test -f "$tmp_home/homebrew/plugins/DualFusion/dist/index.js"
-          "$tmp_home/.local/share/dualfusion-steamos/scripts/uninstall-steamos.sh" --prefix "$tmp_home" --with-decky
+          packaging/steamos/bootstrap.sh --archive packaging/steamos/dist/dualflux-steamos-x86_64.tar.gz --prefix "$tmp_home" --with-decky
+          test -x "$tmp_home/.local/bin/dualfluxd"
+          test -x "$tmp_home/.local/bin/dualfluxctl"
+          test -x "$tmp_home/.local/bin/dualflux-overlay"
+          test -f "$tmp_home/homebrew/plugins/DualFlux/dist/index.js"
+          "$tmp_home/.local/share/dualflux-steamos/scripts/uninstall-steamos.sh" --prefix "$tmp_home" --with-decky

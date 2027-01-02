@@ -2,7 +2,7 @@
 
 Implemented in `ui/inir-plugin/` without changing Rust, system configuration, or the existing settings and diagnostics drawers.
 
-- `DualFusionService.qml:84` integrates T11 control requests, active-profile refresh, diagnostics and logs. HUD changes are compared after initial sync (`DualFusionService.qml:109`).
+- `DualFluxService.qml:84` integrates T11 control requests, active-profile refresh, diagnostics and logs. HUD changes are compared after initial sync (`DualFluxService.qml:109`).
 - `Panel.qml:232`, `:385`, `:418` add live compact mode, four navigation cards and bounded scrolling. The existing IPC entry points remain at `Panel.qml:525`.
 - `components/StatusHud.qml:9` and `components/RadialOverlay.qml:14` provide passive anchored overlays. The wheel supports rumble, speaker follow/volume and A2H gain.
 - `components/MappingDrawer.qml:26`, `:173` and `components/Modes.js:43` cover layered remaps, turbo and keyboard/mouse presets. `components/AxesDrawer.qml:42`, `:274` cover live stick response and synchronized trigger editing.
@@ -13,7 +13,7 @@ Implemented in `ui/inir-plugin/` without changing Rust, system configuration, or
 ./ui/inir-plugin/check-qml.sh  → exit 0
 PASS manifest + passive overlay contract + int property guard
 PASS Qt syntax: 12 QML files
-python3 ui/inir-plugin/check-ipc.py --mock target/debug/dualfusiond  → exit 0
+python3 ui/inir-plugin/check-ipc.py --mock target/debug/dualfluxd  → exit 0
 PASS v1: 13 operations + speaker_test, modes, topics, test kinds, NDJSON framing
  DEBUG qml: PASS radial close + diagnostics teardown
 ./ui/inir-plugin/check-qml.sh --full-load  → exit 0

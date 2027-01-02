@@ -5,12 +5,12 @@
   ...
 }:
 let
-  cfg = config.services.dualfusion;
+  cfg = config.services.dualflux;
   useUsbOc = cfg.enableUsb1000Hz || cfg.enableRuntimeOverclockHelper;
   kernelPackages = config.boot.kernelPackages;
   kernel = kernelPackages.kernel;
   usbOc = pkgs.stdenv.mkDerivation {
-    pname = "dualfusion-usb-oc";
+    pname = "dualflux-usb-oc";
     version = kernel.modDirVersion;
     src = ../packaging/kmod;
     nativeBuildInputs = kernel.moduleBuildDependencies;
@@ -29,24 +29,24 @@ let
   };
   # Run before seat-late so logind can create the named user grant that
   # the daemon temporarily restricts. Ignore our own virtual Sony devices.
-  rules = pkgs.writeTextDir "etc/udev/rules.d/70-dualfusion.rules" ''
-    ACTION=="remove", GOTO="dualfusion_end"
-    SUBSYSTEM=="misc", KERNEL=="uhid|uinput", GROUP:="dualfusion", MODE:="0660"
-    SUBSYSTEM!="hidraw", GOTO="dualfusion_end"
-    KERNELS=="0005:045E:0B13.*", GROUP:="dualfusion", MODE:="0660", TAG+="uaccess"
-    ATTRS{phys}=="dualfusion/*", GOTO="dualfusion_end"
-    KERNELS=="000[35]:054C:0CE6.*|000[35]:054C:0DF2.*", GROUP:="dualfusion", MODE:="0660", TAG+="uaccess"
-    LABEL="dualfusion_end"
+  rules = pkgs.writeTextDir "etc/udev/rules.d/70-dualflux.rules" ''
+    ACTION=="remove", GOTO="dualflux_end"
+    SUBSYSTEM=="misc", KERNEL=="uhid|uinput", GROUP:="dualflux", MODE:="0660"
+    SUBSYSTEM!="hidraw", GOTO="dualflux_end"
+    KERNELS=="0005:045E:0B13.*", GROUP:="dualflux", MODE:="0660", TAG+="uaccess"
+    ATTRS{phys}=="dualflux/*", GOTO="dualflux_end"
+    KERNELS=="000[35]:054C:0CE6.*|000[35]:054C:0DF2.*", GROUP:="dualflux", MODE:="0660", TAG+="uaccess"
+    LABEL="dualflux_end"
   '';
 in
 {
-  options.services.dualfusion = {
-    enable = lib.mkEnableOption "DualFusion controller support";
+  options.services.dualflux = {
+    enable = lib.mkEnableOption "DualFlux controller support";
     package = lib.mkOption {
       type = lib.types.package;
-      default = pkgs.dualfusion or (import ./package.nix { inherit pkgs; }).default;
-      defaultText = lib.literalExpression "pkgs.dualfusion";
-      description = "Package containing dualfusiond, dualfusionctl and the ACL and USB polling helpers.";
+      default = pkgs.dualflux or (import ./package.nix { inherit pkgs; }).default;
+      defaultText = lib.literalExpression "pkgs.dualflux";
+      description = "Package containing dualfluxd, dualfluxctl and the ACL and USB polling helpers.";
     };
     users = lib.mkOption {
       type = lib.types.listOf lib.types.str;
@@ -61,13 +61,13 @@ in
     enableHidHideAcl = lib.mkOption {
       type = lib.types.bool;
       default = true;
-      description = "Allow the dualfusion group to use the per-user ACL lease and Sony HID rebind helper.";
+      description = "Allow the dualflux group to use the per-user ACL lease and Sony HID rebind helper.";
     };
     enableRuntimeOverclockHelper = lib.mkOption {
       type = lib.types.bool;
       default = true;
       description = ''
-        Allow the dualfusion group to change DualSense HID scheduling and
+        Allow the dualflux group to change DualSense HID scheduling and
         the global usbhid joystick polling interval at runtime, then rebind
         connected DualSense and Edge HID interfaces.
         Independent of the boot-time enableUsb1000Hz setting.
@@ -87,11 +87,11 @@ in
 
   config = lib.mkIf cfg.enable {
     environment.systemPackages = [ cfg.package ];
-    users.groups.dualfusion = { };
+    users.groups.dualflux = { };
     users.groups.uinput = { };
     users.users = lib.genAttrs cfg.users (_: {
       extraGroups = [
-        "dualfusion"
+        "dualflux"
         "uinput"
         "input"
       ];
@@ -99,32 +99,32 @@ in
     boot.kernelParams = lib.optional cfg.enableUsb1000Hz "usbhid.jspoll=1";
     boot.extraModulePackages = lib.optional useUsbOc usbOc;
     boot.extraModprobeConfig = lib.mkIf useUsbOc ''
-      options dualfusion_usb_oc overclock=${if cfg.enableUsb1000Hz then "1" else "0"}
+      options dualflux_usb_oc overclock=${if cfg.enableUsb1000Hz then "1" else "0"}
     '';
     boot.kernelModules = [
       "uhid"
       "uinput"
       "hid_playstation"
     ]
-    ++ lib.optional useUsbOc "dualfusion_usb_oc";
+    ++ lib.optional useUsbOc "dualflux_usb_oc";
     security.rtkit.enable = lib.mkIf cfg.enableRtkit true;
-    environment.etc."wireplumber/wireplumber.conf.d/51-dualfusion-dualsense-audio.conf" =
+    environment.etc."wireplumber/wireplumber.conf.d/51-dualflux-dualsense-audio.conf" =
       lib.mkIf cfg.preventAudioHijack
         {
-          source = ../packaging/steamos/wireplumber/51-dualfusion-dualsense-audio.conf;
+          source = ../packaging/steamos/wireplumber/51-dualflux-dualsense-audio.conf;
         };
     services.udev.packages = [ rules ];
-    security.wrappers.dualfusion-poll-helper = lib.mkIf cfg.enableRuntimeOverclockHelper {
-      source = "${cfg.package}/libexec/dualfusion-poll-helper";
+    security.wrappers.dualflux-poll-helper = lib.mkIf cfg.enableRuntimeOverclockHelper {
+      source = "${cfg.package}/libexec/dualflux-poll-helper";
       owner = "root";
-      group = "dualfusion";
+      group = "dualflux";
       permissions = "u+rx,g+x,o=";
       capabilities = "cap_dac_override+ep";
     };
-    security.wrappers.dualfusion-acl-helper = lib.mkIf cfg.enableHidHideAcl {
-      source = "${cfg.package}/bin/dualfusion-acl-helper";
+    security.wrappers.dualflux-acl-helper = lib.mkIf cfg.enableHidHideAcl {
+      source = "${cfg.package}/bin/dualflux-acl-helper";
       owner = "root";
-      group = "dualfusion";
+      group = "dualflux";
       permissions = "0750";
       capabilities = "cap_fowner,cap_dac_override+ep";
     };

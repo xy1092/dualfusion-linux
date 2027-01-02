@@ -5,7 +5,7 @@ set -euo pipefail
 source "$(dirname -- "$0")/common.sh"
 init_paths
 
-name=dualfusion-steamos-x86_64
+name=dualflux-steamos-x86_64
 output=
 guide=$base/STEAMOS-INSTALL.md
 decky=1
@@ -48,7 +48,7 @@ if (( ! test_bundle )); then
 fi
 
 mkdir -p -- "$(dirname -- "$output")"
-work=$(mktemp -d -- "$(dirname -- "$output")/.dualfusion-build.XXXXXXXX")
+work=$(mktemp -d -- "$(dirname -- "$output")/.dualflux-build.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 bundle=$work/$name
 mkdir -p -- "$bundle"

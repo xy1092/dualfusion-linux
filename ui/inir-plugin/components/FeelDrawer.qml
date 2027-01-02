@@ -66,7 +66,7 @@ ColumnLayout {
         if (value?.Raw)
             return { mode: "raw", bytes: value.Raw }
         if (value?.Bow) {
-            // v1 has no Bow variant; use the same pair encoding as dualfusion-proto.
+            // v1 has no Bow variant; use the same pair encoding as dualflux-proto.
             const b = value.Bow
             if (b.start_zone >= b.end_zone || b.end_zone > 8)
                 return { mode: "off" }

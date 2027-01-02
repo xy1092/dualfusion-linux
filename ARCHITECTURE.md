@@ -1,6 +1,6 @@
-# DualFusion Linux — Master Architecture
+# DualFlux — Master Architecture
 
-> Native Linux re-architecture of DualFusion for **DualSense & DualSense Edge**, built as a first-class citizen for **NixOS (Niri + iNiR)** and **SteamOS (Gaming Mode + Desktop Mode)**.
+> Native Linux re-architecture of DualFlux for **DualSense & DualSense Edge**, built as a first-class citizen for **NixOS (Niri + iNiR)** and **SteamOS (Gaming Mode + Desktop Mode)**.
 
 ## 1. Design Goals (10,000x Upgrade Over Windows)
 
@@ -13,7 +13,7 @@
    - **True Microsecond Telemetry**: Real HID inter-packet latency histogram (p50/p95/p99/max) and USB 1000Hz polling verification without HVCI hacks.
    - **Zero-Polling Per-Game Switching**: Niri IPC `event-stream` (`WindowFocusChanged`) + Steam `AppId` process/env monitor.
 4. **Decoupled Core + Dual Flagship Frontends**:
-   - Single `<15MB` zero-GC Rust daemon (`dualfusiond`) serving Unix Socket JSON-RPC + NDJSON telemetry stream.
+   - Single `<15MB` zero-GC Rust daemon (`dualfluxd`) serving Unix Socket JSON-RPC + NDJSON telemetry stream.
    - **NixOS Flagship**: Native **iNiR (`qs-rs`/QML)** plugin + Wayland `wlr-layer-shell` non-focusable Overlay radial wheel & Tactile Jewel dual-orb flyout with GPU shader iris/aperture animations.
    - **SteamOS Flagship**: **Decky Loader** QAM plugin (Gaming Mode) + **`GAMESCOPE_EXTERNAL_OVERLAY`** non-focusable in-game 5-sector radial wheel (shared Rust renderer that also runs as a universal Wayland `layer-shell` overlay on KDE/GNOME/Hyprland).
 
@@ -22,7 +22,7 @@
 ## 2. Monorepo Layout
 
 ```text
-dualfusion-linux/
+dualflux/
 ├── flake.nix                         # Nix Flake: packages, nixosModules, homeManagerModules, devShells, checks
 ├── Cargo.toml                        # Rust workspace
 ├── AGENTS.md                         # Engineering guardrails
@@ -32,18 +32,18 @@ dualfusion-linux/
 │   ├── ROADMAP.md                    # Ordered milestones T01..T10
 │   └── tasks/                        # Scoped task briefs for pi coder
 ├── crates/
-│   ├── dualfusion-proto/             # Pure HID report parser/builder, CRC32, triggers, 512->480 DSP helpers
-│   ├── dualfusion-core/              # Profiles, mapping, curves, gyro/FlickStick, touchpad, radial FSM, A2H DSP
-│   ├── dualfusion-ipc/               # Versioned Unix Socket JSON-RPC + streaming event schema
-│   ├── dualfusion-daemon/            # `dualfusiond`: hidraw, uhid, uinput, ACL hide, PipeWire, Opus BT pacer, monitors
-│   ├── dualfusion-cli/               # `dualfusionctl`: CLI control, diagnostics, mock mode, latency bench
-│   └── dualfusion-overlay/           # Standalone GPU/Skia non-focusable radial wheel + HUD (Gamescope X11 atom + Wayland layer-shell)
+│   ├── dualflux-proto/             # Pure HID report parser/builder, CRC32, triggers, 512->480 DSP helpers
+│   ├── dualflux-core/              # Profiles, mapping, curves, gyro/FlickStick, touchpad, radial FSM, A2H DSP
+│   ├── dualflux-ipc/               # Versioned Unix Socket JSON-RPC + streaming event schema
+│   ├── dualflux-daemon/            # `dualfluxd`: hidraw, uhid, uinput, ACL hide, PipeWire, Opus BT pacer, monitors
+│   ├── dualflux-cli/               # `dualfluxctl`: CLI control, diagnostics, mock mode, latency bench
+│   └── dualflux-overlay/           # Standalone GPU/Skia non-focusable radial wheel + HUD (Gamescope X11 atom + Wayland layer-shell)
 ├── ui/
 │   ├── inir-plugin/                  # NixOS iNiR (Quickshell/QML) plugin: dual-orb flyout, radial wheel, settings, tests
 │   └── steamos-decky/                # SteamOS Decky Loader plugin (React/TS frontend + thin Python bridge to Unix socket)
 ├── nix/
-│   ├── package.nix                   # Nix derivation for dualfusiond, dualfusionctl, dualfusion-overlay
-│   ├── nixos-module.nix              # services.dualfusion (udev, uhid/uinput groups, rtkit, hid-bpf/poll, acl helper)
+│   ├── package.nix                   # Nix derivation for dualfluxd, dualfluxctl, dualflux-overlay
+│   ├── nixos-module.nix              # services.dualflux (udev, uhid/uinput groups, rtkit, hid-bpf/poll, acl helper)
 │   └── hm-module.nix                 # Home Manager module (systemd user service, iNiR plugin, Niri window/layer rules)
 └── packaging/
     └── steamos/                      # Zero-rootfs-mutation SteamOS install/uninstall scripts, udev rules, systemd user unit
@@ -51,16 +51,16 @@ dualfusion-linux/
 
 ---
 
-## 3. Core Architecture (`dualfusiond`)
+## 3. Core Architecture (`dualfluxd`)
 
 ### 3.1 Threading & Latency Model
 
 | Thread / Task | Priority | Budget | Responsibility |
 | :--- | :--- | :--- | :--- |
-| `hid-input` | RT (`SCHED_FIFO` / RTKit) | `<250μs` | Blocking `poll()`/`read()` on physical `/dev/hidraw*` (USB 1000Hz or BT 250–500Hz), zero-alloc parse -> `dualfusion-core` pipeline -> emit to `uhid`/`uinput`, update atomic telemetry |
+| `hid-input` | RT (`SCHED_FIFO` / RTKit) | `<250μs` | Blocking `poll()`/`read()` on physical `/dev/hidraw*` (USB 1000Hz or BT 250–500Hz), zero-alloc parse -> `dualflux-core` pipeline -> emit to `uhid`/`uinput`, update atomic telemetry |
 | `bt-pacer` | RT (`timerfd`, `10.667ms`) | `<500μs` | Single-owner BT output sequence (`0x31`/`0x32`/`0x36`), consumes lock-free SPSC rings from PipeWire 4ch sink & A2H DSP, runs 2nd-order Butterworth LPF (1150Hz) + 3kHz decimation + `libopus` CELT-only encode + `0xD4` mic decode |
 | `pipewire-loop` | PipeWire RT data loop | callback | Hosts `DualSense Wireless (4ch Haptics + Audio)` virtual sink, `DualSense Wireless Mic` virtual source, Audio-to-Haptics capture tap, and `<1ms` system/controller mute observer |
-| `control-tokio` | Normal async | non-RT | Unix Socket IPC server (`$XDG_RUNTIME_DIR/dualfusion.sock`), profile persistence, device hotplug (`udev`/netlink), Niri `event-stream` & Steam `AppId` foreground monitors, HidHide ACL transitions |
+| `control-tokio` | Normal async | non-RT | Unix Socket IPC server (`$XDG_RUNTIME_DIR/dualflux.sock`), profile persistence, device hotplug (`udev`/netlink), Niri `event-stream` & Steam `AppId` foreground monitors, HidHide ACL transitions |
 
 ### 3.2 Five Output Modes (Per-Profile Wired & Bluetooth Remembered Separately)
 
@@ -88,9 +88,9 @@ dualfusion-linux/
 
 ---
 
-## 4. IPC Wire Contract (`dualfusion-ipc`)
+## 4. IPC Wire Contract (`dualflux-ipc`)
 
-Transport: Unix domain stream socket at `$XDG_RUNTIME_DIR/dualfusion.sock`, **NDJSON** (newline-delimited UTF-8 JSON, protocol version `v1`).
+Transport: Unix domain stream socket at `$XDG_RUNTIME_DIR/dualflux.sock`, **NDJSON** (newline-delimited UTF-8 JSON, protocol version `v1`).
 
 ### 4.1 Client -> Daemon Requests
 
@@ -131,15 +131,15 @@ Transport: Unix domain stream socket at `$XDG_RUNTIME_DIR/dualfusion.sock`, **ND
   - GPU-accelerated QML ShaderEffect / `NumberAnimation` for **iris aperture morphing**, **dual-glyph vertical roll**, **rumble pulse ripple**, and **curved 5-mode hover arc** (scroll wheel or direct click).
 - **Non-Focusable In-Game Radial Wheel**:
   - Dedicated `PanelWindow` on `WlrLayer.Overlay` with `WlrKeyboardFocus.None` and `exclusionMode: ExclusionMode.Ignore`.
-  - Driven 100% by `dualfusiond`'s `radial` IPC stream — opens instantly on long-press Mute (or `PS+Options`), never steals focus from fullscreen Niri / XWayland / Gamescope windows!
-- **Auto-Switching**: `dualfusiond` natively listens to `niri msg --json event-stream` for `WindowFocusChanged` (`app_id` + `title`).
+  - Driven 100% by `dualfluxd`'s `radial` IPC stream — opens instantly on long-press Mute (or `PS+Options`), never steals focus from fullscreen Niri / XWayland / Gamescope windows!
+- **Auto-Switching**: `dualfluxd` natively listens to `niri msg --json event-stream` for `WindowFocusChanged` (`app_id` + `title`).
 
 ### 5.2 Flagship B: SteamOS Gaming Mode & Desktop Mode
 - **Decky Loader Plugin (`ui/steamos-decky/`)**:
   - Lightweight React/TypeScript QAM panel styled with Steam Deck UI primitives (`decky-frontend-lib` / `@decky/ui`).
-  - Thin Python backend bridges Decky calls straight to `$XDG_RUNTIME_DIR/dualfusion.sock` (zero duplicate logic!).
+  - Thin Python backend bridges Decky calls straight to `$XDG_RUNTIME_DIR/dualflux.sock` (zero duplicate logic!).
   - Features: Tactile dual-orb header, 1-click 5-mode switcher, per-Steam-`AppId` profile bind, Bluetooth 4ch HD Haptics + Audio-to-Haptics live sliders, adaptive trigger presets, mute LED target, live polling/BT health diagnostics.
-- **Gamescope External Overlay (`crates/dualfusion-overlay/`)**:
+- **Gamescope External Overlay (`crates/dualflux-overlay/`)**:
   - Renders the exact same **5-sector precision radial wheel + left-stick slider + right button cluster + battery bar** at 60–120fps using lightweight Rust rendering (`tiny-skia` / `wgpu`).
   - **SteamOS Gaming Mode backend**: Creates an X11 borderless transparent window on Gamescope's XWayland display and sets `GAMESCOPE_EXTERNAL_OVERLAY = 1` (and `GAMESCOPE_INPUT_COUNTER` / non-focusable flags) so Gamescope composites it directly above fullscreen games without stealing focus!
   - **Universal Linux Desktop fallback**: Same renderer on Wayland `wlr-layer-shell` (`Overlay`, no keyboard focus), so KDE (SteamOS Desktop Mode), GNOME, and Hyprland get the exact same in-game radial wheel even without iNiR.
@@ -149,7 +149,7 @@ Transport: Unix domain stream socket at `$XDG_RUNTIME_DIR/dualfusion.sock`, **ND
 ## 6. Verification Strategy (Without SteamOS Hardware On Hand)
 
 1. **Automated Unit & Protocol Tests**: Every byte of USB `0x01`/`0x02`, BT `0x31`/`0x32`/`0x36`/`0xD4`, CRC32, adaptive trigger encoding, 512→480 resampling, Audio-to-Haptics DSP, remapping, Flick Stick, touchpad inertia, `PsChordGuard`, and `RadialSession` tested in `cargo test`.
-2. **Mock Hardware Mode (`dualfusiond --mock`)**: Synthetic DualSense device emitting realistic inputs, battery ticks, and simulated 1000Hz / BT metrics so iNiR plugin, Decky UI, and Gamescope Overlay can be tested end-to-end anytime.
-3. **Local Gamescope Verification on NixOS**: The user's NixOS host already has `gamescope` installed (`/run/wrappers/bin/gamescope`), so we can **directly test `dualfusion-overlay`'s `GAMESCOPE_EXTERNAL_OVERLAY` rendering inside a nested `gamescope` window on NixOS**!
+2. **Mock Hardware Mode (`dualfluxd --mock`)**: Synthetic DualSense device emitting realistic inputs, battery ticks, and simulated 1000Hz / BT metrics so iNiR plugin, Decky UI, and Gamescope Overlay can be tested end-to-end anytime.
+3. **Local Gamescope Verification on NixOS**: The user's NixOS host already has `gamescope` installed (`/run/wrappers/bin/gamescope`), so we can **directly test `dualflux-overlay`'s `GAMESCOPE_EXTERNAL_OVERLAY` rendering inside a nested `gamescope` window on NixOS**!
 4. **Local Real DualSense Hardware Testing**: Validate USB 1000Hz, `uhid` virtual DS5, `uinput` Xbox360/DS4/Keyboard, `EVIOCGRAB` + `hidraw` ACL hide, PipeWire 4ch BT haptics (`0x32`/`0x36`), and `<1ms` mute LED sync directly on the user's DualSense.
 5. **SteamOS Packaging Verification**: Validate Decky plugin TypeScript build (`pnpm build`), Python bridge syntax/unit tests, `shellcheck` on `packaging/steamos/*.sh`, and dry-run install into a temporary `HOME` sandbox.

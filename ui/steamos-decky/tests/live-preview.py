@@ -77,7 +77,7 @@ def main():
     with TemporaryDirectory() as runtime, ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         if args.socket:
             # Keep main.py's normal XDG resolution even for non-standard socket names.
-            (Path(runtime) / "dualfusion.sock").symlink_to(args.socket.absolute())
+            (Path(runtime) / "dualflux.sock").symlink_to(args.socket.absolute())
             os.environ["XDG_RUNTIME_DIR"] = runtime
         plugin = Plugin()
         server.methods = {name: fn for name, fn in inspect.getmembers(plugin, inspect.iscoroutinefunction)

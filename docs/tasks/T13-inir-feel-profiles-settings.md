@@ -1,12 +1,12 @@
 # T13 — iNiR Feel (Lightbar / Triggers / Touchpad / Gyro), Profiles Manager, Software Settings & Live OpsLog
 
 ## Goal
-Complete the remaining iNiR UI pages so the Linux companion achieves 100% feature parity (and Linux-native improvements) with upstream `AkiR1n/DualFusion` (`/tmp/dualfusion-ref/docs/images/triggers.png`, `dualfusion-settings.png`, `log.png`, `winui/Editor.cs`, `winui/General.cs`, `winui/Appearance.cs`, `winui/BtDebugView.cs`):
+Complete the remaining iNiR UI pages so the Linux companion achieves 100% feature parity (and Linux-native improvements) with upstream `__KEEP_AKIR1N_DUALFLUX_REF__` (`/tmp/dualflux-ref/docs/images/triggers.png`, `dualflux-settings.png`, `log.png`, `winui/Editor.cs`, `winui/General.cs`, `winui/Appearance.cs`, `winui/BtDebugView.cs`):
 1. `components/FeelDrawer.qml` (new): Lightbar, Mic/BT Audio, Touchpad Mouse & Dial, Gyro & Flick Stick, Full Adaptive Triggers Editor
 2. `components/ProfilesDrawer.qml` (new): Auto-switch toggle, Profile list/select/delete/reset, Foreground binding & AppID/Process chips
 3. `components/SettingsDrawer.qml` (overhaul): True **软件全局设置** (4 tabs: 常规 / 外观与浮层 / 系统与硬件 / 调试与日志)
 4. `components/DiagnosticsDrawer.qml` (upgrade): Real profile stick deadzones, BT peak meters (`haptic_peak_pct`, `audio_peak_pct`, `mic_peak_pct`, `opus_version`, `write_errors`), local touch mirror & accel toggles, 5 hardware self-tests
-5. `Panel.qml` (update): Complete 2×3 navigation hub (`mapping`, `axes`, `feel`, `profiles`, `diagnostics`, `settings`), top bar titles for all 6 drawers, `ipc.logsEnabled` binding, `DualFusionService.qml` copy-to-clipboard helper (`wl-copy`) if needed, and update `check-qml.sh --full-load` to instantiate and exercise ALL 6 drawers cleanly!
+5. `Panel.qml` (update): Complete 2×3 navigation hub (`mapping`, `axes`, `feel`, `profiles`, `diagnostics`, `settings`), top bar titles for all 6 drawers, `ipc.logsEnabled` binding, `DualFluxService.qml` copy-to-clipboard helper (`wl-copy`) if needed, and update `check-qml.sh --full-load` to instantiate and exercise ALL 6 drawers cleanly!
 
 ## Scope & Owned Files
 - `ui/inir-plugin/components/FeelDrawer.qml` (new)
@@ -14,7 +14,7 @@ Complete the remaining iNiR UI pages so the Linux companion achieves 100% featur
 - `ui/inir-plugin/components/SettingsDrawer.qml`
 - `ui/inir-plugin/components/DiagnosticsDrawer.qml`
 - `ui/inir-plugin/Panel.qml`
-- `ui/inir-plugin/DualFusionService.qml` (minor helpers if needed, e.g. clipboard copy or `logsEnabled` auto-refresh)
+- `ui/inir-plugin/DualFluxService.qml` (minor helpers if needed, e.g. clipboard copy or `logsEnabled` auto-refresh)
 - `ui/inir-plugin/check-qml.sh` (extend `--full-load` to visit all 6 drawers)
 
 **DO NOT touch**: `crates/*`, `/etc/nixos/*`, `ui/steamos-decky/*`.
@@ -24,7 +24,7 @@ Complete the remaining iNiR UI pages so the Linux companion achieves 100% featur
 - Keep `pragma ComponentBehavior: Bound` and explicit `required property` on all delegates.
 - Zero `qmllint` warnings (other than the exempted `qs` import / `PanelWindow` uncreatable-type).
 - Every drawer must fit cleanly inside `Panel.qml`'s 386px inner width without horizontal clipping or overflow.
-- Keep `IpcHandler { target: "dualfusion" }` and all existing `check-ipc.py --mock` checks 100% passing.
+- Keep `IpcHandler { target: "dualflux" }` and all existing `check-ipc.py --mock` checks 100% passing.
 
 ## Detailed Requirements
 
@@ -80,7 +80,7 @@ Organized cleanly with 4 section tabs or compact collapsible/tabbed sub-pages (`
   - Action row: **恢复此方案默认参数** (`service.resetProfile()`).
 
 ### 3. `components/SettingsDrawer.qml` — 软件全局设置 (4 Tabs)
-Replace the old temporary 5-tab settings drawer with the real DualFusion **软件设置** (4 tabs: `常规`, `外观`, `系统`, `调试`):
+Replace the old temporary 5-tab settings drawer with the real DualFlux **软件设置** (4 tabs: `常规`, `外观`, `系统`, `调试`):
 
 - **Tab 0: 常规 (General)**
   - `自动按游戏切换` (`auto_switch`) toggle
@@ -105,9 +105,9 @@ Replace the old temporary 5-tab settings drawer with the real DualFusion **软�
     - `虚拟 DualSense/DS4 (/dev/uhid)`
     - `虚拟 Xbox/键鼠 (/dev/uinput)`
     - `物理 HID 设备 (/dev/hidraw*)` — shows `hidraw_count`
-    - `最小权限隐藏助手 (dualfusion-acl-helper)`
+    - `最小权限隐藏助手 (dualflux-acl-helper)`
     - `PipeWire 音频与触觉桥` (`pipewire_online` + `usb_sink_ready`)
-    - `版本与协议` (`DualFusion Linux v<version> · IPC v1`)
+    - `版本与协议` (`DualFlux v<version> · IPC v1`)
   - `刷新硬件状态` pill (`service.refreshAll()`) + `恢复软件默认设置` pill (`service.resetAppSettings()`).
 
 - **Tab 3: 调试与日志 (OpsLog & Diagnostics Report)**
@@ -137,6 +137,6 @@ Replace the old temporary 5-tab settings drawer with the real DualFusion **软�
 ```bash
 ./ui/inir-plugin/check-qml.sh
 ./ui/inir-plugin/check-qml.sh --full-load
-python3 ui/inir-plugin/check-ipc.py --mock target/debug/dualfusiond
+python3 ui/inir-plugin/check-ipc.py --mock target/debug/dualfluxd
 ```
 Write a concise report to `docs/tasks/T13-report.md`.

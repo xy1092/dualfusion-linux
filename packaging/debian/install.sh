@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repo="xy1092/dualfusion-linux"
+repo="xy1092/dualflux"
 version="latest"
 mirror=""
 local_deb=""
@@ -13,21 +13,21 @@ do_uninstall=0
 
 usage() {
     cat <<'EOF'
-DualFusion Linux — Debian / Ubuntu One-Line Installer
+DualFlux — Debian / Ubuntu One-Line Installer
 
 Usage:
-  curl -fsSL https://raw.githubusercontent.com/xy1092/dualfusion-linux/main/packaging/debian/install.sh | bash
+  curl -fsSL https://raw.githubusercontent.com/xy1092/dualflux/main/packaging/debian/install.sh | bash
   curl -fsSL ... | bash -s -- [OPTIONS]
 
 Options:
   --version TAG       Release tag to install (default: latest, e.g. v0.2.0)
-  --repo OWNER/REPO   GitHub repository (default: xy1092/dualfusion-linux)
+  --repo OWNER/REPO   GitHub repository (default: xy1092/dualflux)
   --mirror PREFIX     Optional URL prefix for GitHub downloads (e.g. https://gh-proxy.example/)
-  --deb FILE          Install from a local dualfusion-ubuntu-debian-amd64.deb instead of downloading
-  --with-dkms         Also install dualfusion-usb-oc-dkms (1000 Hz wired USB polling module)
+  --deb FILE          Install from a local dualflux-ubuntu-debian-amd64.deb instead of downloading
+  --with-dkms         Also install dualflux-usb-oc-dkms (1000 Hz wired USB polling module)
   --no-enable         Install packages without enabling/starting user systemd services
   --allow-unverified  Permit a missing external .sha256 only (never a mismatch)
-  --uninstall         Remove DualFusion packages and disable user services
+  --uninstall         Remove DualFlux packages and disable user services
   --dry-run           Print planned steps without modifying the system
   -h, --help          Show this help
 EOF
@@ -69,7 +69,7 @@ while (($#)); do
     shift
 done
 
-[[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || die "DualFusion .deb package requires x86_64 Linux"
+[[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || die "DualFlux .deb package requires x86_64 Linux"
 command -v apt-get >/dev/null || die "apt-get not found; this installer is for Debian / Ubuntu derivatives"
 
 as_root=()
@@ -81,11 +81,11 @@ fi
 if (( do_uninstall )); then
     printf '==> Disabling user services...\n'
     if [[ ${EUID:-$(id -u)} -ne 0 ]] && command -v systemctl >/dev/null; then
-        run_cmd systemctl --user disable --now dualfusion-desktop.service dualfusion-overlay.service dualfusiond.service || true
+        run_cmd systemctl --user disable --now dualflux-desktop.service dualflux-overlay.service dualfluxd.service || true
     fi
-    printf '==> Removing DualFusion packages via apt...\n'
-    run_cmd "${as_root[@]}" apt-get remove -y dualfusion dualfusion-usb-oc-dkms || true
-    printf '==> DualFusion uninstalled.\n'
+    printf '==> Removing DualFlux packages via apt...\n'
+    run_cmd "${as_root[@]}" apt-get remove -y dualflux dualflux-usb-oc-dkms || true
+    printf '==> DualFlux uninstalled.\n'
     exit 0
 fi
 
@@ -136,11 +136,11 @@ download_asset() {
     verify_sha "$dest" "$sha_dest"
 }
 
-work=$(mktemp -d "${TMPDIR:-/tmp}/dualfusion-deb-install.XXXXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/dualflux-deb-install.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
 debs_to_install=()
-main_deb="$work/dualfusion-ubuntu-debian-amd64.deb"
+main_deb="$work/dualflux-ubuntu-debian-amd64.deb"
 
 if [[ -n $local_deb ]]; then
     [[ -f $local_deb ]] || die "Local .deb file not found: $local_deb"
@@ -152,17 +152,17 @@ if [[ -n $local_deb ]]; then
         printf '==> Installing local .deb without sidecar .sha256: %s\n' "$local_deb"
     fi
 else
-    download_asset "dualfusion-ubuntu-debian-amd64.deb" "$main_deb"
+    download_asset "dualflux-ubuntu-debian-amd64.deb" "$main_deb"
 fi
 debs_to_install+=("$main_deb")
 
 if (( with_dkms )); then
-    dkms_deb="$work/dualfusion-usb-oc-dkms-all.deb"
-    download_asset "dualfusion-usb-oc-dkms-all.deb" "$dkms_deb"
+    dkms_deb="$work/dualflux-usb-oc-dkms-all.deb"
+    download_asset "dualflux-usb-oc-dkms-all.deb" "$dkms_deb"
     debs_to_install+=("$dkms_deb")
 fi
 
-printf '==> Installing DualFusion via apt-get (resolving runtime dependencies)...\n'
+printf '==> Installing DualFlux via apt-get (resolving runtime dependencies)...\n'
 run_cmd "${as_root[@]}" apt-get update
 run_cmd "${as_root[@]}" apt-get install -y "${debs_to_install[@]}"
 
@@ -170,16 +170,16 @@ if (( ! no_enable )); then
     if [[ ${EUID:-$(id -u)} -eq 0 ]]; then
         printf '\nNote: running as root — enable user services as your desktop user:\n'
         printf '  systemctl --user daemon-reload\n'
-        printf '  systemctl --user enable --now dualfusiond.service dualfusion-desktop.service\n'
+        printf '  systemctl --user enable --now dualfluxd.service dualflux-desktop.service\n'
     elif command -v systemctl >/dev/null; then
-        printf '==> Enabling DualFusion user services & refreshing WirePlumber...\n'
+        printf '==> Enabling DualFlux user services & refreshing WirePlumber...\n'
         run_cmd systemctl --user daemon-reload
-        run_cmd systemctl --user enable --now dualfusiond.service dualfusion-desktop.service
+        run_cmd systemctl --user enable --now dualfluxd.service dualflux-desktop.service
         run_cmd systemctl --user try-restart wireplumber.service || true
     fi
 fi
 
-printf '\n==> DualFusion installed successfully!\n'
-printf '    • System tray & GTK 4 flyout: active (or launch from app menu: DualFusion)\n'
+printf '\n==> DualFlux installed successfully!\n'
+printf '    • System tray & GTK 4 flyout: active (or launch from app menu: DualFlux)\n'
 printf '    • Hold DualSense Mute button to open the 760px transparent Radial HUD\n'
-printf '    • To uninstall later: sudo apt remove dualfusion\n'
+printf '    • To uninstall later: sudo apt remove dualflux\n'

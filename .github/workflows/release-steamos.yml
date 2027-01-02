@@ -63,15 +63,15 @@ jobs:
           cargo clippy --workspace --all-targets -- -D warnings
           cargo test --workspace
           python3 -m unittest discover -s ui/steamos-decky/tests -v
-          cc -O2 -Wall -Wextra -Werror packaging/helper/test-acl.c -o /tmp/dualfusion-test-acl
-          /tmp/dualfusion-test-acl
+          cc -O2 -Wall -Wextra -Werror packaging/helper/test-acl.c -o /tmp/dualflux-test-acl
+          /tmp/dualflux-test-acl
           shellcheck packaging/steamos/*.sh packaging/debian/*.sh
           ./packaging/steamos/test-sandbox.sh
 
       - name: Build SteamOS & Generic Linux Desktop release binaries & Decky plugin
         run: |
-          cargo build --release --bin dualfusiond --bin dualfusionctl --bin dualfusion-overlay --bin dualfusion-desktop --bin dualfusion-flyout
-          cc -O2 -Wall -Wextra -Werror packaging/helper/dualfusion-priv-helper.c -o target/release/dualfusion-priv-helper
+          cargo build --release --bin dualfluxd --bin dualfluxctl --bin dualflux-overlay --bin dualflux-desktop --bin dualflux-flyout
+          cc -O2 -Wall -Wextra -Werror packaging/helper/dualflux-priv-helper.c -o target/release/dualflux-priv-helper
           npm --prefix ui/steamos-decky ci --ignore-scripts
           npm --prefix ui/steamos-decky run typecheck
           npm --prefix ui/steamos-decky run build
@@ -84,30 +84,30 @@ jobs:
           packaging/steamos/build-release-tarball.sh
           (
             cd packaging/steamos/dist
-            sha256sum dualfusion-steamos-x86_64.tar.gz > dualfusion-steamos-x86_64.tar.gz.sha256
+            sha256sum dualflux-steamos-x86_64.tar.gz > dualflux-steamos-x86_64.tar.gz.sha256
           )
 
           packaging/debian/build-deb.sh
-          dpkg-deb -I packaging/debian/dist/dualfusion-ubuntu-debian-amd64.deb
-          dpkg-deb -I packaging/debian/dist/dualfusion-usb-oc-dkms-all.deb
+          dpkg-deb -I packaging/debian/dist/dualflux-ubuntu-debian-amd64.deb
+          dpkg-deb -I packaging/debian/dist/dualflux-usb-oc-dkms-all.deb
 
           work=$(mktemp -d)
-          bundle="$work/dualfusion-linux-x86_64"
+          bundle="$work/dualflux-x86_64"
           mkdir -p "$bundle/bin" "$bundle/desktop" "$bundle/systemd" "$bundle/systemd-system" "$bundle/udev" "$bundle/wireplumber" "$bundle/kmod"
-          for b in dualfusiond dualfusionctl dualfusion-overlay dualfusion-desktop dualfusion-flyout dualfusion-priv-helper; do
+          for b in dualfluxd dualfluxctl dualflux-overlay dualflux-desktop dualflux-flyout dualflux-priv-helper; do
             install -Dm755 "target/release/$b" "$bundle/bin/$b"
           done
-          install -Dm644 packaging/desktop/dualfusion-desktop.desktop "$bundle/desktop/dualfusion-desktop.desktop"
-          install -Dm644 packaging/desktop/dualfusion-desktop-autostart.desktop "$bundle/desktop/dualfusion-desktop-autostart.desktop"
-          install -Dm644 packaging/desktop/dualfusion.svg "$bundle/desktop/dualfusion.svg"
-          install -Dm644 packaging/desktop/dualfusion-desktop.service "$bundle/systemd/dualfusion-desktop.service"
-          install -Dm644 packaging/steamos/systemd/dualfusiond.service "$bundle/systemd/dualfusiond.service"
-          install -Dm644 packaging/steamos/systemd/dualfusion-overlay.service "$bundle/systemd/dualfusion-overlay.service"
-          install -Dm644 packaging/steamos/systemd-system/dualfusion-priv.socket "$bundle/systemd-system/dualfusion-priv.socket"
-          install -Dm644 packaging/steamos/systemd-system/dualfusion-priv@.service "$bundle/systemd-system/dualfusion-priv@.service"
-          install -Dm644 packaging/steamos/70-dualfusion.rules "$bundle/udev/70-dualfusion.rules"
-          install -Dm644 packaging/steamos/wireplumber/51-dualfusion-dualsense-audio.conf "$bundle/wireplumber/51-dualfusion-dualsense-audio.conf"
-          install -Dm644 packaging/kmod/dualfusion_usb_oc.c "$bundle/kmod/dualfusion_usb_oc.c"
+          install -Dm644 packaging/desktop/dualflux-desktop.desktop "$bundle/desktop/dualflux-desktop.desktop"
+          install -Dm644 packaging/desktop/dualflux-desktop-autostart.desktop "$bundle/desktop/dualflux-desktop-autostart.desktop"
+          install -Dm644 packaging/desktop/dualflux.svg "$bundle/desktop/dualflux.svg"
+          install -Dm644 packaging/desktop/dualflux-desktop.service "$bundle/systemd/dualflux-desktop.service"
+          install -Dm644 packaging/steamos/systemd/dualfluxd.service "$bundle/systemd/dualfluxd.service"
+          install -Dm644 packaging/steamos/systemd/dualflux-overlay.service "$bundle/systemd/dualflux-overlay.service"
+          install -Dm644 packaging/steamos/systemd-system/dualflux-priv.socket "$bundle/systemd-system/dualflux-priv.socket"
+          install -Dm644 packaging/steamos/systemd-system/dualflux-priv@.service "$bundle/systemd-system/dualflux-priv@.service"
+          install -Dm644 packaging/steamos/70-dualflux.rules "$bundle/udev/70-dualflux.rules"
+          install -Dm644 packaging/steamos/wireplumber/51-dualflux-dualsense-audio.conf "$bundle/wireplumber/51-dualflux-dualsense-audio.conf"
+          install -Dm644 packaging/kmod/dualflux_usb_oc.c "$bundle/kmod/dualflux_usb_oc.c"
           install -Dm644 packaging/kmod/Makefile "$bundle/kmod/Makefile"
           install -Dm644 docs/LINUX-GENERIC.md "$bundle/LINUX-GENERIC.md"
           install -Dm644 LICENSE "$bundle/LICENSE"
@@ -116,11 +116,11 @@ jobs:
             sha256sum bin/* desktop/* systemd/* systemd-system/* udev/* wireplumber/* kmod/* LINUX-GENERIC.md LICENSE > SHA256SUMS
           )
           tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@${SOURCE_DATE_EPOCH}" \
-            -C "$work" -czf packaging/steamos/dist/dualfusion-linux-x86_64.tar.gz dualfusion-linux-x86_64
+            -C "$work" -czf packaging/steamos/dist/dualflux-x86_64.tar.gz dualflux-x86_64
           rm -rf "$work"
           (
             cd packaging/steamos/dist
-            sha256sum dualfusion-linux-x86_64.tar.gz > dualfusion-linux-x86_64.tar.gz.sha256
+            sha256sum dualflux-x86_64.tar.gz > dualflux-x86_64.tar.gz.sha256
             ls -lh
           )
 
@@ -130,13 +130,13 @@ jobs:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
           generate_release_notes: true
           files: |
-            packaging/steamos/dist/dualfusion-steamos-x86_64.tar.gz
-            packaging/steamos/dist/dualfusion-steamos-x86_64.tar.gz.sha256
-            packaging/steamos/dist/dualfusion-linux-x86_64.tar.gz
-            packaging/steamos/dist/dualfusion-linux-x86_64.tar.gz.sha256
+            packaging/steamos/dist/dualflux-steamos-x86_64.tar.gz
+            packaging/steamos/dist/dualflux-steamos-x86_64.tar.gz.sha256
+            packaging/steamos/dist/dualflux-x86_64.tar.gz
+            packaging/steamos/dist/dualflux-x86_64.tar.gz.sha256
             packaging/steamos/bootstrap.sh
-            packaging/debian/dist/dualfusion-ubuntu-debian-amd64.deb
-            packaging/debian/dist/dualfusion-ubuntu-debian-amd64.deb.sha256
-            packaging/debian/dist/dualfusion-usb-oc-dkms-all.deb
-            packaging/debian/dist/dualfusion-usb-oc-dkms-all.deb.sha256
+            packaging/debian/dist/dualflux-ubuntu-debian-amd64.deb
+            packaging/debian/dist/dualflux-ubuntu-debian-amd64.deb.sha256
+            packaging/debian/dist/dualflux-usb-oc-dkms-all.deb
+            packaging/debian/dist/dualflux-usb-oc-dkms-all.deb.sha256
             packaging/debian/install.sh

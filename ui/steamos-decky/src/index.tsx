@@ -72,7 +72,7 @@ function QuickAccess() {
 
   if (!snapshot || error) {
     const failure = state.value?.status === "error" ? state.value : undefined;
-    return <PanelSection title="DualFusion">
+    return <PanelSection title="DualFlux">
       <PanelSectionRow>
         <div style={{ overflowWrap: "anywhere", fontSize: 14 }}>
           {error || failure?.message || t("正在连接…", "Connecting…")}
@@ -81,7 +81,7 @@ function QuickAccess() {
       </PanelSectionRow>
       {failure?.code === "offline" && <PanelSectionRow>
         <ButtonItem layout="below" disabled={starting} onClick={() => void start()}>
-          {starting ? t("正在启动…", "Starting…") : t("启动 DualFusion", "Start DualFusion")}
+          {starting ? t("正在启动…", "Starting…") : t("启动 DualFlux", "Start DualFlux")}
         </ButtonItem>
       </PanelSectionRow>}
       {(failure || error) && <PanelSectionRow>
@@ -219,8 +219,8 @@ function QuickAccess() {
 }
 
 export default definePlugin(() => ({
-  name: "DualFusion",
-  titleView: <span><DualOrbIcon /> DualFusion</span>,
+  name: "DualFlux",
+  titleView: <span><DualOrbIcon /> DualFlux</span>,
   icon: <DualOrbIcon />,
   content: <QuickAccess />,
 }));

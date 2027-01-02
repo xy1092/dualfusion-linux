@@ -33,7 +33,7 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         tmp = tempfile.TemporaryDirectory(dir=ROOT)
         self.addCleanup(tmp.cleanup)
         self.enterContext(patch.dict(os.environ, XDG_RUNTIME_DIR=tmp.name))
-        self.path = Path(tmp.name) / "dualfusion.sock"
+        self.path = Path(tmp.name) / "dualflux.sock"
         self.requests = []
         self.clients = set()
         self.reply = self.normal_reply
@@ -206,7 +206,7 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
             ("profile_get", {"id": "global", "gyro": {"activation": "Always"}}),
             ("get_system_health", {"hidraw_count": 0, "pipewire_online": True}),
             ("get_ops_log", [{"timestamp_us": 1000, "raw_input": "L2", "mapped_output": "按下"}]),
-            ("get_diagnostics_report", {"report": "DualFusion\nPrivate data omitted"}),
+            ("get_diagnostics_report", {"report": "DualFlux\nPrivate data omitted"}),
         ):
             self.reply = lambda req: line({"id": req["id"], "status": "ok", "data": data})
             self.assertEqual((await getattr(self.plugin, op)())["data"], data)
@@ -250,7 +250,7 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         for code, label in [(0, "active"), (3, "inactive"), (None, "unknown")]:
             with patch.object(main, "_unit", return_value=code) as unit:
                 result = await self.plugin.get_daemon_health()
-                unit.assert_awaited_once_with("is-active", "dualfusion-overlay.service")
+                unit.assert_awaited_once_with("is-active", "dualflux-overlay.service")
             self.assertTrue(result["online"])
             self.assertEqual(result["overlay"], label)
             self.assertEqual(result["warnings"], STATE["health_warnings"])
@@ -259,7 +259,7 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
     async def test_explicit_start_only_and_failure(self):
         with patch.object(main, "_unit", return_value=0) as unit:
             self.assertEqual((await self.plugin.start_daemon())["data"], STATE)
-            unit.assert_awaited_once_with("start", "dualfusiond.service")
+            unit.assert_awaited_once_with("start", "dualfluxd.service")
         with patch.object(main, "_unit", return_value=1):
             self.assertEqual((await self.plugin.start_daemon())["code"], "start_failed")
         self.assertEqual(len(self.requests), 1)
@@ -269,7 +269,7 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         proc.wait.return_value = 0
         with patch("asyncio.create_subprocess_exec", return_value=proc) as run:
             await self.plugin.start_daemon()
-            self.assertEqual(run.call_args.args, ("systemctl", "--user", "start", "dualfusiond.service"))
+            self.assertEqual(run.call_args.args, ("systemctl", "--user", "start", "dualfluxd.service"))
 
     async def test_offline_then_restart(self):
         self.server.close()

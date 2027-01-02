@@ -5,7 +5,7 @@ set -euo pipefail
 source "$(dirname -- "$0")/common.sh"
 parse_home_options "$@"
 
-printf 'Uninstalling DualFusion from %s\n' "$prefix"
+printf 'Uninstalling DualFlux from %s\n' "$prefix"
 remove_file() {
     local path=$1 stamp
     stamp=$(receipt "$path")

@@ -1,0 +1,17 @@
+post_install() {
+  udevadm control --reload-rules >/dev/null 2>&1 || true
+  udevadm trigger --action=change --subsystem-match=misc --sysname-match=uhid --sysname-match=uinput >/dev/null 2>&1 || true
+  cat <<'EOF'
+==> DualFlux installed. Enable system helper socket & user services:
+    sudo systemctl enable --now dualflux-priv.socket
+    systemctl --user enable --now dualfluxd.service dualflux-overlay.service dualflux-desktop.service
+    systemctl --user try-restart wireplumber.service
+==> For 1000 Hz USB overclock on standard DualSense, also install dualflux-usb-oc-dkms.
+EOF
+}
+
+post_upgrade() {
+  udevadm control --reload-rules >/dev/null 2>&1 || true
+  echo '==> Restart user services to pick up the updated DualFlux binaries:'
+  echo '    systemctl --user try-restart dualfluxd.service dualflux-overlay.service dualflux-desktop.service'
+}

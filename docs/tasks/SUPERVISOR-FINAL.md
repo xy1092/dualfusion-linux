@@ -2,11 +2,11 @@
 
 审查基线：`29f079c` + 当前 T19 工作树。沿用 `docs/AUDIT-REPORT.md:9-19` 的顺序和权重：HID、音频、虚拟设备、输入、控制面、UI、交付分别为 **9 / 8 / 8 / 9 / 8 / 8 / 8**，加权由 5.95 升至 **8.3**。分数评价完成度，不抵消下列功能缺陷。
 
-路径：Q = `ui/inir-plugin`，K = `ui/steamos-decky/src`，C = `crates/dualfusion-core/src`，D = `crates/dualfusion-daemon/src`。
+路径：Q = `ui/inir-plugin`，K = `ui/steamos-decky/src`，C = `crates/dualflux-core/src`，D = `crates/dualflux-daemon/src`。
 
 ## 退回修正
 
-- **I3 / S1 / U1 · 校准写错方案。** 自动切换后编辑 A、运行 B，iNiR 显示 A 的零偏；点击校准或清除却持久化到 B，再读回 A 并提示成功。校准请求应带所显示的方案 ID。Q/`components/FeelDrawer.qml:12-15,450-453`、Q/`DualFusionService.qml:151,315-317`、D/`control.rs:887-894,1282-1299`。
+- **I3 / S1 / U1 · 校准写错方案。** 自动切换后编辑 A、运行 B，iNiR 显示 A 的零偏；点击校准或清除却持久化到 B，再读回 A 并提示成功。校准请求应带所显示的方案 ID。Q/`components/FeelDrawer.qml:12-15,450-453`、Q/`DualFluxService.qml:151,315-317`、D/`control.rs:887-894,1282-1299`。
 - **I2 · 键鼠页的静音键和触板键可保存但不会发出。** 在 Keyboard 模式关闭轮盘快捷键，仅给静音键绑定 Space，短按仍切麦；触板 Mouse 模式下仅给触板按键绑定 Enter，仍走鼠标点击。消费判定只查 button_map 和 chords，未查 keyboard_preset，按键在到达 KeyboardMapper 前已清除。Q/`components/MappingDrawer.qml:37-40,270-278`、C/`profiles.rs:364-369`、C/`engine.rs:150-154,181-185,226-228,428-459`。
 - **U2 · Decky 丢弃未应用的扳机编辑。** 选择 Bow 后打开“覆盖原生扳机”，该开关立即写入并触发 revision 刷新。新 profile 对象会清空整个草稿，即使扳机未变。用当前 TSX 和内存 React 桩复现：`Off → Bow → Off`。只在方案或对应效果实际改变时重置草稿。K/`components/NativeTriggerToggle.tsx:6-8`、K/`index.tsx:38-49`、K/`components/TriggerPanel.tsx:129-144`。
 - **U2 / U3 · Decky 设置页不跟随外部修改。** 保持该页可见，从 iNiR 修改 HUD、语言或蓝牙麦权限，Decky 仍显示旧值。设置只在挂载、重新可见或自身保存后读取，未接入已轮询的 revision。K/`components/AppSettingsPanel.tsx:21-35`、K/`index.tsx:56-60,141-142`、K/`bridge.ts:207-231`。
@@ -16,7 +16,7 @@
 
 ## 交付边界
 
-- **1000 Hz**：两端按钮、pending、错误及启动/模块/实测值已接通，但标准 SteamOS 包不带授权助手，用户服务禁止提权；普通用户不能写 sysfs 时按钮不可用。不是缺 RPC，也不能宣称开箱即可切换。见 K/`components/DiagnosticsModal.tsx:54-89`、Q/`components/UsbPolling.qml:15-50`、D/`overclock.rs:54-87`、`packaging/steamos/systemd/dualfusiond.service:17`、`packaging/steamos/STEAMOS-INSTALL.md:42`。
+- **1000 Hz**：两端按钮、pending、错误及启动/模块/实测值已接通，但标准 SteamOS 包不带授权助手，用户服务禁止提权；普通用户不能写 sysfs 时按钮不可用。不是缺 RPC，也不能宣称开箱即可切换。见 K/`components/DiagnosticsModal.tsx:54-89`、Q/`components/UsbPolling.qml:15-50`、D/`overclock.rs:54-87`、`packaging/steamos/systemd/dualfluxd.service:17`、`packaging/steamos/STEAMOS-INSTALL.md:42`。
 - **发布前纳入 Git**：`git ls-files --others --exclude-standard ui` 仍列出 Q/`components/{BindingPicker,UsbPolling}.qml`、K/`components/NativeTriggerToggle.tsx`、K/`useSliderPatch.ts`。仅提交已跟踪文件将遗漏这些运行或编译依赖。
 
 ## 已核对与验证

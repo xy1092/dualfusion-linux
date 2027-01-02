@@ -9,7 +9,7 @@ from pathlib import Path
 
 MAX_LINE = 1024 * 1024
 TIMEOUT = 2.0
-START_HINT = "systemctl --user start dualfusiond.service"
+START_HINT = "systemctl --user start dualfluxd.service"
 
 
 def _runtime():
@@ -55,7 +55,7 @@ class Plugin:
         if len(line) > MAX_LINE:
             return _error("too_large", "Request exceeds the v1 line limit")
         reader, writer = await asyncio.open_unix_connection(
-            str(Path(_runtime()) / "dualfusion.sock"), limit=MAX_LINE
+            str(Path(_runtime()) / "dualflux.sock"), limit=MAX_LINE
         )
         try:
             writer.write(line)
@@ -130,7 +130,7 @@ class Plugin:
         if reply["status"] == "error":
             return reply
         state = reply["data"]
-        overlay = await _unit("is-active", "dualfusion-overlay.service")
+        overlay = await _unit("is-active", "dualflux-overlay.service")
         return {
             "status": "ok", "online": True,
             "warnings": state.get("health_warnings", []),
@@ -138,8 +138,8 @@ class Plugin:
         }
 
     async def start_daemon(self):
-        if await _unit("start", "dualfusiond.service") != 0:
-            return {**_error("start_failed", "Check the DualFusion user service"), "hint": START_HINT}
+        if await _unit("start", "dualfluxd.service") != 0:
+            return {**_error("start_failed", "Check the DualFlux user service"), "hint": START_HINT}
         return await self.get_state()
 
     async def get_axes(self):

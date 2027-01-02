@@ -1,8 +1,8 @@
 # T12 — iNiR Service Upgrade, Appearance/Compact Mode, Passive Status HUD, Mapping & Axes Panels
 
 ## Goal
-Upgrade the native NixOS iNiR plugin (`ui/inir-plugin/`) to leverage T11's full IPC backend and faithfully replicate upstream `AkiR1n/DualFusion` (`/tmp/dualfusion-ref/docs/images/compact.png`, `mapping.png`, `axes.png`, `dualfusion-primary.png`, `dualfusion-radial.png`) in the matte-charcoal aesthetic:
-1. Full T11 IPC integration in `DualFusionService.qml`
+Upgrade the native NixOS iNiR plugin (`ui/inir-plugin/`) to leverage T11's full IPC backend and faithfully replicate upstream `__KEEP_AKIR1N_DUALFLUX_REF__` (`/tmp/dualflux-ref/docs/images/compact.png`, `mapping.png`, `axes.png`, `dualflux-primary.png`, `dualflux-radial.png`) in the matte-charcoal aesthetic:
+1. Full T11 IPC integration in `DualFluxService.qml`
 2. App-level Appearance (`surface_style`, `accent_preset`, `ui_scale`, `compact_mode`) live in `Panel.qml`
 3. Passive non-focusable **Status HUD Toast** (`components/StatusHud.qml`) honoring `hud_enabled` and `hud_anchor`
 4. Upgrade `components/RadialOverlay.qml` to honor `radial_anchor` (7 screen anchors) and `slider_target` (`rumble` / `speaker_vol` / `a2h_gain`)
@@ -10,7 +10,7 @@ Upgrade the native NixOS iNiR plugin (`ui/inir-plugin/`) to leverage T11's full 
 6. Complete **Sticks & Triggers (Axes + Rapid Trigger + Live Curve Graph)** drawer (`components/AxesDrawer.qml`)
 
 ## Scope & Owned Files
-- `ui/inir-plugin/DualFusionService.qml`
+- `ui/inir-plugin/DualFluxService.qml`
 - `ui/inir-plugin/Panel.qml`
 - `ui/inir-plugin/components/Modes.js` (may add shared color/accent/button/key helpers)
 - `ui/inir-plugin/components/StatusHud.qml` (new)
@@ -24,22 +24,22 @@ Upgrade the native NixOS iNiR plugin (`ui/inir-plugin/`) to leverage T11's full 
 ## Strict Qt6 / Quickshell Rules (CRITICAL)
 - **ALL `font.pixelSize` and `border.width` values MUST be integers** (never `12.5`, `1.5`, etc. — Qt6 rejects float literals on `int` properties at load time!).
 - Keep `pragma ComponentBehavior: Bound` in every QML file with repeaters/delegates and explicit `required property` declarations so `qmllint` stays clean.
-- Keep `Panel.qml`'s `IpcHandler { target: "dualfusion" }` intact (`toggle()`, `open()`, `close()`).
+- Keep `Panel.qml`'s `IpcHandler { target: "dualflux" }` intact (`toggle()`, `open()`, `close()`).
 - Keep all passive overlay windows (`RadialOverlay.qml`, `StatusHud.qml`) strictly non-focusable and click-through:
   - `WlrLayershell.layer: WlrLayer.Overlay`
   - `WlrLayershell.keyboardFocus: WlrKeyboardFocus.None`
   - `exclusionMode: ExclusionMode.Ignore`
   - `mask: Region {}`
-- Keep `ui/inir-plugin/check-ipc.py --mock target/debug/dualfusiond` passing 100% without breaking existing `DualFusionService.qml` method signatures (`mode(value)`, `modeFor(value, transport)`, `send(op, payload)`, `audio(patch)`, `test(kind)`, `saveForeground()`, `setAudioRoute(headset)`).
+- Keep `ui/inir-plugin/check-ipc.py --mock target/debug/dualfluxd` passing 100% without breaking existing `DualFluxService.qml` method signatures (`mode(value)`, `modeFor(value, transport)`, `send(op, payload)`, `audio(patch)`, `test(kind)`, `saveForeground()`, `setAudioRoute(headset)`).
 
 ## Detailed Requirements
 
-### 1. `DualFusionService.qml` — Full T11 IPC State & Methods
-Inspect `crates/dualfusion-daemon/src/control.rs` for the exact wire protocol (remember: profile ops use `profile_id`, NOT `id`, because `id` is the numeric v1 envelope ID!).
+### 1. `DualFluxService.qml` — Full T11 IPC State & Methods
+Inspect `crates/dualflux-daemon/src/control.rs` for the exact wire protocol (remember: profile ops use `profile_id`, NOT `id`, because `id` is the numeric v1 envelope ID!).
 Add reactive properties:
 - `property var appSettings: ({ auto_switch: true, hud_enabled: true, hud_anchor: "bottom_center", radial_anchor: "center", radial_trigger: "MuteHold", slider_target: "rumble", allow_bt_mic: true, bt_audio_headset: false, compact_mode: false, surface_style: "solid", accent_preset: "champagne", ui_scale: "standard", language: "zh_cn" })`
 - `property var profiles: []` (from `profile_list` -> `msg.data`)
-- `property var editingProfile: null` (full `dualfusion_core::Profile` JSON from `profile_get`)
+- `property var editingProfile: null` (full `dualflux_core::Profile` JSON from `profile_get`)
 - `property var systemHealth: null` (from `get_system_health`)
 - `property var opsLog: []` (populated from `get_ops_log` + live `ops_log` events when subscribed, bounded to 200 items)
 - `property string diagReport: ""` (from `get_diagnostics_report`)
@@ -94,7 +94,7 @@ Add clean helper methods:
   - `"a2h_gain"` -> title `"A2H 增益"`, value `slider_value.toFixed(1) + "×"` (0..4 normalized to bar height)
 
 ### 5. `components/MappingDrawer.qml` — Complete Gamepad Remap & Keyboard Mode Editor
-Inspect `crates/dualfusion-proto/src/lib.rs` (`buttons` bit positions `0..24`) and `crates/dualfusion-core/src/mapping.rs` (`ButtonMap`, `KeyboardConfig`, `StickMode`, `KeyBinding`, `MouseButton`) so bit indices and Linux `evdev` keycodes match the engine 100%!
+Inspect `crates/dualflux-proto/src/lib.rs` (`buttons` bit positions `0..24`) and `crates/dualflux-core/src/mapping.rs` (`ButtonMap`, `KeyboardConfig`, `StickMode`, `KeyBinding`, `MouseButton`) so bit indices and Linux `evdev` keycodes match the engine 100%!
 - **Top mode indicator**: automatically shows **键盘与鼠标模式** view when `effective_mode === "keyboard"` OR allows switching view tab between `手柄映射` and `键盘键鼠`.
 - **Gamepad Mapping Tab**:
   - Layer pills: `常规层 (base)` / `组合层 (combo)` / `长按层 (hold)` + `仅看已改` toggle + `重置映射` button.
@@ -105,7 +105,7 @@ Inspect `crates/dualfusion-proto/src/lib.rs` (`buttons` bit positions `0..24`) a
 - **Keyboard & Mouse Tab**:
   - Top preset strip: **一键桌面键鼠预设** (`service.applyDesktopPreset()`) + **清空键鼠映射** (`service.clearKeyboardPreset()`).
   - Left Stick & Right Stick mode pills: `关闭 (Off)` / `WASD (Wasd)` / `方向键 (Arrows)` / `鼠标 (Mouse)` / `滚轮 (Scroll)` / `转盘滚轮 (DialScroll)`.
-  - Per-button binding rows allowing assignment to common Desktop/Game keys & Mouse buttons (`不输出`, `鼠标左键/右键/中键/后退/前进`, `Space`, `Enter`, `Esc`, `Tab`, `Backspace`, `Ctrl`, `Shift`, `Alt`, `W/A/S/D`, `↑/↓/←/→`, `E/F/R/Q/1/2/3/4`, `F1-F12`, etc. using exact Linux evdev `KEY_*` numeric codes matching `crates/dualfusion-core/src/mapping.rs`!).
+  - Per-button binding rows allowing assignment to common Desktop/Game keys & Mouse buttons (`不输出`, `鼠标左键/右键/中键/后退/前进`, `Space`, `Enter`, `Esc`, `Tab`, `Backspace`, `Ctrl`, `Shift`, `Alt`, `W/A/S/D`, `↑/↓/←/→`, `E/F/R/Q/1/2/3/4`, `F1-F12`, etc. using exact Linux evdev `KEY_*` numeric codes matching `crates/dualflux-core/src/mapping.rs`!).
 
 ### 6. `components/AxesDrawer.qml` — Real Stick Curves, Deadzones & Rapid Trigger
 Reads & patches `service.editingProfile.left_stick`, `right_stick`, `swap_sticks`, `l2_trigger`, `r2_trigger`:
@@ -126,7 +126,7 @@ Reads & patches `service.editingProfile.left_stick`, `right_stick`, `swap_sticks
 Run ALL of the following and ensure 100% pass:
 ```bash
 ./ui/inir-plugin/check-qml.sh
-python3 ui/inir-plugin/check-ipc.py --mock target/debug/dualfusiond
+python3 ui/inir-plugin/check-ipc.py --mock target/debug/dualfluxd
 ```
 PLUS run a real Quickshell full-load test instantiating `Panel.qml` (with stubbed `qs/GlobalStates`), confirming ZERO `ERROR:` / `unavailable` / `Invalid property` lines!
 

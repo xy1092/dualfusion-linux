@@ -136,7 +136,7 @@ export function DiagnosticsModal({ closeModal }: { closeModal?: () => void }) {
   const { t } = useT();
   const [view, setView] = useState<"log" | "report">("report");
   return <ModalRoot closeModal={closeModal} onCancel={closeModal}>
-    <DialogHeader>{t("DualFusion · 诊断", "DualFusion · Diagnostics")}</DialogHeader>
+    <DialogHeader>{t("DualFlux · 诊断", "DualFlux · Diagnostics")}</DialogHeader>
     <DialogBody>
       <Focusable flow-children="row" style={row}>
         <DialogButton onClick={() => setView("log")}>{t("控制与输入日志", "Control + input")}</DialogButton>

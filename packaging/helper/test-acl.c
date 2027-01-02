@@ -1,6 +1,6 @@
 // Exercise the real kernel POSIX ACL and lease paths without a controller.
 #define main helper_main
-#include "dualfusion-priv-helper.c"
+#include "dualflux-priv-helper.c"
 #undef main
 #include <assert.h>
 #include <sys/wait.h>
@@ -13,7 +13,7 @@ static void denied(const char *command) {
     if (!child) {
         close(pair[0]);
         assert(dup2(pair[1], 0) == 0);
-        char *argv[] = { "dualfusion-acl-helper", "--socket", NULL };
+        char *argv[] = { "dualflux-acl-helper", "--socket", NULL };
         _exit(helper_main(2, argv));
     }
     close(pair[1]);
@@ -26,7 +26,7 @@ static void denied(const char *command) {
 }
 
 int main(void) {
-    char *argv[] = { "dualfusion-acl-helper", "1", NULL };
+    char *argv[] = { "dualflux-acl-helper", "1", NULL };
     assert(helper_main(2, argv) == 2);
     denied("poll 1\n");
     denied("isolate\n");

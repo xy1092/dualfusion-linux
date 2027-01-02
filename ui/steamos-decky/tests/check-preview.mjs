@@ -27,7 +27,7 @@ async function until(check, label) {
 }
 
 try {
-  start(process.argv[2] || "dualfusiond", ["--mock", "--socket", socket], {
+  start(process.argv[2] || "dualfluxd", ["--mock", "--socket", socket], {
     env: { ...process.env, XDG_RUNTIME_DIR: folder, XDG_CONFIG_HOME: folder, XDG_STATE_HOME: folder },
     stdio: ["ignore", "ignore", "inherit"],
   });

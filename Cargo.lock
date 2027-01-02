@@ -179,34 +179,34 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 
 [[package]]
-name = "dualfusion-cli"
-version = "0.2.0"
+name = "dualflux-cli"
+version = "0.3.0"
 dependencies = [
- "dualfusion-ipc",
+ "dualflux-ipc",
  "serde_json",
 ]
 
 [[package]]
-name = "dualfusion-core"
-version = "0.2.0"
+name = "dualflux-core"
+version = "0.3.0"
 dependencies = [
  "allocation-counter",
- "dualfusion-ipc",
- "dualfusion-proto",
+ "dualflux-ipc",
+ "dualflux-proto",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "dualfusion-daemon"
-version = "0.2.0"
+name = "dualflux-daemon"
+version = "0.3.0"
 dependencies = [
  "allocation-counter",
  "cc",
  "crossbeam-queue",
- "dualfusion-core",
- "dualfusion-ipc",
- "dualfusion-proto",
+ "dualflux-core",
+ "dualflux-ipc",
+ "dualflux-proto",
  "libc",
  "pkg-config",
  "rustix",
@@ -216,38 +216,38 @@ dependencies = [
 ]
 
 [[package]]
-name = "dualfusion-desktop"
-version = "0.2.0"
+name = "dualflux-desktop"
+version = "0.3.0"
 dependencies = [
- "dualfusion-ipc",
+ "dualflux-ipc",
  "ksni",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "dualfusion-flyout"
-version = "0.2.0"
+name = "dualflux-flyout"
+version = "0.3.0"
 dependencies = [
- "dualfusion-desktop",
+ "dualflux-desktop",
  "gtk4",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "dualfusion-ipc"
-version = "0.2.0"
+name = "dualflux-ipc"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "dualfusion-overlay"
-version = "0.2.0"
+name = "dualflux-overlay"
+version = "0.3.0"
 dependencies = [
- "dualfusion-ipc",
+ "dualflux-ipc",
  "rustix",
  "tiny-skia",
  "wayland-client",
@@ -256,8 +256,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "dualfusion-proto"
-version = "0.2.0"
+name = "dualflux-proto"
+version = "0.3.0"
 
 [[package]]
 name = "endi"

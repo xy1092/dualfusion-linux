@@ -2,8 +2,8 @@
 
 Implemented in `packaging/steamos/`. The default install is per user; the only system-wide change is the persistent udev rule and its reload.
 
-- `70-dualfusion.rules:5–10`: uaccess/0660 for uhid, uinput and the DualSense/Edge USB and Bluetooth HID parents. See `docs/STEAMOS-INSTALL.md:42–48` for ACL recovery, optional least-privilege helper constraints and read-only USB polling checks.
-- `systemd/dualfusiond.service:6–16` gives the daemon's pipe-EOF restorer time to exit. `systemd/dualfusion-overlay.service:5–16` orders the auto backend after the daemon and PipeWire.
+- `70-dualflux.rules:5–10`: uaccess/0660 for uhid, uinput and the DualSense/Edge USB and Bluetooth HID parents. See `docs/STEAMOS-INSTALL.md:42–48` for ACL recovery, optional least-privilege helper constraints and read-only USB polling checks.
+- `systemd/dualfluxd.service:6–16` gives the daemon's pipe-EOF restorer time to exit. `systemd/dualflux-overlay.service:5–16` orders the auto backend after the daemon and PipeWire.
 - `common.sh:56–150`, `install-steamos.sh:16–55` and `uninstall-steamos.sh:9–47`: staging, previews, optional Decky runtime, user units and content receipts to avoid overwriting or removing edited files.
 - `build-release-tarball.sh:38–71`: checks prebuilt target binaries and packages a runtime allowlist, scripts, Chinese guide and SHA256SUMS. See `docs/STEAMOS-INSTALL.md:61` for release inputs.
 
@@ -12,7 +12,7 @@ Implemented in `packaging/steamos/`. The default install is per user; the only s
 ```bash
 for script in packaging/steamos/*.sh; do bash -n "$script" || exit 1; done
 nix shell --no-write-lock-file nixpkgs#shellcheck -c shellcheck packaging/steamos/*.sh
-udevadm verify packaging/steamos/70-dualfusion.rules
+udevadm verify packaging/steamos/70-dualflux.rules
 packaging/steamos/test-sandbox.sh
 ```
 
@@ -21,7 +21,7 @@ All 5 scripts passed syntax and ShellCheck without diagnostics. Udev verificatio
 ```text
 ShellCheck PASS
 unit verify 0
-Fixture executable: dualfusion-overlay
+Fixture executable: dualflux-overlay
 PASS dry-run: no home created
 PASS extracted install: executable modes, payload bytes and service command
 PASS upgrade + uninstall dry-run + clean removal

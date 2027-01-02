@@ -1,0 +1,16 @@
+[Unit]
+Description=DualFlux game and desktop radial overlay
+Wants=dualfluxd.service
+After=dualfluxd.service pipewire.service
+PartOf=graphical-session.target
+
+[Service]
+Type=exec
+ExecStart=%h/.local/bin/dualflux-overlay --backend auto
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=5s
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target graphical-session.target

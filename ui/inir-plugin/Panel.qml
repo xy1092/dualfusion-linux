@@ -92,7 +92,7 @@ Scope {
 
     Settings {
         id: pillPrefs
-        location: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/dualfusion-pill.ini"
+        location: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/dualflux-pill.ini"
         property string pillEdge: "top-right"
         property bool hoverPeekEnabled: true
         property string pillVisibility: "tucked"
@@ -158,7 +158,7 @@ Scope {
         onTriggered: root.peeking = false
     }
 
-    DualFusionService {
+    DualFluxService {
         id: ipc
         logsEnabled: root.open && root.drawer === "settings" && settings.tab === 3
         axesActive: root.open && root.drawer === "axes"
@@ -204,7 +204,7 @@ Scope {
         implicitHeight: 648
         color: "transparent"
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.namespace: "inir:dualfusion-pill"
+        WlrLayershell.namespace: "inir:dualflux-pill"
         WlrLayershell.keyboardFocus: root.open ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
         exclusionMode: ExclusionMode.Ignore
         mask: Region {
@@ -775,7 +775,7 @@ Scope {
     }
 
     IpcHandler {
-        target: "dualfusion"
+        target: "dualflux"
         function toggle(): void { root.toggle() }
         function open(): void { root.show() }
         function close(): void { root.hide() }

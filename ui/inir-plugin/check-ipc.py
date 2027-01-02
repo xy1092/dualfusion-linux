@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static v1 checks; --mock [PATH] also exercises the real QML Socket against dualfusiond."""
+"""Static v1 checks; --mock [PATH] also exercises the real QML Socket against dualfluxd."""
 import argparse
 import os
 from pathlib import Path
@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-IPC = (ROOT.parents[1] / "crates/dualfusion-ipc/src/lib.rs").read_text()
+IPC = (ROOT.parents[1] / "crates/dualflux-ipc/src/lib.rs").read_text()
 
 
 def variants(enum):
@@ -19,13 +19,13 @@ def variants(enum):
 
 
 def static_check():
-    service = (ROOT / "DualFusionService.qml").read_text()
+    service = (ROOT / "DualFluxService.qml").read_text()
     qml = "\n".join(p.read_text() for directory in (ROOT, ROOT / "components")
                     for p in directory.glob("*.qml"))
     modes = (ROOT / "components/Modes.js").read_text()
     assert set(re.findall(r'key: "(\w+)"', modes)) == variants("OutputMode")
     operations = set(re.findall(r'\bsend\("(\w+)"', qml))
-    daemon = (ROOT.parents[1] / "crates/dualfusion-daemon/src/control.rs").read_text()
+    daemon = (ROOT.parents[1] / "crates/dualflux-daemon/src/control.rs").read_text()
     assert "SpeakerTest" in daemon and 'send("speaker_test", { duration_ms: 600 })' in service
     assert "AudioRoute" in daemon and 'send("audio_route", { headset: useHeadset })' in service
     operations.discard("speaker_test")
@@ -38,7 +38,7 @@ def static_check():
         assert topic in variants("Topic") and f'case "{topic}":' in service
     for kind in ("haptics_left", "haptics_right", "haptics_both", "triggers"):
         assert kind in variants("TestKind") and f'"{kind}"' in qml
-    assert 'Quickshell.env("XDG_RUNTIME_DIR") + "/dualfusion.sock"' in service
+    assert 'Quickshell.env("XDG_RUNTIME_DIR") + "/dualflux.sock"' in service
     assert 'JSON.stringify(request) + "\\n"' in service and "SplitParser" in service
     print(f"PASS v1: {len(operations)} operations + speaker_test, modes, topics, test kinds, NDJSON framing", flush=True)
 
@@ -48,8 +48,8 @@ HARNESS = """
 import QtQuick
 import Quickshell
 ShellRoot {
-    DualFusionService { id: ipc }
-    DualFusionService { id: peer }
+    DualFluxService { id: ipc }
+    DualFluxService { id: peer }
     Timer {
         interval: 20
         running: true
@@ -132,13 +132,13 @@ ShellRoot {
 def mock_check(binary):
     with tempfile.TemporaryDirectory(prefix=".check-", dir=ROOT) as tmp:
         path = Path(tmp)
-        shutil.copy(ROOT / "DualFusionService.qml", path)
+        shutil.copy(ROOT / "DualFluxService.qml", path)
         (path / "shell.qml").write_text(HARNESS)
         env = dict(os.environ, HOME=tmp, XDG_RUNTIME_DIR=tmp, XDG_CONFIG_HOME=tmp,
                    XDG_STATE_HOME=tmp, XDG_CACHE_HOME=tmp, XDG_DATA_HOME=tmp,
                    QT_QPA_PLATFORM="offscreen", QT_QPA_PLATFORMTHEME="generic", QML_DISABLE_DISK_CACHE="1")
         env.pop("WAYLAND_DISPLAY", None)
-        daemon = subprocess.Popen([binary, "--mock", "--socket", path / "dualfusion.sock"],
+        daemon = subprocess.Popen([binary, "--mock", "--socket", path / "dualflux.sock"],
                                   cwd=tmp, env=env)
         try:
             result = subprocess.run(["qs", "--no-color", "-p", tmp], env=env, cwd=tmp,
@@ -156,8 +156,8 @@ def mock_check(binary):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mock", type=Path, nargs="?", const=ROOT.parents[1] / "target/debug/dualfusiond",
-                        metavar="PATH", help="path to dualfusiond (default: target/debug/dualfusiond)")
+    parser.add_argument("--mock", type=Path, nargs="?", const=ROOT.parents[1] / "target/debug/dualfluxd",
+                        metavar="PATH", help="path to dualfluxd (default: target/debug/dualfluxd)")
     args = parser.parse_args()
     static_check()
     if args.mock:

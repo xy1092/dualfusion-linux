@@ -21,7 +21,7 @@ Upgrade the SteamOS Decky Loader QAM plugin (`ui/steamos-decky/`) so Steam Deck 
 **DO NOT touch**: `crates/*`, `ui/inir-plugin/*`, `/etc/nixos/*`, `packaging/*`.
 
 ## Important Wire Protocol Notes
-Inspect `crates/dualfusion-daemon/src/control.rs` (`enum Extra`):
+Inspect `crates/dualflux-daemon/src/control.rs` (`enum Extra`):
 - Profile ops use `profile_id` (NEVER `id`):
   - `profile_get`: optional `profile_id`
   - `profile_patch`: optional `profile_id`, required `patch` object

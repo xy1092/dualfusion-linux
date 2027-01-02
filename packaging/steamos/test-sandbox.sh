@@ -39,22 +39,22 @@ for file in "${plugin_files[@]}"; do
     fi
 done
 
-archive=$work/dualfusion-steamos-x86_64.tar.gz
+archive=$work/dualflux-steamos-x86_64.tar.gz
 "$base/build-release-tarball.sh" --test-bundle --bin-dir "$work/bin" \
     --decky-dir "$work/decky" --output "$archive"
 tar -xzf "$archive" -C "$work"
-bundle=$work/dualfusion-steamos-x86_64
+bundle=$work/dualflux-steamos-x86_64
 [[ -s $bundle/TEST-ONLY ]]
 (cd -- "$bundle" && sha256sum -c SHA256SUMS)
 cd -- "$work"
 install_cmd=$bundle/install-steamos.sh
 uninstall_cmd=$bundle/uninstall-steamos.sh
-plugin=$HOME/homebrew/plugins/DualFusion
+plugin=$HOME/homebrew/plugins/DualFlux
 
 "$install_cmd" --with-decky --no-sudo --dry-run > plan
 grep -q 'sudo install' plan
 grep -Fq "$helper_dir/$helper" plan
-grep -Fq "$system_dir/dualfusion-priv@.service" plan
+grep -Fq "$system_dir/dualflux-priv@.service" plan
 grep -Fq "sudo systemctl enable --now $socket" plan
 grep -q 'systemctl --user enable --now' plan
 [[ ! -e $HOME ]]
@@ -64,7 +64,7 @@ echo 'PASS dry-run: no home created'
 grep -q 'Skipping system-wide' install.log
 grep -q 'Skipping session' install.log
 verify_home() {
-    local file saved="$HOME/.local/share/dualfusion-steamos/scripts"
+    local file saved="$HOME/.local/share/dualflux-steamos/scripts"
     cmp -- "$work/bin/$helper" "$saved/$helper"
     [[ -x $saved/$helper && ! -e $HOME/.local/bin/$helper ]]
     for file in "${kmod_files[@]}"; do cmp -- "$kmod_src/$file" "$saved/kmod/$file"; done
@@ -78,8 +78,8 @@ verify_home() {
     done
     cmp -- "$base/wireplumber/$wireplumber_rule" "$HOME/.config/wireplumber/wireplumber.conf.d/$wireplumber_rule"
     for file in "${plugin_files[@]}"; do cmp -- "$work/decky/$file" "$plugin/$file"; done
-    grep -Fxq 'ExecStart=%h/.local/bin/dualfusion-overlay --backend auto' \
-        "$HOME/.config/systemd/user/dualfusion-overlay.service"
+    grep -Fxq 'ExecStart=%h/.local/bin/dualflux-overlay --backend auto' \
+        "$HOME/.config/systemd/user/dualflux-overlay.service"
 }
 verify_home
 find "$HOME" -type f -printf '%m %P\n' | sort
@@ -91,16 +91,16 @@ real_mv=$(command -v mv)
 export real_mv
 cat > "$work/tools/mv" <<'EOF'
 #!/usr/bin/env bash
-if [[ ${!#} == "$HOME/.local/bin/dualfusionctl" ]]; then exit 77; fi
+if [[ ${!#} == "$HOME/.local/bin/dualfluxctl" ]]; then exit 77; fi
 exec "$real_mv" "$@"
 EOF
 chmod +x "$work/tools/mv"
-printf 'different binary\n' > "$bundle/bin/dualfusiond"
+printf 'different binary\n' > "$bundle/bin/dualfluxd"
 if "$install_cmd" --prefix "$HOME" > interrupted.log 2>&1; then die 'Ignored rename failure'; fi
 verify_home
-[[ -z $(find "$HOME" -name '.dualfusion.*' -print -quit) ]]
+[[ -z $(find "$HOME" -name '.dualflux.*' -print -quit) ]]
 rm -- "$work/tools/mv"
-install -m755 -- "$work/bin/dualfusiond" "$bundle/bin/dualfusiond"
+install -m755 -- "$work/bin/dualfluxd" "$bundle/bin/dualfluxd"
 echo 'PASS failed upgrade restores existing binaries and receipts'
 
 # Existing Decky is auto-detected. Upgrade and uninstall dry-run are harmless.
@@ -112,14 +112,14 @@ EOF
 "$install_cmd" --prefix "$HOME" > upgrade.log 2>&1
 cp -- "$base/common.sh" "$bundle/common.sh"
 grep -Fq 'WARNING: udev reload' upgrade.log
-grep -Fq 'systemctl --user try-restart dualfusiond.service dualfusion-overlay.service' upgrade.log
+grep -Fq 'systemctl --user try-restart dualfluxd.service dualflux-overlay.service' upgrade.log
 "$uninstall_cmd" --dry-run --no-sudo > uninstall.plan
 grep -Fq "sudo systemctl disable --now $socket" uninstall.plan
 grep -Fq "$helper_dir/$helper" uninstall.plan
-grep -Fq "$system_dir/dualfusion-priv@.service" uninstall.plan
+grep -Fq "$system_dir/dualflux-priv@.service" uninstall.plan
 verify_home
 "$uninstall_cmd" --no-sudo > uninstall.log
-[[ ! -e $plugin && ! -e $HOME/.local/share/dualfusion-steamos ]]
+[[ ! -e $plugin && ! -e $HOME/.local/share/dualflux-steamos ]]
 [[ -z $(find "$HOME" -type f -print -quit) ]]
 echo 'PASS upgrade + uninstall dry-run + clean removal'
 
@@ -130,8 +130,8 @@ cat >> "$bundle/common.sh" <<'EOF'
 parse_fixture() {
     no_sudo=0
     rule_path=$fake_root/etc/udev/rules.d/$rule
-    helper_dir=$fake_root/var/lib/dualfusion/bin
-    kmod_dir=$fake_root/var/lib/dualfusion/kmod
+    helper_dir=$fake_root/var/lib/dualflux/bin
+    kmod_dir=$fake_root/var/lib/dualflux/kmod
     system_dir=$fake_root/etc/systemd/system
 }
 sudo() {
@@ -151,38 +151,38 @@ for cmd in "$install_cmd" "$uninstall_cmd"; do
 done
 if fail_enable=1 "$install_cmd" --prefix "$HOME" > rollback.log; then die 'Ignored socket activation failure'; fi
 grep -Fq "systemctl disable --now $socket" rollback.log
-[[ -z $(find "$fake_root" -type f -print -quit) && ! -e $HOME/.local/bin/dualfusiond ]]
+[[ -z $(find "$fake_root" -type f -print -quit) && ! -e $HOME/.local/bin/dualfluxd ]]
 echo 'PASS failed activation rolls back system files, user files and receipts'
 "$install_cmd" --prefix "$HOME" > system.log
 grep -Fq "systemctl enable --now $socket" system.log
 cmp "$work/bin/$helper" "$fake_root$helper_dir/$helper"
 for file in "${system_units[@]}"; do cmp "$base/systemd-system/$file" "$fake_root$system_dir/$file"; done
-echo 'local edit' >> "$fake_root$system_dir/dualfusion-priv@.service"
+echo 'local edit' >> "$fake_root$system_dir/dualflux-priv@.service"
 "$uninstall_cmd" --prefix "$HOME" > system-uninstall.log
 grep -Fq "systemctl disable --now $socket" system-uninstall.log
-[[ ! -e $fake_root/var/lib/dualfusion && ! -e $fake_root$system_dir/$socket ]]
-grep -Fxq 'local edit' "$fake_root$system_dir/dualfusion-priv@.service"
+[[ ! -e $fake_root/var/lib/dualflux && ! -e $fake_root$system_dir/$socket ]]
+grep -Fxq 'local edit' "$fake_root$system_dir/dualflux-priv@.service"
 [[ ! -e $XDG_RUNTIME_DIR/host-action ]]
 tar -xzf "$archive" -C "$work"
 echo 'PASS system staging, socket activation plan, receipt-verified removal and edit preservation'
 
 # Exercise an independent prefix, a preflight conflict and a local modification.
 stage=$work/stage
-mkdir -p -- "$stage/.local/bin" "$stage/.config/dualfusion"
-echo 'user profile' > "$stage/.config/dualfusion/profile"
-echo 'unmanaged' > "$stage/.local/bin/dualfusionctl"
+mkdir -p -- "$stage/.local/bin" "$stage/.config/dualflux"
+echo 'user profile' > "$stage/.config/dualflux/profile"
+echo 'unmanaged' > "$stage/.local/bin/dualfluxctl"
 if "$install_cmd" --prefix "$stage" > conflict.log 2>&1; then die 'Ignored file conflict'; fi
-grep -Fxq 'unmanaged' "$stage/.local/bin/dualfusionctl"
-[[ ! -e $stage/.local/bin/dualfusiond ]]
-mv -- "$stage/.local/bin/dualfusionctl" "$stage/other-tool"
+grep -Fxq 'unmanaged' "$stage/.local/bin/dualfluxctl"
+[[ ! -e $stage/.local/bin/dualfluxd ]]
+mv -- "$stage/.local/bin/dualfluxctl" "$stage/other-tool"
 "$install_cmd" --prefix "$stage" > stage.log
 [[ ! -e $stage/homebrew ]]
-echo 'local edit' >> "$stage/.config/systemd/user/dualfusiond.service"
+echo 'local edit' >> "$stage/.config/systemd/user/dualfluxd.service"
 "$uninstall_cmd" --prefix "$stage" > preserve.log 2>&1
-grep -q 'WARNING: retaining modified unit .*dualfusiond.service but removing' preserve.log
-grep -Fxq 'local edit' "$stage/.config/systemd/user/dualfusiond.service"
-grep -Fxq 'user profile' "$stage/.config/dualfusion/profile"
-[[ ! -e $stage/.local/bin/dualfusiond && ! -e $XDG_RUNTIME_DIR/host-action ]]
+grep -q 'WARNING: retaining modified unit .*dualfluxd.service but removing' preserve.log
+grep -Fxq 'local edit' "$stage/.config/systemd/user/dualfluxd.service"
+grep -Fxq 'user profile' "$stage/.config/dualflux/profile"
+[[ ! -e $stage/.local/bin/dualfluxd && ! -e $XDG_RUNTIME_DIR/host-action ]]
 echo 'PASS prefix isolation, collision refusal, user edits preserved, no host commands'
 
 # Check both bootstrap paths without network or a real login session.
@@ -221,7 +221,7 @@ echo 'PASS missing local/remote, malformed and mismatched SHA256, explicit opt-o
 
 sha256sum -- "$archive" > "$archive.sha256"
 bootstrap --archive "$archive" --with-decky
-receipts=$boot/.local/share/dualfusion-steamos
+receipts=$boot/.local/share/dualflux-steamos
 grep -Fq 'scripts/uninstall-steamos.sh' bootstrap.log
 for name in "${script_files[@]}"; do
     [[ $(digest "$receipts/scripts/$name") == "$(<"$receipts/script.$name")" ]]
@@ -234,7 +234,7 @@ echo 'PASS verified bootstrap and self-uninstall remove scripts and receipts'
 # Older installers exit successfully without saving a local uninstaller.
 printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$install_cmd"
 (cd -- "$bundle" && sha256sum install-steamos.sh > SHA256SUMS)
-tar -czf legacy.tar.gz dualfusion-steamos-x86_64/{install-steamos.sh,SHA256SUMS}
+tar -czf legacy.tar.gz dualflux-steamos-x86_64/{install-steamos.sh,SHA256SUMS}
 sha256sum legacy.tar.gz > legacy.tar.gz.sha256
 bootstrap --archive legacy.tar.gz
 grep -Fq 'extract the same release' bootstrap.log

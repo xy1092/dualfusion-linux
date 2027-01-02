@@ -8,7 +8,7 @@
 
 ## 验证
 
-在无头 Weston + 嵌套 niri 下用 Quickshell 和 `dualfusiond --mock` 验证。`check-qml.sh:117,442,456` 检查提示显隐、单行布局、切页几何及英文按钮实际切换到 DS5。`check-qml.sh:131,383,402` 注入 1000 Hz、`oc_module_loaded: true` 的开关样本，横竖快控文字均未截断；无需修改 `components/KeystonePeek.qml:63`。未验证实体 USB 手柄或内核模块。
+在无头 Weston + 嵌套 niri 下用 Quickshell 和 `dualfluxd --mock` 验证。`check-qml.sh:117,442,456` 检查提示显隐、单行布局、切页几何及英文按钮实际切换到 DS5。`check-qml.sh:131,383,402` 注入 1000 Hz、`oc_module_loaded: true` 的开关样本，横竖快控文字均未截断；无需修改 `components/KeystonePeek.qml:63`。未验证实体 USB 手柄或内核模块。
 
 ```text
 $ ui/inir-plugin/check-qml.sh --full-load

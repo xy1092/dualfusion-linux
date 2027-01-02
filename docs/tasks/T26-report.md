@@ -20,7 +20,7 @@ Final run in `ui/steamos-decky/`:
 
 `git diff --check -- .` passed. Additional one-off checks:
 
-- Isolated `dualfusiond --mock` via the Python bridge: received neutral axes and verified profile patch/readback for button_map, left_stick, right_stick, swap_sticks, gyro, l2_trigger, r2_trigger, adaptive_triggers, xbox_impulse_triggers, edge_persona, audio_to_haptics.
+- Isolated `dualfluxd --mock` via the Python bridge: received neutral axes and verified profile patch/readback for button_map, left_stick, right_stick, swap_sticks, gyro, l2_trigger, r2_trigger, adaptive_triggers, xbox_impulse_triggers, edge_persona, audio_to_haptics.
 - PASS built JSX (stub Decky/hooks): QAM launch, 5 tabs and wrap, curve-only polling, trigger extremes, stick dots, curve presets, Edge remap.
 
 Not verified on a Steam Deck, in a live Decky/Steam session or with a physical controller. The JSX check used synthetic inputs, not visual or hardware testing.

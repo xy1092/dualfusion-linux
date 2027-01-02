@@ -1,0 +1,13 @@
+[package]
+name = "dualflux-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "dualfluxctl"
+path = "src/main.rs"
+
+[dependencies]
+dualflux-ipc = { path = "../dualflux-ipc" }
+serde_json.workspace = true

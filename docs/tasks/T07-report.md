@@ -25,6 +25,6 @@ PASS Decky ESM registration, SVG icon and 16 RPC bindings
 PASS clean locked install; identical dist/index.js: 21573 bytes
 ```
 
-Also exercised the bridge against the existing `target/debug/dualfusiond --mock` on a private socket: all modes, pause/hide/mute, level and DSP readback, trigger presets/tests, speaker, BT counters and foreground profile save/list passed. No Rust build or host service changes. Nix reported a dirty Git tree.
+Also exercised the bridge against the existing `target/debug/dualfluxd --mock` on a private socket: all modes, pause/hide/mute, level and DSP readback, trigger presets/tests, speaker, BT counters and foreground profile save/list passed. No Rust build or host service changes. Nix reported a dirty Git tree.
 
 `dist/index.js` is generated and ignored; build before packaging. Actual Decky/SteamOS rendering, user-unit activation, game overlay visibility and physical effects remain unverified.

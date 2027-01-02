@@ -1,8 +1,8 @@
-# Task T06: `crates/dualfusion-overlay` — Gamescope External Overlay & Universal Wayland Layer-Shell Radial Wheel
+# Task T06: `crates/dualflux-overlay` — Gamescope External Overlay & Universal Wayland Layer-Shell Radial Wheel
 
 ## Objective
 
-Implement `crates/dualfusion-overlay` (binary `dualfusion-overlay`), a standalone, ultra-lightweight, zero-focus-stealing GPU/Skia renderer for DualFusion's **In-Game Precision 5-Sector Radial Wheel + Compact Dual-Orb Status Toast**, supporting BOTH:
+Implement `crates/dualflux-overlay` (binary `dualflux-overlay`), a standalone, ultra-lightweight, zero-focus-stealing GPU/Skia renderer for DualFlux's **In-Game Precision 5-Sector Radial Wheel + Compact Dual-Orb Status Toast**, supporting BOTH:
 1. **SteamOS Gaming Mode (`gamescope`)**: Transparent borderless X11 window on Gamescope's XWayland display with **`GAMESCOPE_EXTERNAL_OVERLAY = 1`** (and `GAMESCOPE_FPS_LIMIT` / non-focusable override-redirect / input-pass-through `XShape`), so it composites cleanly above fullscreen SteamOS games without stealing focus!
 2. **Universal Linux Desktop (`wayland`)**: Native Wayland `wlr-layer-shell` surface (`Layer::Overlay`, `KeyboardInteractivity::None`, empty input region) so KDE (SteamOS Desktop Mode), Hyprland, Sway, and non-iNiR Niri desktops get the exact same in-game wheel!
 3. **Auto-Detection + Headless Offscreen Snapshot Mode (`--snapshot <png>`)**:
@@ -11,8 +11,8 @@ Implement `crates/dualfusion-overlay` (binary `dualfusion-overlay`), a standalon
 
 ## Owned Files
 
-- `Cargo.toml` (add `crates/dualfusion-overlay`)
-- `crates/dualfusion-overlay/**`
+- `Cargo.toml` (add `crates/dualflux-overlay`)
+- `crates/dualflux-overlay/**`
 - `docs/tasks/T06-report.md`
 
 ## Technical Requirements
@@ -25,7 +25,7 @@ Implement `crates/dualfusion-overlay` (binary `dualfusion-overlay`), a standalon
      - **Compact Dual-Orb Toast**: Briefly fades in at 7-position anchor on mode switch / battery warning / profile auto-switch (with iris-ring progress animation).
    - Smooth 60–120fps interpolation (`pop_out`, `alpha`, `slider_pos`, `iris_t`) driven by elapsed frame dt; sleeps completely (`0% CPU`) when both radial wheel and toast are hidden!
 2. **IPC Client (`ipc_client.rs`)**:
-   - Connects to `$XDG_RUNTIME_DIR/dualfusion.sock`, subscribes to `["state", "radial"]`, auto-reconnects with exponential backoff if daemon restarts.
+   - Connects to `$XDG_RUNTIME_DIR/dualflux.sock`, subscribes to `["state", "radial"]`, auto-reconnects with exponential backoff if daemon restarts.
 3. **Gamescope X11 Backend (`backend/gamescope_x11.rs`)**:
    - Uses `x11rb` (pure Rust, zero C Xlib headaches!):
      - Finds 32-bit ARGB visual (`DEPTH=32`, `TrueColor`), creates borderless transparent window (`override_redirect` or `_NET_WM_WINDOW_TYPE_DOCK`/`NOTIFICATION` + `WM_TAKE_FOCUS` disabled), sets empty `shape::rectangles` input region so mouse/touch never gets intercepted.
@@ -42,7 +42,7 @@ Implement `crates/dualfusion-overlay` (binary `dualfusion-overlay`), a standalon
 nix develop -c cargo fmt --all -- --check
 nix develop -c cargo clippy --workspace --all-targets -- -D warnings
 nix develop -c cargo test --workspace
-nix develop -c cargo run -p dualfusion-overlay -- --snapshot /tmp/dualfusion-radial-preview.png --demo-sector xbox360
+nix develop -c cargo run -p dualflux-overlay -- --snapshot /tmp/dualflux-radial-preview.png --demo-sector xbox360
 ```
 
 Unit tests MUST verify:

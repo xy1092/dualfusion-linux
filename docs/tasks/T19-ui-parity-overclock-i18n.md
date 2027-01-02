@@ -1,7 +1,7 @@
 # T19 — Dual-Frontend UI Parity (iNiR + SteamOS Decky): Runtime 1000Hz Toggle, H13/U1–U6 Fixes, HybridKeys/Chords/Swipes/Split-Click, Bow/OverrideTriggers, JSON Import/Export & Zh/En Language
 
 ## Engineering Principle (CRITICAL)
-**Keep it direct, clean, and idiomatic — follow `/tmp/dualfusion-ref` directly instead of over-defensive boilerplate!** Keep every view crisp, uncluttered, and faithful to the matte-charcoal DualFusion design.
+**Keep it direct, clean, and idiomatic — follow `/tmp/dualflux-ref` directly instead of over-defensive boilerplate!** Keep every view crisp, uncluttered, and faithful to the matte-charcoal DualFlux design.
 
 Read `docs/AUDIT-REPORT.md` sections `H13`, `U1`–`U6`, and `docs/tasks/T16-report.md` + `docs/tasks/T17-report.md` for exact wire ops!
 
@@ -15,15 +15,15 @@ Read `docs/AUDIT-REPORT.md` sections `H13`, `U1`–`U6`, and `docs/tasks/T16-rep
 
 ### Strict Qt6 / Quickshell Rules
 - ALL `font.pixelSize` and `border.width` values MUST be integers.
-- Keep `pragma ComponentBehavior: Bound`, `IpcHandler { target: "dualfusion" }`, and all passive overlay contracts (`RadialOverlay.qml`, `StatusHud.qml`) intact.
-- Keep `./ui/inir-plugin/check-qml.sh`, `./ui/inir-plugin/check-qml.sh --full-load`, and `python3 ui/inir-plugin/check-ipc.py --mock target/debug/dualfusiond` 100% green with 0 warnings/errors.
+- Keep `pragma ComponentBehavior: Bound`, `IpcHandler { target: "dualflux" }`, and all passive overlay contracts (`RadialOverlay.qml`, `StatusHud.qml`) intact.
+- Keep `./ui/inir-plugin/check-qml.sh`, `./ui/inir-plugin/check-qml.sh --full-load`, and `python3 ui/inir-plugin/check-ipc.py --mock target/debug/dualfluxd` 100% green with 0 warnings/errors.
 
 ### Concrete Requirements
-1. **Runtime One-Click USB 1000Hz ⚡ Toggle (`DualFusionService.qml`, `Panel.qml`, `DiagnosticsDrawer.qml`, `SettingsDrawer.qml`)**:
+1. **Runtime One-Click USB 1000Hz ⚡ Toggle (`DualFluxService.qml`, `Panel.qml`, `DiagnosticsDrawer.qml`, `SettingsDrawer.qml`)**:
    - Wire `setUsbPolling(enabled)` -> sends `set_usb_polling { enabled }` and refreshes `poll_info` & `systemHealth` (handles `pending` state cleanly with a short poll until finished, surfaces `toggle_error` in `notice`).
    - Show honest **requested boot / live module / measured Hz** readouts (never conflating boot param with active or measured Hz!).
    - Place a sleek **1000Hz ⚡ 一键切换** button right on the Main Card poll row (when `pollInfo?.can_toggle` or in mock mode, click to toggle `1000 Hz ⚡` ↔ `默认 250 Hz`!) AND in `SettingsDrawer` System tab + `DiagnosticsDrawer`.
-2. **Fix H13 (Safe Mic Mute Target Switch)** (`DualFusionService.qml`, `FeelDrawer.qml`):
+2. **Fix H13 (Safe Mic Mute Target Switch)** (`DualFluxService.qml`, `FeelDrawer.qml`):
    - Switching mic target MUST send `mute_target { target }` (NEVER `set_mic_mute` with the old target's `muted` flag!), then refresh state so the UI reflects the new mic's real mute state.
 3. **Fix U1 + U2 + U4 + U5 + U6**:
    - **U1**: Pass explicit `profile.id` on EVERY `patchProfile(...)` in `MappingDrawer.qml` and `AxesDrawer.qml` (never omit `profile_id`!). Add an inline **方案重命名** input in `ProfilesDrawer.qml` + display `active_profile_id` vs `editing_profile_id` cleanly.
@@ -31,7 +31,7 @@ Read `docs/AUDIT-REPORT.md` sections `H13`, `U1`–`U6`, and `docs/tasks/T16-rep
    - **U4**: Use monotonic `quick_remap_seq` (via `get_state` / `get_control_meta`) to open `MappingDrawer` on EVERY `R1 改键` press (works repeatedly, never relies on sticky warning text!).
    - **U5**:
      - Fix `AxesDrawer.qml` anti-deadzone curve preview to match `StickConfig::apply()`'s exact 5% ramp (`boost = anti * Math.min(1, t * 20)`).
-     - Wire real **Zh/En language toggle** (`appSettings.language`: `"zh_cn"` / `"en"` / `"system"`) via a tiny `L.t(zh, en)` helper in `Modes.js` (or `DualFusionService.qml`) used across `Panel.qml` header/nav/footer, `SettingsDrawer.qml`, `RadialOverlay.qml`, and `StatusHud.qml`, plus expose the Language selector (`简体中文 / English / 跟随系统`) in `SettingsDrawer` General tab!
+     - Wire real **Zh/En language toggle** (`appSettings.language`: `"zh_cn"` / `"en"` / `"system"`) via a tiny `L.t(zh, en)` helper in `Modes.js` (or `DualFluxService.qml`) used across `Panel.qml` header/nav/footer, `SettingsDrawer.qml`, `RadialOverlay.qml`, and `StatusHud.qml`, plus expose the Language selector (`简体中文 / English / 跟随系统`) in `SettingsDrawer` General tab!
    - **U6**: Display real mirrored/follow speaker volume cleanly and never clobber `speaker === -1` with `0` when radial opens!
 4. **Expose T17 Wave-2 Features in iNiR Drawers**:
    - **`MappingDrawer.qml`**:
@@ -66,7 +66,7 @@ Read `docs/AUDIT-REPORT.md` sections `H13`, `U1`–`U6`, and `docs/tasks/T16-rep
   ```bash
   ./ui/inir-plugin/check-qml.sh
   ./ui/inir-plugin/check-qml.sh --full-load
-  python3 ui/inir-plugin/check-ipc.py --mock target/debug/dualfusiond
+  python3 ui/inir-plugin/check-ipc.py --mock target/debug/dualfluxd
   ```
 - For T19-B (`df-decky`):
   ```bash

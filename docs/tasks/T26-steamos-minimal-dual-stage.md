@@ -4,7 +4,7 @@
 Upgrade the production SteamOS Decky Loader plugin (`ui/steamos-decky/`) from a single scrolling QAM sidebar into the finalized **Minimalist Dual-Stage SteamOS UI**:
 1. **Stage 1 — Ultra-Clean 360px QAM Sidebar (`src/index.tsx`)**: Zero scrolling wall of sliders; only high-frequency mid-game controls fit cleanly at a glance.
 2. **Stage 2 — Minimalist 1280×800 Fullscreen Studio (`src/components/DeckStudio.tsx`)**: Spacious 7-inch Deck / 10-foot TV layout with `L1 / R1` 5-tab navigation, **clean side-by-side dual curves (`L2 | R2` and `Left | Right Stick`) with live hardware pull/position telemetry (`api.axes`)** — **NO bloated 3D firing range mini-game**!
-3. Unified DualFusion visual identity matching NixOS: matte graphite (`#16181D` / `#1B1E26` / `#222630`), warm champagne gold (`#DDB898`), and 5 Tactile Jewel protocol colors (`#28C76F` Xbox, `#2DD4BF` Direct, `#5B6EF5` DS5, `#D9822B` Keyboard, `#E04F7B` DS4).
+3. Unified DualFlux visual identity matching NixOS: matte graphite (`#16181D` / `#1B1E26` / `#222630`), warm champagne gold (`#DDB898`), and 5 Tactile Jewel protocol colors (`#28C76F` Xbox, `#2DD4BF` Direct, `#5B6EF5` DS5, `#D9822B` Keyboard, `#E04F7B` DS4).
 
 ## Owned Files (and Boundaries)
 - **ONLY edit files inside `ui/steamos-decky/`** (and write completion summary to `docs/tasks/T26-report.md`).
@@ -74,7 +74,7 @@ Rendered inside `@decky/ui` `ModalRoot` (styled full-bleed dark graphite `#15171
 - Reuse `bridge.ts`, `useSliderPatch.ts`, `Choice.tsx`, `NativeTriggerToggle.tsx`, and keep `DiagnosticsModal.tsx` working (or delegate to shared diagnostic view) so there are zero TypeScript unused warnings (`rollup -c --failAfterWarnings`).
 
 ## Verification Commands (MUST ALL PASS)
-Run inside `/home/xy/projects/dualfusion-linux/ui/steamos-decky`:
+Run inside `/home/xy/projects/dualflux/ui/steamos-decky`:
 1. `npm run typecheck`
 2. `npm run build`
 3. `npm test`

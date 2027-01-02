@@ -3,10 +3,10 @@
 ## Goal
 Upgrade the production NixOS iNiR Quickshell plugin (`ui/inir-plugin/`) from the classic 422px single-drawer flyout to the finalized **Keystone DualOrb Morphing Pill + Cohesive Central Radial Compass** design prototyped and approved in `exp/ui-spatial-lab` (`ui/web-lab/js/editions/keystone_pill.js`, `ui/web-lab/js/widgets/overlays.js`, `ui/web-lab/styles/instruments.css`).
 
-**Reference Implementation (read-only inspiration — do NOT edit files in `dualfusion-ui-lab`):**
-- `/home/xy/projects/dualfusion-ui-lab/ui/web-lab/js/editions/keystone_pill.js`
-- `/home/xy/projects/dualfusion-ui-lab/ui/web-lab/js/widgets/overlays.js`
-- `/home/xy/projects/dualfusion-ui-lab/ui/web-lab/styles/instruments.css` (lines 205-360)
+**Reference Implementation (read-only inspiration — do NOT edit files in `dualflux-ui-lab`):**
+- `/home/xy/projects/dualflux-ui-lab/ui/web-lab/js/editions/keystone_pill.js`
+- `/home/xy/projects/dualflux-ui-lab/ui/web-lab/js/widgets/overlays.js`
+- `/home/xy/projects/dualflux-ui-lab/ui/web-lab/styles/instruments.css` (lines 205-360)
 - User's own clavis Keystone surface for motion feel: `/home/xy/.config/quickshell/clavis/Modules/Keystone/Styles/Shared/KeystoneSurface.qml`
 
 ## Owned Files (and Boundaries)
@@ -15,7 +15,7 @@ Upgrade the production NixOS iNiR Quickshell plugin (`ui/inir-plugin/`) from the
 - Keep code clean, direct, and non-defensive.
 
 ## Hard Host & Verification Contracts (MUST NOT BREAK)
-1. `ui/inir-plugin/plugin.json` MUST remain unchanged (`id: "dualfusion"`, `kind: "component"`, `provides: "modules/dualfusion"`, `parts: {"panel": "Panel.qml"}`, `permissions: ["process"]`).
+1. `ui/inir-plugin/plugin.json` MUST remain unchanged (`id: "dualflux"`, `kind: "component"`, `provides: "modules/dualflux"`, `parts: {"panel": "Panel.qml"}`, `permissions: ["process"]`).
 2. `Panel.qml` MUST remain a `Scope` exposing:
    - `property bool open`
    - `property bool alive`
@@ -37,7 +37,7 @@ Upgrade the production NixOS iNiR Quickshell plugin (`ui/inir-plugin/`) from the
 ## Functional & Visual Requirements
 
 ### 1. Keystone DualOrb Morphing Pill (`Panel.qml` + modular `components/CompactBadge.qml` / `components/KeystonePeek.qml` as appropriate)
-A single persistent `PanelWindow` (`id: pillWindow`, `WlrLayershell.layer: WlrLayer.Overlay`, `WlrLayershell.namespace: "inir:dualfusion-pill"`, `exclusionMode: ExclusionMode.Ignore`, `color: "transparent"`) anchored to `pillEdge` (`"top-right"` default, plus `"top"`, `"bottom"`, `"left"`, `"right"`):
+A single persistent `PanelWindow` (`id: pillWindow`, `WlrLayershell.layer: WlrLayer.Overlay`, `WlrLayershell.namespace: "inir:dualflux-pill"`, `exclusionMode: ExclusionMode.Ignore`, `color: "transparent"`) anchored to `pillEdge` (`"top-right"` default, plus `"top"`, `"bottom"`, `"left"`, `"right"`):
 
 - **4 States (`pillState`: `"rest" | "peek" | "hub" | "toast"`)**:
   1. **`rest`（静息双球）**:
@@ -87,10 +87,10 @@ A single persistent `PanelWindow` (`id: pillWindow`, `WlrLayershell.layer: WlrLa
     - Edge pill automatically pops into `toast` (`320 × 56`) confirming the new mode & Hz, then returns to `rest`!
 
 ### 3. Settings Integration (`components/SettingsDrawer.qml`)
-- In the Appearance (`外观`) tab of `SettingsDrawer.qml`, add a clean **药丸停靠位置（Pill Edge）** selector (`右上 / 顶中 / 底中 / 左中 / 右中`) and **悬停快控开关（Hover Peek）** toggle, bound to `Panel.qml` (`pillEdge`, `hoverPeekEnabled`) and persisted cleanly via a tiny local settings file or `Settings` / `Process` (or simple `FileView` in Quickshell.Io if available, without breaking `dualfusiond` `AppSettings` schema!).
+- In the Appearance (`外观`) tab of `SettingsDrawer.qml`, add a clean **药丸停靠位置（Pill Edge）** selector (`右上 / 顶中 / 底中 / 左中 / 右中`) and **悬停快控开关（Hover Peek）** toggle, bound to `Panel.qml` (`pillEdge`, `hoverPeekEnabled`) and persisted cleanly via a tiny local settings file or `Settings` / `Process` (or simple `FileView` in Quickshell.Io if available, without breaking `dualfluxd` `AppSettings` schema!).
 
 ## Verification Commands (MUST ALL PASS)
-Run inside `/home/xy/projects/dualfusion-linux`:
+Run inside `/home/xy/projects/dualflux`:
 1. `ui/inir-plugin/check-qml.sh --full-load` (must pass with 0 warnings and 0 errors!)
 2. `python3 ui/inir-plugin/check-ipc.py --mock` (must pass 100%!)
 

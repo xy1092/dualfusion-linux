@@ -1,22 +1,22 @@
-DualFusion Linux — third-party notices
+DualFlux — third-party notices
 =====================================
 
-The MIT license in LICENSE covers original DualFusion Linux work. The
+The MIT license in LICENSE covers original DualFlux work. The
 references, libraries and hosts below retain their own terms. This list
 describes their roles; it is not a claim of sponsorship or affiliation.
 
-1. DualFusion — AkiR1n and DualFusion contributors
+1. DualFlux — AkiR1n and DualFlux contributors
 -------------------------------------------------
-https://github.com/AkiR1n/DualFusion
-https://github.com/AkiR1n/DualFusion/blob/main/LICENSE
+__KEEP_AKIR1N_DUALFLUX_URL__
+__KEEP_AKIR1N_DUALFLUX_URL__/blob/main/LICENSE
 
-The original DualFusion project informed the controller behavior, protocol
-notes and interaction design. DualFusion Linux is a native Linux implementation
+The original DualFlux project informed the controller behavior, protocol
+notes and interaction design. DualFlux is a native Linux implementation
 in Rust with separate frontends. We gratefully acknowledge the upstream work.
 
 MIT License
 
-Copyright (c) 2026 AkiR1n and DualFusion contributors
+Copyright (c) 2026 AkiR1n and DualFlux contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -43,7 +43,7 @@ Copyright (c) 2020-2022 Sony Interactive Entertainment
 SPDX-License-Identifier: GPL-2.0-or-later
 
 Reference for Sony HID reports and Linux input behavior. The kernel driver
-is part of Linux, not an MIT-licensed component of DualFusion Linux.
+is part of Linux, not an MIT-licensed component of DualFlux.
 
 3. Opus / libopus — Bluetooth audio codec (BSD-3-Clause)
 -------------------------------------------------------

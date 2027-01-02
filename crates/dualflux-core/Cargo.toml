@@ -1,0 +1,14 @@
+[package]
+name = "dualflux-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+dualflux-proto = { path = "../dualflux-proto" }
+dualflux-ipc = { path = "../dualflux-ipc" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+allocation-counter = "0.8"

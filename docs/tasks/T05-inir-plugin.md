@@ -2,7 +2,7 @@
 
 ## Objective
 
-Build the native **iNiR (`qs-rs` / Quickshell QML)** plugin in `ui/inir-plugin/` matching the host's iNiR architecture (reference plugin pattern: `/etc/nixos/modules/home/inir/plugins/asus-hardware/plugin.json` and `Panel.qml`, without modifying `/etc/nixos`), delivering the full **DualFusion Tactile Jewel + GPU Iris Motion + Non-Focusable Overlay Radial Wheel** experience on Niri + iNiR.
+Build the native **iNiR (`qs-rs` / Quickshell QML)** plugin in `ui/inir-plugin/` matching the host's iNiR architecture (reference plugin pattern: `/etc/nixos/modules/home/inir/plugins/asus-hardware/plugin.json` and `Panel.qml`, without modifying `/etc/nixos`), delivering the full **DualFlux Tactile Jewel + GPU Iris Motion + Non-Focusable Overlay Radial Wheel** experience on Niri + iNiR.
 
 ## Owned Files
 
@@ -15,8 +15,8 @@ Do NOT modify Rust crates or `/etc/nixos`.
 
 ### 1. Plugin Manifest (`ui/inir-plugin/plugin.json`)
 - Compatible with iNiR component plugin discovery:
-  - `id: "dualfusion"`, `kind: "component"`, `provides: "modules/dualfusion"`, `parts: { "panel": "Panel.qml" }`, `permissions: ["process", "socket"]` (or `["process"]` using `Quickshell.Io.Socket` / `dualfusionctl` bridge cleanly!).
-- Provide a clean `DualFusionService.qml` singleton/component that connects directly to `$XDG_RUNTIME_DIR/dualfusion.sock` (via `Quickshell.Io.Socket` or lightweight `Process` running `dualfusionctl watch --json` with auto-reconnect, zero polling!) so state updates and radial open/close events arrive in `<2ms`.
+  - `id: "dualflux"`, `kind: "component"`, `provides: "modules/dualflux"`, `parts: { "panel": "Panel.qml" }`, `permissions: ["process", "socket"]` (or `["process"]` using `Quickshell.Io.Socket` / `dualfluxctl` bridge cleanly!).
+- Provide a clean `DualFluxService.qml` singleton/component that connects directly to `$XDG_RUNTIME_DIR/dualflux.sock` (via `Quickshell.Io.Socket` or lightweight `Process` running `dualfluxctl watch --json` with auto-reconnect, zero polling!) so state updates and radial open/close events arrive in `<2ms`.
 
 ### 2. Tactile Jewel Dual-Orb Flyout (`Panel.qml`, `components/DualOrb.qml`, `components/ProtocolArc.qml`)
 - **Visual Language** (exact palette from `docs/PROTOCOL.md` + iNiR Material/frosted aesthetic):
@@ -36,7 +36,7 @@ Do NOT modify Rust crates or `/etc/nixos`.
 ### 3. Non-Focusable In-Game Precision 5-Sector Radial Wheel (`components/RadialOverlay.qml`)
 - Separate `PanelWindow` bound to `WlrLayer.Overlay`, `WlrKeyboardFocus.None`, `exclusionMode: ExclusionMode.Ignore`, `mask: Region {}` (click-through, NEVER steals focus from fullscreen games!).
 - Supports 7-position screen anchoring (`TopLeft`, `TopCenter`, `TopRight`, `Center`, `BottomLeft`, `BottomCenter`, `BottomRight`).
-- Driven live by `radial` IPC events from `dualfusiond`:
+- Driven live by `radial` IPC events from `dualfluxd`:
   - **Center-Right**: 5-sector precision ring (`Xbox A`, `Direct ◎`, `DS5 △`, `Keyboard K`, `DS4 ○`) with highlighted sector radial pop-out (`+10px`) and inner directional color arc.
   - **Left Vertical Slider**: Smooth GPU-animated bar for Rumble / Speaker Volume / Audio-to-Haptics gain (driven by left stick Y).
   - **Right Action Cluster**: `R1` Remap · `△` Pause · `□` Hide Physical · `×` Save Game Profile · `○` Close.
@@ -50,5 +50,5 @@ Do NOT modify Rust crates or `/etc/nixos`.
 
 - Validate `plugin.json` is valid JSON (`python3 -m json.tool ui/inir-plugin/plugin.json`).
 - Validate QML syntax on all `.qml` files (using `qmllint` if available in Nix/system, plus a headless QML parse check or static structural validator script in `ui/inir-plugin/check-qml.sh`).
-- Verify `DualFusionService.qml` parses real NDJSON frames emitted by `dualfusiond --mock` (write a small verification script testing IPC JSON contract compatibility).
+- Verify `DualFluxService.qml` parses real NDJSON frames emitted by `dualfluxd --mock` (write a small verification script testing IPC JSON contract compatibility).
 - Write concise report to `docs/tasks/T05-report.md`.

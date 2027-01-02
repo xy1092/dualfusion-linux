@@ -7,7 +7,7 @@
 为 `ui/steamos-decky/src/` 接入简洁、零冗余、与 NixOS iNiR 插件风格一致的中英双语支持：
 1. 新增轻量 `src/i18n.ts`：
    - 导出 `LangContext` / `useLang()`（返回 `t(zh: string, en: string): string` 与 `english: boolean`）。
-   - 解析规则与 `DualFusionService.qml` 完全一致：
+   - 解析规则与 `DualFluxService.qml` 完全一致：
      - `language === "en"` → 英文
      - `language === "zh_cn"` → 简体中文
      - `language === "system"`（或未加载完成前）→ 检测 `navigator.language`（非 `zh` 开头才英文；默认中文优先或随浏览器中文环境显示中文）。
@@ -23,6 +23,6 @@
 
 ## 必须通过的验证命令
 1. `cd ui/steamos-decky && npm run build && node tests/check-bundle.mjs && python3 -m unittest tests/test_bridge.py && node tests/check-preview.mjs`
-2. `cd /home/xy/projects/dualfusion-linux && packaging/steamos/test-sandbox.sh && nix flake check`
+2. `cd /home/xy/projects/dualflux && packaging/steamos/test-sandbox.sh && nix flake check`
 
 完成后在 `docs/tasks/T30-report.md` 写简明摘要。

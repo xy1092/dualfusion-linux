@@ -1,9 +1,9 @@
 # T29 — SteamOS Decky 生产插件重构为 `S1 · 原生卡片盒` + 本机真实产物联调器
 
 ## 背景与参考
-用户已从 5 套 SteamOS 设计方案中选定 **`S1 · 原生卡片盒 (Deck Cards)`**（参考 `/home/xy/projects/dualfusion-ui-lab/ui/web-lab/js/editions/steamos_cards.js` 与 `ui/web-lab/styles/instruments.css` 中 `/* S1 · roomy controller-first cards */` 段落的视觉比例、色值、卡片层次与左轨焦点风格）。
+用户已从 5 套 SteamOS 设计方案中选定 **`S1 · 原生卡片盒 (Deck Cards)`**（参考 `/home/xy/projects/dualflux-ui-lab/ui/web-lab/js/editions/steamos_cards.js` 与 `ui/web-lab/styles/instruments.css` 中 `/* S1 · roomy controller-first cards */` 段落的视觉比例、色值、卡片层次与左轨焦点风格）。
 
-本次将 `S1 · 原生卡片盒` 正式落地到生产 Decky 插件 `/home/xy/projects/dualfusion-linux/ui/steamos-decky/`，同时提供一个轻量级的**本机真产物联调预览器**（`ui/steamos-decky/tests/live-preview.py`），直接加载编译后的真实 `dist/index.js` + 真实 `main.py` 后端直连本机 `dualfusiond`（方便用户在 NixOS 上零虚拟机实测真实 Decky 插件与真 DualSense）。
+本次将 `S1 · 原生卡片盒` 正式落地到生产 Decky 插件 `/home/xy/projects/dualflux/ui/steamos-decky/`，同时提供一个轻量级的**本机真产物联调预览器**（`ui/steamos-decky/tests/live-preview.py`），直接加载编译后的真实 `dist/index.js` + 真实 `main.py` 后端直连本机 `dualfluxd`（方便用户在 NixOS 上零虚拟机实测真实 Decky 插件与真 DualSense）。
 
 ## 范围与改动要求
 
@@ -29,14 +29,14 @@
 
 ### 2. 本机真实产物联调器（`ui/steamos-decky/tests/live-preview.py`）
 - 仅使用 Python 标准库，默认监听 `127.0.0.1:18451`（支持 `--port` 与 `--socket`）。
-- 加载**真实编译出来的 `ui/steamos-decky/dist/index.js`**，并引入 `ui/steamos-decky/main.py` 的真实 `Plugin` 类将 `@decky/api` 的 `callable(...)` 调用转发给本机真实 `dualfusiond`（或自定义 socket）！
+- 加载**真实编译出来的 `ui/steamos-decky/dist/index.js`**，并引入 `ui/steamos-decky/main.py` 的真实 `Plugin` 类将 `@decky/api` 的 `callable(...)` 调用转发给本机真实 `dualfluxd`（或自定义 socket）！
 - 前端页面内提供极简 `@decky/api` 与 `@decky/ui` 运行时垫片（使用本地 `node_modules/react` + `node_modules/react-dom` 提供的 UMD/ESM 或最小兼容挂载，**零外部 CDN**），模拟 1280×800 SteamOS Gaming Mode 画面 + 右侧 360px QAM 抽屉 + 全屏 `DeckStudio` 弹窗，并支持浏览器 WebGamepad（`L1/R1`、`B`、`X`、`Y`），让用户拿真实 DualSense 直接点真实 Decky 生产插件！
 - 确认 `packaging/steamos/build-release-tarball.sh` 和 `nix/package.nix` 不会把 `tests/` 打进发布包。
 
 ## 必须通过的验证命令
-在 `/home/xy/projects/dualfusion-linux` 根目录运行：
+在 `/home/xy/projects/dualflux` 根目录运行：
 1. `cd ui/steamos-decky && npm run build && node tests/check-bundle.mjs && python3 -m unittest tests/test_bridge.py`
-2. 启动 `python3 ui/steamos-decky/tests/live-preview.py`（配合 `dualfusiond --mock` 临时 socket）并用 `google-chrome --headless=new` 验证：真实 `dist/index.js` 成功挂载、零 console/pageerror、QAM 与 5 个 `DeckStudio` 卡片页全部正常渲染且无溢出！
+2. 启动 `python3 ui/steamos-decky/tests/live-preview.py`（配合 `dualfluxd --mock` 临时 socket）并用 `google-chrome --headless=new` 验证：真实 `dist/index.js` 成功挂载、零 console/pageerror、QAM 与 5 个 `DeckStudio` 卡片页全部正常渲染且无溢出！
 3. `packaging/steamos/test-sandbox.sh`
 4. `nix flake check`
 

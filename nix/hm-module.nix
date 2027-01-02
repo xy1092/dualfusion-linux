@@ -5,18 +5,18 @@
   ...
 }:
 let
-  cfg = config.programs.dualfusion;
+  cfg = config.programs.dualflux;
   plugin = cfg.enable && cfg.enableInirPlugin;
-  data = "${config.xdg.dataHome}/inir/plugins/dualfusion";
-  link = "${config.xdg.configHome}/quickshell/inir/modules/dualfusion";
+  data = "${config.xdg.dataHome}/inir/plugins/dualflux";
+  link = "${config.xdg.configHome}/quickshell/inir/modules/dualflux";
   inherit (import (pkgs.path + "/nixos/lib/utils.nix") { inherit lib pkgs config; })
     escapeSystemdExecArgs
     ;
   # Match the daemon's own stale-socket policy. Never unlink a replacement
   # instance, symlink, regular file or socket belonging to a different uid.
-  cleanup = pkgs.writeText "dualfusion-cleanup.py" ''
+  cleanup = pkgs.writeText "dualflux-cleanup.py" ''
     import os, socket, stat
-    path = os.path.join(os.environ["XDG_RUNTIME_DIR"], "dualfusion.sock")
+    path = os.path.join(os.environ["XDG_RUNTIME_DIR"], "dualflux.sock")
     try:
         before = os.lstat(path)
         if stat.S_ISSOCK(before.st_mode) and before.st_uid == os.getuid():
@@ -32,13 +32,13 @@ let
   '';
 in
 {
-  options.programs.dualfusion = {
-    enable = lib.mkEnableOption "the DualFusion user service";
+  options.programs.dualflux = {
+    enable = lib.mkEnableOption "the DualFlux user service";
     package = lib.mkOption {
       type = lib.types.package;
-      default = pkgs.dualfusion or (import ./package.nix { inherit pkgs; }).default;
-      defaultText = lib.literalExpression "pkgs.dualfusion";
-      description = "DualFusion package with the selected frontends. Privileged helpers are enabled separately by services.dualfusion on NixOS.";
+      default = pkgs.dualflux or (import ./package.nix { inherit pkgs; }).default;
+      defaultText = lib.literalExpression "pkgs.dualflux";
+      description = "DualFlux package with the selected frontends. Privileged helpers are enabled separately by services.dualflux on NixOS.";
     };
     enableInirPlugin = lib.mkOption {
       type = lib.types.bool;
@@ -48,33 +48,38 @@ in
     enableOverlay = lib.mkOption {
       type = lib.types.bool;
       default = !cfg.enableInirPlugin;
-      defaultText = lib.literalExpression "!config.programs.dualfusion.enableInirPlugin";
+      defaultText = lib.literalExpression "!config.programs.dualflux.enableInirPlugin";
       description = "Launch the standalone Gamescope/Wayland overlay.";
     };
     extraArgs = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
       example = [ "--mock" ];
-      description = "Extra arguments to dualfusiond, one item per argument.";
+      description = "Extra arguments to dualfluxd, one item per argument.";
     };
   };
 
   config = {
     home.packages = lib.optional cfg.enable cfg.package;
-    xdg.dataFile."inir/plugins/dualfusion" = lib.mkIf plugin {
-      source = "${cfg.package}/share/dualfusion/inir-plugin";
+    xdg.dataFile."inir/plugins/dualflux" = lib.mkIf plugin {
+      source = "${cfg.package}/share/dualflux/inir-plugin";
     };
     # Keep this step when disabled so switching to the standalone overlay
     # removes only our discovery link. Do not replace an existing module.
-    home.activation.linkDualFusionInirPlugin = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    home.activation.linkDualFluxInirPlugin = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
       (
         link=${lib.escapeShellArg link}
         data=${lib.escapeShellArg data}
+        legacy_link="${config.xdg.configHome}/quickshell/inir/modules/dualfusion"
+        legacy_data="${config.xdg.dataHome}/inir/plugins/dualfusion"
+        if [[ -L "$legacy_link" && "$(readlink -- "$legacy_link")" == "$legacy_data" && ! -e "$legacy_data" ]]; then
+          run rm -- "$legacy_link"
+        fi
         if [[ -L "$link" && "$(readlink -- "$link")" == "$data" ]]; then
           ${if plugin then ":" else ''run rm -- "$link"''}
         elif ${lib.boolToString plugin} && [[ -d "$(dirname -- "$link")" ]]; then
           if [[ -e "$link" || -L "$link" ]]; then
-            echo "DualFusion: preserving existing iNiR module at $link" >&2
+            echo "DualFlux: preserving existing iNiR module at $link" >&2
           else
             run ln -s -- "$data" "$link"
           fi
@@ -83,9 +88,9 @@ in
     '';
 
     systemd.user.services = lib.mkIf cfg.enable {
-      dualfusiond = {
+      dualfluxd = {
         Unit = {
-          Description = "DualFusion controller daemon";
+          Description = "DualFlux controller daemon";
           After = [
             "pipewire.service"
             "graphical-session.target"
@@ -97,7 +102,7 @@ in
           KillMode = "mixed";
           TimeoutStopSec = 10;
           UMask = "0077";
-          ExecStart = escapeSystemdExecArgs ([ "${cfg.package}/bin/dualfusiond" ] ++ cfg.extraArgs);
+          ExecStart = escapeSystemdExecArgs ([ "${cfg.package}/bin/dualfluxd" ] ++ cfg.extraArgs);
           ExecStopPost = lib.mkIf (
             !(lib.any (lib.hasPrefix "--socket") cfg.extraArgs)
           ) "-${pkgs.python3}/bin/python3 -I ${cleanup}";
@@ -107,15 +112,15 @@ in
         Install.WantedBy = [ "default.target" ];
       };
 
-      dualfusion-overlay = lib.mkIf cfg.enableOverlay {
+      dualflux-overlay = lib.mkIf cfg.enableOverlay {
         Unit = {
-          Description = "DualFusion radial overlay";
-          Wants = [ "dualfusiond.service" ];
-          After = [ "dualfusiond.service" ];
+          Description = "DualFlux radial overlay";
+          Wants = [ "dualfluxd.service" ];
+          After = [ "dualfluxd.service" ];
           PartOf = [ "graphical-session.target" ];
         };
         Service = {
-          ExecStart = "${cfg.package}/bin/dualfusion-overlay --backend auto";
+          ExecStart = "${cfg.package}/bin/dualflux-overlay --backend auto";
           Restart = "on-failure";
           RestartSec = 3;
         };

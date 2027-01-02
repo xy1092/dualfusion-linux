@@ -1,0 +1,12 @@
+[Unit]
+Description=DualFlux Desktop Studio and System Tray
+After=graphical-session.target dualfluxd.service
+Wants=dualfluxd.service
+
+[Service]
+ExecStart=%h/.local/bin/dualflux-desktop --minimized
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

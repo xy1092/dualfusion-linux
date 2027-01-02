@@ -30,7 +30,7 @@ globalThis.window = {
 
 const { default: register } = await import("../dist/index.js");
 const plugin = register();
-assert.equal(plugin.name, "DualFusion");
+assert.equal(plugin.name, "DualFlux");
 assert.equal(typeof plugin.content.type, "function");
 assert.equal(plugin.icon.type().type, "svg");
 const backend = new Set([...read("main.py").matchAll(/^    async def ([a-z]\w*)\(/gm)].map(m => m[1]));

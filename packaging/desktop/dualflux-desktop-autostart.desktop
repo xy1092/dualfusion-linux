@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=DualFlux Tray
+Comment=Start DualFlux minimized in the system tray
+Exec=dualflux-desktop --minimized
+Icon=dualflux
+Terminal=false
+X-GNOME-Autostart-enabled=true
+NoDisplay=true

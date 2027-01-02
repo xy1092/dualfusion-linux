@@ -1,0 +1,11 @@
+[Unit]
+Description=DualFlux controller isolation and USB polling socket
+
+[Socket]
+ListenStream=/run/dualflux/priv.sock
+Accept=yes
+SocketMode=0666
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

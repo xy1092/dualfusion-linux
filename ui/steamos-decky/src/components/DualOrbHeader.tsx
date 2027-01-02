@@ -16,9 +16,9 @@ const TICKS_24 = Array.from({ length: 24 }, (_, i) => {
   };
 });
 
-/** 24-Tick Machined Emblem #5 (Nothing OS 3.0 DualFusion signature mark). */
+/** 24-Tick Machined Emblem #5 (Nothing OS 3.0 DualFlux signature mark). */
 export function DualOrbIcon() {
-  return <svg viewBox="0 0 24 24" width="1.15em" height="1.15em" aria-label="DualFusion" style={{ verticalAlign: "-0.18em" }}>
+  return <svg viewBox="0 0 24 24" width="1.15em" height="1.15em" aria-label="DualFlux" style={{ verticalAlign: "-0.18em" }}>
     <circle cx="12" cy="12" r="10" fill="none" stroke="#353A47" strokeWidth="1.2" strokeDasharray="1.3 2.6" />
     <path d="M 6.4 13.6 A 5.8 5.8 0 0 1 13.6 6.4" fill="none" stroke="#7B9BE6" strokeWidth="2.4" strokeLinecap="round" />
     <path d="M 17.6 10.4 A 5.8 5.8 0 0 1 10.4 17.6" fill="none" stroke="#ECEFF5" strokeWidth="2.4" strokeLinecap="round" />

@@ -110,7 +110,7 @@ PanelWindow { // qmllint disable uncreatable-type
     visible: frame?.open ?? false
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-    WlrLayershell.namespace: "inir:dualfusion-radial"
+    WlrLayershell.namespace: "inir:dualflux-radial"
     exclusionMode: ExclusionMode.Ignore
     mask: Region {}
     color: "transparent"

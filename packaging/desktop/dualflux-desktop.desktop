@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=DualFlux
+GenericName=DualSense Controller Studio
+GenericName[zh_CN]=DualSense 手柄融合控制中心
+Comment=DualSense / Edge protocol fusion, 4ch HD haptics, adaptive triggers & 1000Hz USB
+Comment[zh_CN]=DualSense / Edge 多协议融合、4ch 高清触觉、自适应扳机与 1000Hz 超频
+Exec=dualflux-desktop
+Icon=dualflux
+Terminal=false
+Categories=Game;Utility;Settings;HardwareSettings;
+Keywords=dualsense;ps5;controller;gamepad;haptics;triggers;
+StartupWMClass=dualflux-desktop
