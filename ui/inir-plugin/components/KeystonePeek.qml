@@ -27,12 +27,53 @@ ColumnLayout {
 
     spacing: 8
 
+    property var lastLightbarMode: "Blue"
+    property string lastTouchpadMode: "Mouse"
+    property string lastGyroMode: ""
+    property var lastTriggers: ({
+        sync: true,
+        left: { Feedback: { start_pos: 3, force: 5 } },
+        right: { Feedback: { start_pos: 3, force: 5 } }
+    })
+
+    function isTriggerEffectOff(eff: var): bool {
+        return !eff || eff === "Off" || eff.mode === "off"
+    }
+
+    function syncLastModes(): void {
+        const lm = profile?.lightbar_mode
+        if (lm && lm !== "Off")
+            lastLightbarMode = lm
+        const tm = profile?.touchpad?.mode
+        if (tm && tm !== "Native")
+            lastTouchpadMode = tm
+        const gm = profile?.gyro?.mode
+        if (gm && gm !== "Off")
+            lastGyroMode = gm
+        const at = profile?.adaptive_triggers
+        if (at && (!isTriggerEffectOff(at.left) || !isTriggerEffectOff(at.right)))
+            lastTriggers = { sync: !!at.sync, left: at.left, right: at.right }
+    }
+
+    onProfileChanged: syncLastModes()
+    Component.onCompleted: syncLastModes()
+
     readonly property color lightbarColor: {
         const lm = profile?.lightbar_mode
         if (!lm || lm === "Off")
             return Modes.dim
-        if (lm === "Battery")
-            return batteryPct > 30 ? "#79C99B" : Modes.danger
+        if (lm === "Blue")
+            return "#2563EB"
+        if (lm === "Emerald")
+            return "#10B981"
+        if (lm === "Purple")
+            return "#9333EA"
+        if (lm === "Red")
+            return "#EF4444"
+        if (lm === "BatteryGradient") {
+            const t = Math.max(0, Math.min(1, batteryPct / 100))
+            return Qt.rgba(1 - t, t, 0, 1)
+        }
         if (lm?.CustomRgb && lm.CustomRgb.length === 3)
             return Qt.rgba(lm.CustomRgb[0] / 255, lm.CustomRgb[1] / 255, lm.CustomRgb[2] / 255, 1)
         return modeColor
@@ -42,13 +83,12 @@ ColumnLayout {
         const pair = service.globalTriggers ?? profile?.adaptive_triggers
         if (!pair)
             return false
-        const isOff = eff => !eff || eff === "Off" || eff.mode === "off"
-        return !isOff(pair.left) || !isOff(pair.right)
+        return !isTriggerEffectOff(pair.left) || !isTriggerEffectOff(pair.right)
     }
     readonly property bool a2hOn: snapshot?.audio_to_haptics?.enabled ?? false
-    readonly property bool touchOn: (profile?.touchpad?.mode ?? "Off") !== "Off"
+    readonly property bool touchOn: (profile?.touchpad?.mode ?? "Native") !== "Native"
     readonly property bool gyroOn: (profile?.gyro?.mode ?? "Off") !== "Off"
-    readonly property bool ledOn: (profile?.lightbar_mode ?? "ModeColor") !== "Off"
+    readonly property bool ledOn: (profile?.lightbar_mode ?? "Blue") !== "Off"
 
     readonly property var keycapModel: {
         const en = service.english
@@ -83,15 +123,29 @@ ColumnLayout {
         } else if (cap.id === "paused") {
             service.send("set_paused", { paused: !root.paused })
         } else if (cap.id === "touch" && profile) {
-            service.patchProfile({ touchpad: { mode: root.touchOn ? "Off" : "Mouse" } }, profile.id)
+            const nextTouch = root.touchOn ? "Native" : (root.lastTouchpadMode || "Mouse")
+            service.patchProfile({ touchpad: { mode: nextTouch } }, profile.id)
         } else if (cap.id === "gyro" && profile) {
-            const nextMode = root.gyroOn ? "Off" : (root.mode === "keyboard" ? "Mouse" : "RightStick")
+            const fallbackGyro = root.mode === "keyboard" ? "Mouse" : "RightStick"
+            const nextMode = root.gyroOn ? "Off" : (root.lastGyroMode || fallbackGyro)
             service.patchProfile({ gyro: { mode: nextMode } }, profile.id)
         } else if (cap.id === "led" && profile) {
-            service.patchProfile({ lightbar_mode: root.ledOn ? "Off" : "ModeColor" }, profile.id)
-        } else if (cap.id === "trig") {
-            const nextEff = root.triggersOn ? { mode: "off" } : { mode: "feedback", position: 3, strength: 5 }
-            service.send("set_triggers", { scope: "profile", sync: true, left: nextEff, right: nextEff })
+            const nextLight = root.ledOn ? "Off" : (root.lastLightbarMode && root.lastLightbarMode !== "Off" ? root.lastLightbarMode : "Blue")
+            service.patchProfile({ lightbar_mode: nextLight }, profile.id)
+        } else if (cap.id === "trig" && profile) {
+            if (root.triggersOn) {
+                if (service.globalTriggers)
+                    service.control("clear_global_triggers")
+                service.patchProfile({
+                    adaptive_triggers: { sync: true, left: "Off", right: "Off" },
+                    override_native_triggers: false
+                }, profile.id)
+            } else {
+                service.patchProfile({
+                    adaptive_triggers: root.lastTriggers,
+                    override_native_triggers: true
+                }, profile.id)
+            }
         } else if (cap.drawer) {
             root.navigate(cap.drawer)
         }

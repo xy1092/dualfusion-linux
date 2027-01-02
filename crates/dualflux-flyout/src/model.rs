@@ -232,12 +232,19 @@ impl AppData {
             .unwrap_or(false)
     }
 
-    pub fn touchpad_mouse(&self) -> bool {
+    pub fn touchpad_enabled(&self) -> bool {
         self.profile
             .as_ref()
             .and_then(|p| p.pointer("/touchpad/mode"))
             .and_then(Value::as_str)
-            == Some("Mouse")
+            .is_some_and(|m| m != "Native")
+    }
+
+    pub fn touchpad_mode(&self) -> Option<&str> {
+        self.profile
+            .as_ref()
+            .and_then(|p| p.pointer("/touchpad/mode"))
+            .and_then(Value::as_str)
     }
 
     pub fn touchpad_sens(&self) -> u64 {
@@ -256,37 +263,64 @@ impl AppData {
             .is_some_and(|m| m != "Off")
     }
 
+    pub fn gyro_mode(&self) -> Option<&str> {
+        self.profile
+            .as_ref()
+            .and_then(|p| p.pointer("/gyro/mode"))
+            .and_then(Value::as_str)
+    }
+
     pub fn gyro_sens(&self) -> u64 {
         self.profile
             .as_ref()
-            .and_then(|p| p.pointer("/gyro/sensitivity_percent"))
-            .and_then(Value::as_u64)
+            .and_then(|p| p.pointer("/gyro/sensitivity"))
+            .and_then(Value::as_f64)
+            .map(|s| (s * 100.0).round().max(0.0) as u64)
             .unwrap_or(100)
     }
 
+    pub fn has_global_triggers(&self) -> bool {
+        self.state
+            .as_ref()
+            .and_then(|s| s.get("global_triggers"))
+            .is_some_and(|v| !v.is_null())
+    }
+
+    pub fn active_triggers_value(&self) -> Option<&Value> {
+        self.state
+            .as_ref()
+            .and_then(|s| s.get("global_triggers"))
+            .filter(|v| !v.is_null())
+            .or_else(|| {
+                self.profile
+                    .as_ref()
+                    .and_then(|p| p.get("adaptive_triggers"))
+            })
+    }
+
     pub fn trigger_enabled(&self) -> bool {
-        let left_on = self
-            .profile
-            .as_ref()
-            .and_then(|p| p.pointer("/adaptive_triggers/left"))
-            .is_some_and(|v| v.as_str() != Some("Off"));
-        let right_on = self
-            .profile
-            .as_ref()
-            .and_then(|p| p.pointer("/adaptive_triggers/right"))
-            .is_some_and(|v| v.as_str() != Some("Off"));
-        left_on || right_on
+        let Some(pair) = self.active_triggers_value() else {
+            return false;
+        };
+        let is_on = |side: &str| {
+            pair.get(side)
+                .is_some_and(|v| !v.is_null() && v.as_str() != Some("Off"))
+        };
+        is_on("left") || is_on("right")
     }
 
     pub fn trigger_badge(&self) -> String {
-        let Some(v) = self
-            .profile
-            .as_ref()
-            .and_then(|p| p.pointer("/adaptive_triggers/left"))
-        else {
+        let Some(pair) = self.active_triggers_value() else {
             return "OFF".into();
         };
-        if v.as_str() == Some("Off") {
+        let v = pair
+            .get("left")
+            .filter(|v| v.as_str() != Some("Off"))
+            .or_else(|| pair.get("right"));
+        let Some(v) = v else {
+            return "OFF".into();
+        };
+        if v.is_null() || v.as_str() == Some("Off") {
             return "OFF".into();
         }
         if let Some(obj) = v.as_object()
@@ -303,6 +337,7 @@ impl AppData {
                 "Feedback" => "FEED".into(),
                 "Weapon" => "WALL".into(),
                 "Bow" => "BOW".into(),
+                "SlopeFeedback" => "SLOP".into(),
                 "Vibration" => "VIB".into(),
                 _ => "ON".into(),
             };
@@ -318,11 +353,10 @@ impl AppData {
     }
 
     pub fn lightbar_hex(&self) -> String {
-        if let Some(rgb) = self
-            .profile
-            .as_ref()
-            .and_then(|p| p.pointer("/lightbar_mode/CustomRgb"))
-            .and_then(Value::as_array)
+        let Some(lm) = self.profile.as_ref().and_then(|p| p.get("lightbar_mode")) else {
+            return mode_info(self.effective_mode()).color_hex.to_string();
+        };
+        if let Some(rgb) = lm.get("CustomRgb").and_then(Value::as_array)
             && rgb.len() == 3
         {
             let r = rgb[0].as_u64().unwrap_or(142).min(255);
@@ -330,7 +364,20 @@ impl AppData {
             let b = rgb[2].as_u64().unwrap_or(240).min(255);
             return format!("#{r:02X}{g:02X}{b:02X}");
         }
-        mode_info(self.effective_mode()).color_hex.to_string()
+        match lm.as_str() {
+            Some("Off") => "#4A5060".to_string(),
+            Some("Blue") => "#2563EB".to_string(),
+            Some("Emerald") => "#10B981".to_string(),
+            Some("Purple") => "#9333EA".to_string(),
+            Some("Red") => "#EF4444".to_string(),
+            Some("BatteryGradient") => {
+                let pct = self.battery().map(|(p, _)| p.min(100)).unwrap_or(80);
+                let g = (pct * 255 / 100) as u8;
+                let r = 255u8.saturating_sub(g);
+                format!("#{r:02X}{g:02X}00")
+            }
+            _ => mode_info(self.effective_mode()).color_hex.to_string(),
+        }
     }
 
     pub fn profile_id(&self) -> String {

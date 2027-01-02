@@ -10,7 +10,7 @@ use gtk4::{
     EventControllerScrollFlags, GestureClick, Grid, Label, MenuButton, Orientation, Popover, Scale,
     WindowHandle, glib,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::draw::{
     EmblemState, FeatureIconState, Led5State, build_feature_icon, build_led_5x7, build_led_mode_16,
@@ -193,6 +193,58 @@ struct KeycapWidgets {
     spec: Rc<RefCell<KeycapSpec>>,
 }
 
+#[derive(Clone, Debug)]
+struct ToggleMemory {
+    lightbar: Value,
+    touchpad: String,
+    gyro: Option<String>,
+    triggers: Value,
+}
+
+impl Default for ToggleMemory {
+    fn default() -> Self {
+        Self {
+            lightbar: json!("Blue"),
+            touchpad: "Mouse".to_string(),
+            gyro: None,
+            triggers: json!({
+                "sync": true,
+                "left": {"Feedback": {"start_pos": 3, "force": 5}},
+                "right": {"Feedback": {"start_pos": 3, "force": 5}}
+            }),
+        }
+    }
+}
+
+impl ToggleMemory {
+    fn record(&mut self, data: &AppData) {
+        if let Some(lm) = data.profile.as_ref().and_then(|p| p.get("lightbar_mode"))
+            && lm.as_str() != Some("Off")
+        {
+            self.lightbar = lm.clone();
+        }
+        if let Some(tm) = data.touchpad_mode()
+            && tm != "Native"
+        {
+            self.touchpad = tm.to_string();
+        }
+        if let Some(gm) = data.gyro_mode()
+            && gm != "Off"
+        {
+            self.gyro = Some(gm.to_string());
+        }
+        if let Some(at) = data
+            .profile
+            .as_ref()
+            .and_then(|p| p.get("adaptive_triggers"))
+            && (at.get("left").is_some_and(|v| v.as_str() != Some("Off"))
+                || at.get("right").is_some_and(|v| v.as_str() != Some("Off")))
+        {
+            self.triggers = at.clone();
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct PrimaryView {
     pub root: GtkBox,
@@ -227,7 +279,7 @@ pub struct PrimaryView {
     rumble_val: Label,
     speaker_scale: Scale,
     speaker_val: Button,
-    // Option B 1×4 Hardware Squircle Keycaps
+    // Option F 2×2 Architectural Micro-Tiles
     keycaps: Vec<KeycapWidgets>,
     // Optimistic convergence state
     opt_mode: Rc<RefCell<Option<String>>>,
@@ -238,6 +290,7 @@ pub struct PrimaryView {
     syncing_widgets: Rc<Cell<bool>>,
     css_provider: CssProvider,
     last_data: Rc<RefCell<AppData>>,
+    toggle_mem: Rc<RefCell<ToggleMemory>>,
 }
 
 impl PrimaryView {
@@ -255,6 +308,7 @@ impl PrimaryView {
         root.set_vexpand(true);
 
         let last_data: Rc<RefCell<AppData>> = Rc::new(RefCell::new(AppData::default()));
+        let toggle_mem: Rc<RefCell<ToggleMemory>> = Rc::new(RefCell::new(ToggleMemory::default()));
         let emblem_state = Rc::new(RefCell::new(EmblemState {
             light_theme: prefs::load_prefs().light_theme,
             ..Default::default()
@@ -627,6 +681,7 @@ impl PrimaryView {
                 let open = on_open_page.clone();
                 let sock = socket.clone();
                 let ld = last_data.clone();
+                let tm = toggle_mem.clone();
                 let r = on_refresh.clone();
                 let badge_click = GestureClick::new();
                 badge_click.connect_released(move |g, _, _, _| {
@@ -637,7 +692,7 @@ impl PrimaryView {
                             open(p);
                         }
                     } else {
-                        dispatch_keycap_toggle(cur.action, &ld.borrow(), &sock, &r);
+                        dispatch_keycap_toggle(cur.action, &ld.borrow(), &tm.borrow(), &sock, &r);
                     }
                 });
                 badge.add_controller(badge_click);
@@ -647,6 +702,7 @@ impl PrimaryView {
                 let open = on_open_page.clone();
                 let sock = socket.clone();
                 let ld = last_data.clone();
+                let tm = toggle_mem.clone();
                 let r = on_refresh.clone();
                 let body_click = GestureClick::new();
                 body_click.connect_released(move |_, _, _, _| {
@@ -654,7 +710,7 @@ impl PrimaryView {
                     if let Some(p) = cur.page {
                         open(p);
                     } else {
-                        dispatch_keycap_toggle(cur.action, &ld.borrow(), &sock, &r);
+                        dispatch_keycap_toggle(cur.action, &ld.borrow(), &tm.borrow(), &sock, &r);
                     }
                 });
                 body.add_controller(body_click);
@@ -723,6 +779,7 @@ impl PrimaryView {
             syncing_widgets,
             css_provider,
             last_data,
+            toggle_mem,
         };
 
         // ============================================================
@@ -1017,6 +1074,7 @@ impl PrimaryView {
 
     pub fn update(&self, data: &AppData, socket: &Path, on_refresh: &Rc<dyn Fn()>) {
         *self.last_data.borrow_mut() = data.clone();
+        self.toggle_mem.borrow_mut().record(data);
         let online = data.online();
         let light = prefs::load_prefs().light_theme;
         let en = data.english();
@@ -1259,8 +1317,8 @@ impl PrimaryView {
                     },
                 ),
                 "touch" => (
-                    data.touchpad_mouse(),
-                    if data.touchpad_mouse() {
+                    data.touchpad_enabled(),
+                    if data.touchpad_enabled() {
                         format!("{}%", data.touchpad_sens())
                     } else {
                         "OFF".into()
@@ -1312,80 +1370,256 @@ impl PrimaryView {
     }
 }
 
-fn dispatch_keycap_toggle(action: &str, data: &AppData, socket: &Path, on_refresh: &Rc<dyn Fn()>) {
+fn keycap_toggle_rpcs(
+    action: &str,
+    data: &AppData,
+    mem: &ToggleMemory,
+) -> Vec<(&'static str, Vec<Value>)> {
     let pid = data.profile_id();
-    let r = on_refresh.clone();
     match action {
         "trig" => {
-            let next = if data.trigger_enabled() {
-                json!({"mode": "off"})
+            if data.trigger_enabled() {
+                let mut calls = Vec::new();
+                if data.has_global_triggers() {
+                    calls.push(("clear_global_triggers", vec![]));
+                }
+                calls.push((
+                    "profile_patch",
+                    vec![
+                        json!({
+                            "adaptive_triggers": { "sync": true, "left": "Off", "right": "Off" },
+                            "override_native_triggers": false
+                        }),
+                        json!(pid),
+                    ],
+                ));
+                calls
             } else {
-                json!({"mode": "weapon", "start": 2, "end": 6, "force": 6})
-            };
-            call_rpc_async(
-                socket.to_path_buf(),
-                "set_triggers",
-                vec![json!("profile"), json!(true), next.clone(), next],
-                move |_| r(),
-            );
+                vec![(
+                    "profile_patch",
+                    vec![
+                        json!({
+                            "adaptive_triggers": mem.triggers,
+                            "override_native_triggers": true
+                        }),
+                        json!(pid),
+                    ],
+                )]
+            }
         }
         "a2h" => {
             let next = !data.a2h_enabled();
-            call_rpc_async(
-                socket.to_path_buf(),
+            vec![(
                 "profile_patch",
                 vec![json!({"audio_to_haptics": {"enabled": next}}), json!(pid)],
-                move |_| r(),
-            );
+            )]
         }
         "touch" => {
-            let next = if data.touchpad_mouse() {
+            let next = if data.touchpad_enabled() {
                 "Native"
+            } else if mem.touchpad != "Native" && !mem.touchpad.is_empty() {
+                mem.touchpad.as_str()
             } else {
                 "Mouse"
             };
-            call_rpc_async(
-                socket.to_path_buf(),
+            vec![(
                 "profile_patch",
                 vec![json!({"touchpad": {"mode": next}}), json!(pid)],
-                move |_| r(),
-            );
+            )]
         }
         "gyro" => {
-            let next = if data.gyro_enabled() {
-                "Off"
+            let fallback = if data.effective_mode() == "keyboard" {
+                "Mouse"
             } else {
                 "RightStick"
             };
-            call_rpc_async(
-                socket.to_path_buf(),
+            let next = if data.gyro_enabled() {
+                "Off"
+            } else {
+                mem.gyro
+                    .as_deref()
+                    .filter(|m| *m != "Off")
+                    .unwrap_or(fallback)
+            };
+            vec![(
                 "profile_patch",
                 vec![json!({"gyro": {"mode": next}}), json!(pid)],
-                move |_| r(),
-            );
+            )]
         }
         "led" => {
             let next = if data.lightbar_enabled() {
                 json!("Off")
+            } else if mem.lightbar.as_str() != Some("Off") {
+                mem.lightbar.clone()
             } else {
-                json!("Mode")
+                json!("Blue")
             };
-            call_rpc_async(
-                socket.to_path_buf(),
+            vec![(
                 "profile_patch",
                 vec![json!({"lightbar_mode": next}), json!(pid)],
-                move |_| r(),
-            );
+            )]
         }
         "paused" => {
             let next = !data.paused();
-            call_rpc_async(
-                socket.to_path_buf(),
-                "set_paused",
-                vec![json!(next)],
-                move |_| r(),
-            );
+            vec![("set_paused", vec![json!(next)])]
         }
-        _ => {}
+        _ => vec![],
+    }
+}
+
+fn dispatch_keycap_toggle(
+    action: &str,
+    data: &AppData,
+    mem: &ToggleMemory,
+    socket: &Path,
+    on_refresh: &Rc<dyn Fn()>,
+) {
+    let calls = keycap_toggle_rpcs(action, data, mem);
+    let total = calls.len();
+    for (i, (method, args)) in calls.into_iter().enumerate() {
+        let r = on_refresh.clone();
+        let is_last = i + 1 == total;
+        call_rpc_async(socket.to_path_buf(), method, args, move |_| {
+            if is_last {
+                r();
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dualflux_core::Profile;
+
+    fn apply_profile_patch(profile: &mut Profile, patch: &Value) {
+        let mut cur = serde_json::to_value(&*profile).unwrap();
+        fn merge(target: &mut Value, patch: &Value, parent: &str) {
+            for (k, v) in patch.as_object().unwrap() {
+                assert!(target.get(k).is_some(), "unknown profile field: {k}");
+                let tagged = matches!(k.as_str(), "curve" | "lightbar_mode")
+                    || (parent == "adaptive_triggers" && matches!(k.as_str(), "left" | "right"));
+                let slot = &mut target[k];
+                if !tagged && slot.is_object() && v.is_object() {
+                    merge(slot, v, k);
+                } else {
+                    *slot = v.clone();
+                }
+            }
+        }
+        merge(&mut cur, patch, "");
+        *profile = serde_json::from_value(cur).expect("patch must deserialize into Profile");
+    }
+
+    #[test]
+    fn keycap_toggles_roundtrip_all_actions_against_profile_schema() {
+        let mut profile = Profile::default();
+        let mut mem = ToggleMemory::default();
+        let make_data = |p: &Profile, mode: &str| AppData {
+            state: Some(json!({
+                "model": "dualsense",
+                "effective_mode": mode,
+                "active_profile_id": p.id,
+                "paused": false,
+                "audio_to_haptics": p.audio_to_haptics,
+                "global_triggers": null,
+            })),
+            profile: Some(serde_json::to_value(p).unwrap()),
+            ..Default::default()
+        };
+
+        // Lightbar: CustomRgb -> Off -> CustomRgb
+        profile.lightbar_mode = dualflux_core::profiles::LightbarMode::CustomRgb(12, 34, 56);
+        let d = make_data(&profile, "direct");
+        mem.record(&d);
+        assert!(d.lightbar_enabled());
+        for (method, args) in keycap_toggle_rpcs("led", &d, &mem) {
+            assert_eq!(method, "profile_patch");
+            apply_profile_patch(&mut profile, &args[0]);
+        }
+        assert_eq!(
+            profile.lightbar_mode,
+            dualflux_core::profiles::LightbarMode::Off
+        );
+        let d_off = make_data(&profile, "direct");
+        mem.record(&d_off);
+        assert!(!d_off.lightbar_enabled());
+        for (method, args) in keycap_toggle_rpcs("led", &d_off, &mem) {
+            assert_eq!(method, "profile_patch");
+            apply_profile_patch(&mut profile, &args[0]);
+        }
+        assert_eq!(
+            profile.lightbar_mode,
+            dualflux_core::profiles::LightbarMode::CustomRgb(12, 34, 56)
+        );
+
+        // Triggers: Off -> On -> Off
+        let d = make_data(&profile, "direct");
+        assert!(!d.trigger_enabled());
+        for (method, args) in keycap_toggle_rpcs("trig", &d, &mem) {
+            assert_eq!(method, "profile_patch");
+            apply_profile_patch(&mut profile, &args[0]);
+        }
+        assert!(profile.override_native_triggers);
+        let d_on = make_data(&profile, "direct");
+        mem.record(&d_on);
+        assert!(d_on.trigger_enabled());
+        for (method, args) in keycap_toggle_rpcs("trig", &d_on, &mem) {
+            assert_eq!(method, "profile_patch");
+            apply_profile_patch(&mut profile, &args[0]);
+        }
+        assert!(!profile.override_native_triggers);
+        assert!(!make_data(&profile, "direct").trigger_enabled());
+
+        // Touchpad: DialScroll -> Native -> DialScroll
+        profile.touchpad.mode = dualflux_core::touchpad::TouchpadMode::DialScroll;
+        let d = make_data(&profile, "keyboard");
+        mem.record(&d);
+        assert!(d.touchpad_enabled());
+        for (_, args) in keycap_toggle_rpcs("touch", &d, &mem) {
+            apply_profile_patch(&mut profile, &args[0]);
+        }
+        assert_eq!(
+            profile.touchpad.mode,
+            dualflux_core::touchpad::TouchpadMode::Native
+        );
+        let d_off = make_data(&profile, "keyboard");
+        mem.record(&d_off);
+        assert!(!d_off.touchpad_enabled());
+        for (_, args) in keycap_toggle_rpcs("touch", &d_off, &mem) {
+            apply_profile_patch(&mut profile, &args[0]);
+        }
+        assert_eq!(
+            profile.touchpad.mode,
+            dualflux_core::touchpad::TouchpadMode::DialScroll
+        );
+
+        // Gyro: Off -> Mouse (in keyboard mode) -> Off
+        let d = make_data(&profile, "keyboard");
+        assert!(!d.gyro_enabled());
+        for (_, args) in keycap_toggle_rpcs("gyro", &d, &mem) {
+            apply_profile_patch(&mut profile, &args[0]);
+        }
+        assert_eq!(profile.gyro.mode, dualflux_core::gyro::GyroMode::Mouse);
+        let d_on = make_data(&profile, "keyboard");
+        mem.record(&d_on);
+        assert!(d_on.gyro_enabled());
+        for (_, args) in keycap_toggle_rpcs("gyro", &d_on, &mem) {
+            apply_profile_patch(&mut profile, &args[0]);
+        }
+        assert_eq!(profile.gyro.mode, dualflux_core::gyro::GyroMode::Off);
+
+        // Audio-to-haptics: Off -> On -> Off
+        let d = make_data(&profile, "direct");
+        assert!(!d.a2h_enabled());
+        for (_, args) in keycap_toggle_rpcs("a2h", &d, &mem) {
+            apply_profile_patch(&mut profile, &args[0]);
+        }
+        assert!(profile.audio_to_haptics.enabled);
+        let d_on = make_data(&profile, "direct");
+        for (_, args) in keycap_toggle_rpcs("a2h", &d_on, &mem) {
+            apply_profile_patch(&mut profile, &args[0]);
+        }
+        assert!(!profile.audio_to_haptics.enabled);
     }
 }

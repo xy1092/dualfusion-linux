@@ -229,6 +229,7 @@ dependencies = [
 name = "dualflux-flyout"
 version = "0.3.0"
 dependencies = [
+ "dualflux-core",
  "dualflux-desktop",
  "gtk4",
  "serde",

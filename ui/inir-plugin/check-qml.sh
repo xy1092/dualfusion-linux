@@ -128,9 +128,12 @@ ShellRoot {
                 throw new Error("invalid hint layout: " + panel.drawer)
             return action
         }
-        function checkUsb(active) {
+        function findPeek() {
             const view = Array.from(surface.children).find(c => c.name === "peek")
-            const peek = Array.from(view.children).find(c => c instanceof KeystonePeek)
+            return Array.from(view.children).find(c => c instanceof KeystonePeek)
+        }
+        function checkUsb(active) {
+            const peek = findPeek()
             const chip = Array.from(peek.children).map(row =>
                 Array.from(row.children).find(c => c.overclocked !== undefined)).find(Boolean)
             const ipc = panel.service
@@ -458,7 +461,48 @@ ShellRoot {
             case 50:
                 if (ipc.snapshot.effective_mode !== "virtual_ds5") return
                 checkHint(page, false)
-                console.log("PASS Direct hints + tab geometry + Switch to DS5")
+                ipc.notice = ""
+                findPeek().activateKeycap({ id: "led", navOnly: false })
+                break
+            case 51:
+                if (ipc.notice) throw new Error("led off failed: " + ipc.notice)
+                if (findPeek().ledOn || profile?.lightbar_mode !== "Off") return
+                findPeek().activateKeycap({ id: "led", navOnly: false })
+                break
+            case 52:
+                if (ipc.notice) throw new Error("led on failed: " + ipc.notice)
+                if (!findPeek().ledOn || profile?.lightbar_mode === "Off") return
+                findPeek().activateKeycap({ id: "touch", navOnly: false })
+                break
+            case 53:
+                if (ipc.notice) throw new Error("touch off failed: " + ipc.notice)
+                if (findPeek().touchOn || profile?.touchpad?.mode !== "Native") return
+                findPeek().activateKeycap({ id: "touch", navOnly: false })
+                break
+            case 54:
+                if (ipc.notice) throw new Error("touch on failed: " + ipc.notice)
+                if (!findPeek().touchOn || profile?.touchpad?.mode === "Native") return
+                findPeek().activateKeycap({ id: "gyro", navOnly: false })
+                break
+            case 55:
+                if (ipc.notice) throw new Error("gyro off failed: " + ipc.notice)
+                if (findPeek().gyroOn || profile?.gyro?.mode !== "Off") return
+                findPeek().activateKeycap({ id: "gyro", navOnly: false })
+                break
+            case 56:
+                if (ipc.notice) throw new Error("gyro on failed: " + ipc.notice)
+                if (!findPeek().gyroOn || profile?.gyro?.mode === "Off") return
+                findPeek().activateKeycap({ id: "trig", navOnly: false })
+                break
+            case 57:
+                if (ipc.notice) throw new Error("trig off failed: " + ipc.notice)
+                if (findPeek().triggersOn) return
+                findPeek().activateKeycap({ id: "trig", navOnly: false })
+                break
+            case 58:
+                if (ipc.notice) throw new Error("trig on failed: " + ipc.notice)
+                if (!findPeek().triggersOn) return
+                console.log("PASS Direct hints + tab geometry + Switch to DS5 + KeystonePeek keycap round-trips (led/touch/gyro/trig)")
                 console.log("PASS full Panel.qml + six drawers + HUD + radial + grouped logs + compact + repeated R1 remap")
                 Qt.quit()
             }
